@@ -14,7 +14,7 @@ func cacheFileIdentity(info os.FileInfo) (cacheIdentity, bool) {
 	}
 	return cacheIdentity{
 		Device:            uint64(stat.Dev),
-		Inode:             uint64(stat.Ino),
+		Inode:             stat.Ino,
 		Links:             uint64(stat.Nlink),
 		ChangeSeconds:     stat.Ctimespec.Sec,
 		ChangeNanoseconds: stat.Ctimespec.Nsec,

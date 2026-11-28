@@ -1,7 +1,16 @@
 version: "2"
 linters:
   enable:
+    - bodyclose
+    - durationcheck
+    - errorlint
+    - exptostd
+    - fatcontext
+    - gocritic
+    - misspell
+    - noctx
     - staticcheck
+    - unconvert
   exclusions:
     rules:
       # Exported callee labels are required by .spec/agent-rules.md.
@@ -10,3 +19,6 @@ linters:
       - linters: [staticcheck]
         text: '^ST1005:'
         source: 'fmt\.Errorf\("[A-Z][A-Za-z0-9_]*: '
+formatters:
+  enable:
+    - gofmt

@@ -71,8 +71,8 @@ func TestResolvePreparationCancellationJoinsWorkers(t *testing.T) {
 		cancel()
 		synctest.Wait()
 		select {
-		case <-done:
-			t.Error("Resolve returned while preparation workers were active")
+		case err := <-done:
+			t.Errorf("Resolve returned while preparation workers were active: %v", err)
 		default:
 		}
 		close(release)

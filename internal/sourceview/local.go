@@ -218,7 +218,7 @@ func localTreeView(rootPath string, cache *dirCache) (*rootTree, *View, error) {
 
 func localResolutionError(logical string, resolved Resolution, err error) error {
 	if errors.Is(err, fs.ErrNotExist) && len(resolved.Links) > 0 {
-		return fmt.Errorf("source alias %q is dangling: %v: %w", logical, err, ErrUnsupported)
+		return fmt.Errorf("source alias %q is dangling: %s: %w", logical, err.Error(), ErrUnsupported)
 	}
 	return err
 }

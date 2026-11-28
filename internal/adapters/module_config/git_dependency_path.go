@@ -1,13 +1,14 @@
 package moduleconfig
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
+	"github.com/easyp-tech/easyp/internal/adapters/gitcommand"
 	"github.com/easyp-tech/easyp/internal/adapters/gitindex"
 )
 
@@ -22,10 +23,9 @@ func validateGitDependencyIndex(checkout string) error {
 	if err != nil {
 		return fmt.Errorf("Lstat: %w", err)
 	}
-	command := exec.Command("git", "-C", checkout, "ls-files", "--stage", "-z")
-	raw, err := command.Output()
+	raw, err := gitcommand.Run(context.Background(), checkout, nil, "ls-files", "--stage", "-z")
 	if err != nil {
-		return fmt.Errorf("Output: %w", err)
+		return fmt.Errorf("Run: %w", err)
 	}
 	entries, err := gitindex.Parse(string(raw))
 	if err != nil {

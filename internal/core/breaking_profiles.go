@@ -195,11 +195,11 @@ func buildBreakingGraph(files []protoreflect.FileDescriptor, targetPaths map[str
 			return
 		}
 		seen[file] = true
-		graph.files[string(file.Path())] = file
-		if path, ok := targetPaths[string(file.Path())]; ok {
-			graph.paths[string(file.Path())] = path
+		graph.files[file.Path()] = file
+		if path, ok := targetPaths[file.Path()]; ok {
+			graph.paths[file.Path()] = path
 		} else {
-			graph.paths[string(file.Path())] = filepath.ToSlash(file.Path())
+			graph.paths[file.Path()] = filepath.ToSlash(file.Path())
 		}
 		for i := range file.Imports().Len() {
 			visit(file.Imports().Get(i))
@@ -286,9 +286,9 @@ func compareBreakingGraphs(against, current *breakingGraph, profile breakingProf
 		}
 		file := descriptor.ParentFile()
 		location := file.SourceLocations().ByDescriptor(descriptor)
-		path := against.paths[string(file.Path())]
-		if current.files[string(file.Path())] == file {
-			path = current.paths[string(file.Path())]
+		path := against.paths[file.Path()]
+		if current.files[file.Path()] == file {
+			path = current.paths[file.Path()]
 		}
 		if path == "" {
 			path = filepath.ToSlash(file.Path())

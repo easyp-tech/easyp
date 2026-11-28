@@ -187,7 +187,7 @@ func TestTreeRejectsGitlinkCrossings(t *testing.T) {
 
 func runGit(t *testing.T, directory string, args ...string) string {
 	t.Helper()
-	command := exec.Command("git", append([]string{"-C", directory}, args...)...)
+	command := exec.CommandContext(t.Context(), "git", append([]string{"-C", directory}, args...)...)
 	data, err := command.CombinedOutput()
 	require.NoError(t, err, string(data))
 	return strings.TrimSpace(string(data))

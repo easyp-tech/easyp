@@ -87,7 +87,7 @@ func TestResolveOptionalDistinguishesMissingCandidateFromDanglingAlias(t *testin
 			resolved, err := view.ResolveOptional(t.Context(), tt.path)
 			require.ErrorIs(t, err, tt.wantErr)
 			assert.NotEmpty(t, resolved.Links)
-			if tt.wantErr == ErrUnsupported {
+			if errors.Is(tt.wantErr, ErrUnsupported) {
 				assert.NotErrorIs(t, err, fs.ErrNotExist, "dangling aliases must not be skipped as absent imports")
 			}
 		})

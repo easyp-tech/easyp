@@ -1,7 +1,7 @@
 version: "3"
 
 vars:
-  LINTER_VERSION: "2.14.0"
+  LINTER_VERSION: "2.15.0"
   GOTESTSUM_VERSION: "1.13.0"
   HADOLINT_VERSION: "v2.12.1-beta"
   LOCAL_BIN: "{{.ROOT_DIR}}/bin"
@@ -131,9 +131,9 @@ tasks:
       - task: mock
         vars: { NAME: "Rule", DIR: "./internal/core" }
       - task: mock
-        vars: { NAME: "Console", DIR: "./internal/adapters/console" }
+        vars: { NAME: "ModuleRule", DIR: "./internal/core" }
       - task: mock
-        vars: { NAME: "CurrentProjectGitWalker", DIR: "./internal/core" }
+        vars: { NAME: "Console", DIR: "./internal/adapters/console" }
 
   docker:
     desc: Build the current Docker image locally (alias for docker:build)

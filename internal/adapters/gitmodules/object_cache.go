@@ -63,7 +63,7 @@ func checkoutCachedCommit(ctx context.Context, checkout string, entry v1.LockedM
 			}
 			args = append(args, "--", candidate.remote, "+refs/heads/*:refs/remotes/easyp/*", "+refs/tags/*:refs/tags/*")
 			if _, err := gitV1(ctx, repository, args...); err != nil {
-				return false, fmt.Errorf("fetch pinned commit (shallow: %v; fallback: %w)", fetchErr, err)
+				return false, fmt.Errorf("fetch pinned commit (shallow: %s; fallback: %w)", fetchErr.Error(), err)
 			}
 		}
 	}

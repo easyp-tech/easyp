@@ -881,11 +881,12 @@ func cleanPackageName(name string) string {
 
 	for _, r := range name {
 		// Keep alphanumeric and underscore, convert uppercase to lowercase
-		if r >= 'a' && r <= 'z' {
+		switch {
+		case r >= 'a' && r <= 'z':
 			result.WriteRune(r)
-		} else if r >= 'A' && r <= 'Z' {
+		case r >= 'A' && r <= 'Z':
 			result.WriteRune(r + ('a' - 'A')) // Convert to lowercase
-		} else if (r >= '0' && r <= '9') || r == '_' {
+		case (r >= '0' && r <= '9') || r == '_':
 			result.WriteRune(r)
 		}
 		// Skip all other characters (dots, hyphens, etc.)

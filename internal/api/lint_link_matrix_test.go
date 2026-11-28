@@ -183,7 +183,7 @@ func runEasypLint(t *testing.T, binPath, dir string) (string, string, int) {
 	t.Helper()
 
 	var stdout, stderr bytes.Buffer
-	cmd := exec.Command(binPath, "lint", "--path", ".")
+	cmd := exec.CommandContext(t.Context(), binPath, "lint", "--path", ".")
 	cmd.Dir = dir
 	cmd.Env = os.Environ()
 	cmd.Stdout = &stdout

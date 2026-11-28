@@ -76,8 +76,8 @@ func testInstallAcquisitionBound(t *testing.T, download bool) {
 		cancel()
 		synctest.Wait()
 		select {
-		case <-done:
-			t.Error("Install returned while acquisition workers were active")
+		case err := <-done:
+			t.Errorf("Install returned while acquisition workers were active: %v", err)
 		default:
 		}
 		close(release)

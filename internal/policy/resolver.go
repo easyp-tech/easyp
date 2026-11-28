@@ -206,7 +206,7 @@ func (r *Resolver) resolveLintFile(ctx context.Context, path, boundary string, g
 		}
 		result.linters = v1.MergeLinterSection(base.linters, loaded.policy.Linters, loaded.presence, true)
 		result.settings = v1.MergeLinterSettings(base.settings, loaded.policy.LinterSettings, loaded.presence, true)
-		result.chain = append(base.chain, loaded.canonical)
+		result.chain = append(slices.Clone(base.chain), loaded.canonical)
 	} else {
 		result.linters = v1.BaseLinterSection(loaded.policy.Linters, loaded.presence)
 		result.settings = cloneSettings(loaded.policy.LinterSettings)
@@ -250,7 +250,7 @@ func (r *Resolver) resolveBreakingFile(ctx context.Context, path, boundary strin
 			return resolvedSection{}, fmt.Errorf("%s: breaking.extends %q resolved to %s: %w", loaded.path, loaded.policy.Breaking.Extends, basePath, err)
 		}
 		result.breaking = v1.MergeBreakingSection(base.breaking, loaded.policy.Breaking, loaded.presence, true)
-		result.chain = append(base.chain, loaded.canonical)
+		result.chain = append(slices.Clone(base.chain), loaded.canonical)
 	} else {
 		result.breaking = v1.BaseBreakingSection(loaded.policy.Breaking, loaded.presence)
 		result.chain = []string{loaded.canonical}

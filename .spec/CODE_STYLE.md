@@ -82,12 +82,18 @@ Examples of rule-file naming include <code>rpc_pascal_case.go</code>, <code>pack
 
 ## Interface Conventions
 
-Interfaces are generally defined by the package that consumes them. <code>internal/core</code> owns <code>Rule</code>, <code>FS</code>, <code>DirWalker</code>, and <code>CurrentProjectGitWalker</code>. <code>internal/modules</code> owns <code>Source</code>, <code>Cache</code>, <code>Repository</code>, and <code>VersionedRepository</code>; <code>internal/migration</code> extends the source contract for historical verification. Plugin executors implement the adapter-level <code>Executor</code> contract in <code>internal/adapters/plugin/interface.go</code>.
+Interfaces are generally defined by the package that consumes them. <code>internal/core</code> owns <code>Rule</code>, <code>ModuleRule</code>, <code>FS</code>, and <code>DirWalker</code>. <code>internal/modules</code> owns <code>Source</code>, <code>Cache</code>, <code>Repository</code>, and <code>VersionedRepository</code>; <code>internal/migration</code> extends the source contract for historical verification. Plugin executors implement the adapter-level <code>Executor</code> contract in <code>internal/adapters/plugin/interface.go</code>.
 
 ~~~go
 type Rule interface {
 	Message() string
 	Validate(ProtoInfo) ([]Issue, error)
+}
+
+type ModuleRule interface {
+	Rule
+	Collect(ProtoInfo) error
+	Finish() []IssueInfo
 }
 
 type Executor interface {
@@ -102,7 +108,7 @@ Rules:
 - Put <code>error</code> last in results.
 - Do not prefix interface names with <code>I</code>.
 - Prefer passing a small consumer-owned interface over a concrete adapter.
-- Update colocated fakes when changing the contracts they implement. <code>Taskfile.yml</code> retains <code>task mock</code> / <code>task mocks</code>; the aggregate target still names a removed <code>core.Console</code> interface and requires an out-of-scope tooling correction before it is a reliable regeneration command.
+- Update colocated fakes when changing the contracts they implement. <code>Taskfile.yml</code> provides optional <code>task mock</code> / <code>task mocks</code> targeting <code>core.Rule</code>, <code>core.ModuleRule</code>, and <code>console.Console</code>.
 
 ## Error Propagation
 
@@ -155,7 +161,7 @@ import (
 )
 ~~~
 
-Preserve this repository grouping and run <code>gofmt</code>. The current <code>.golangci.yml</code> explicitly enables <code>staticcheck</code>; it does not configure <code>gci</code>, so do not claim import grouping is enforced by that tool.
+Preserve this repository grouping and run <code>gofmt</code>. The current <code>.golangci.yml</code> enables <code>errcheck</code>, <code>govet</code>, <code>ineffassign</code>, <code>staticcheck</code>, <code>unused</code>, <code>bodyclose</code>, <code>durationcheck</code>, <code>errorlint</code>, <code>exptostd</code>, <code>fatcontext</code>, <code>gocritic</code>, <code>misspell</code>, <code>noctx</code>, <code>unconvert</code>, and the <code>gofmt</code> formatter; it does not configure <code>gci</code>, so preserve the three-group import order manually.
 
 ## Comments and Documentation
 

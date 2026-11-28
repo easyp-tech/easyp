@@ -138,7 +138,7 @@ func (m *mockRule) Validate(_ core.ProtoInfo) ([]core.Issue, error) {
 
 Create a fresh double and any mutable slices/maps for each parallel case. Update doubles when their consumer interfaces change.
 
-Optional Mockery generation is also supported through <code>task mock</code> and <code>task mocks</code> in [Taskfile.yml](../../../Taskfile.yml). Check the selected target and actual interface owner before generation; use [.spec/TESTING.md](../../../.spec/TESTING.md) for current tooling limitations. <code>Rule</code> and <code>CurrentProjectGitWalker</code> are in <code>internal/core</code>; <code>Console</code> is in [internal/adapters/console](../../../internal/adapters/console/new.go). Regenerate generated doubles rather than hand-editing them. Handwritten doubles do not require generation.
+Optional Mockery generation is also supported through <code>task mock</code> and <code>task mocks</code> in [Taskfile.yml](../../../Taskfile.yml). Check the selected target and actual interface owner before generation; use [.spec/TESTING.md](../../../.spec/TESTING.md) for current tooling limitations. <code>Rule</code> and <code>ModuleRule</code> are in <code>internal/core</code>; <code>Console</code> is in [internal/adapters/console](../../../internal/adapters/console/new.go). Regenerate generated doubles rather than hand-editing them. Handwritten doubles do not require generation.
 
 ## Files, Packages, and Cleanup
 

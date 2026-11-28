@@ -11,7 +11,7 @@ The old missing Docker/base and Docker/lint build helpers are removed. docker
 and docker:build build the current root Dockerfile locally; neither publishes.
 Release publishing stays in the existing release workflow.
 
-Optional Mockery targets follow core.Rule, core.CurrentProjectGitWalker and
+Optional Mockery targets follow core.Rule, core.ModuleRule and
 adapters/console.Console. The normal test suite uses handwritten doubles.
 Generated mocks may introduce test dependencies: run go mod tidy after choosing
 to add them. Verify generated code in a disposable checkout; do not commit

@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -318,7 +319,7 @@ func TestSourceOpenerInSessionAndFilterMemo(t *testing.T) {
 				data, readErr := io.ReadAll(file)
 				closeErr := file.Close()
 				if readErr != nil || closeErr != nil {
-					errs <- fmt.Errorf("read/close(%s): %v %v", rel, readErr, closeErr)
+					errs <- fmt.Errorf("read/close(%s): %w", rel, errors.Join(readErr, closeErr))
 					return
 				}
 				if string(data) != want {

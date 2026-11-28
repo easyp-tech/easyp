@@ -30,7 +30,8 @@ func (c *Cache) retainFetchedSnapshot(ctx context.Context, checkout v1ModuleChec
 	}
 	defer unlock()
 	info, err := os.Lstat(installed)
-	if err == nil {
+	switch {
+	case err == nil:
 		if !info.IsDir() {
 			return fmt.Errorf("cached path %q is not a directory", installed)
 		}
@@ -41,7 +42,7 @@ func (c *Cache) retainFetchedSnapshot(ctx context.Context, checkout v1ModuleChec
 				return fmt.Errorf("verifiedSnapshotFiles: %w", err)
 			}
 		}
-	} else if errors.Is(err, os.ErrNotExist) {
+	case errors.Is(err, os.ErrNotExist):
 		if err := retainFetchedSource(ctx, c.root, checkout.dir, entry); err != nil {
 			return fmt.Errorf("retainFetchedSource: %w", err)
 		}
@@ -49,7 +50,7 @@ func (c *Cache) retainFetchedSnapshot(ctx context.Context, checkout v1ModuleChec
 			return fmt.Errorf("Rename: %w", err)
 		}
 		return snapshot.accept(installed, files)
-	} else {
+	default:
 		return fmt.Errorf("Lstat: %w", err)
 	}
 	snapshot.files, snapshot.identity, snapshot.verified = files, info, true

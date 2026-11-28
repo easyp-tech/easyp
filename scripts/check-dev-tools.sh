@@ -43,7 +43,7 @@ case "$tool" in
         test "$#" = 6 && test "$1" = --name && test "$3" = --dir && test "$5" = --output
         test "$6" = "$4/mocks"
         case "$2:$4" in
-            Rule:./internal/core|CurrentProjectGitWalker:./internal/core|Console:./internal/adapters/console|Example:'./interface dir') ;;
+            Rule:./internal/core|ModuleRule:./internal/core|Console:./internal/adapters/console|Example:'./interface dir') ;;
             *) echo "Unexpected mock owner: $*" >&2; exit 1 ;;
         esac ;;
     docker)
@@ -60,12 +60,12 @@ case "$tool" in
         esac ;;
     curl)
         test "$#" = 4 && test "$1" = -fsSL
-        test "$2" = https://raw.githubusercontent.com/golangci/golangci-lint/v2.14.0/install.sh
+        test "$2" = https://raw.githubusercontent.com/golangci/golangci-lint/v2.15.0/install.sh
         test "$3" = -o
         cat > "$4" <<'INSTALLER'
 #!/bin/sh
 set -eu
-test "$#" = 3 && test "$1" = -b && test "$2" = "$FIXTURE/bin" && test "$3" = v2.14.0
+test "$#" = 3 && test "$1" = -b && test "$2" = "$FIXTURE/bin" && test "$3" = v2.15.0
 printf '%s\n' installed >> "$TRACE_DIR/installer.log"
 exit "${INSTALLER_EXIT:-0}"
 INSTALLER
@@ -121,7 +121,7 @@ pass mocks "LOCAL_BIN=$alternate_bin"
 mv "$alternate_bin" "$fixture/bin"
 contains "$work/mockery.log" '<Console> <--dir> <./internal/adapters/console>'
 contains "$work/mockery.log" '<Rule> <--dir> <./internal/core>'
-contains "$work/mockery.log" '<CurrentProjectGitWalker> <--dir> <./internal/core>'
+contains "$work/mockery.log" '<ModuleRule> <--dir> <./internal/core>'
 
 # Each aggregate must attempt both checks, including when the first one fails.
 for failing_linter in go docker; do

@@ -32,7 +32,7 @@ Mandatory rules for AI agents. Prefer these over generic Go guides when they con
 - New slice-based table tests require a <code>name</code> field. Use <code>t.Parallel()</code> at top level and in isolated subtests; tests that change process cwd/environment must stay sequential. Existing rule tests also use named map keys.
 - No shared mutable mocks/state across parallel sub-tests — construct deps per case.
 - Prefer <code>require.ErrorIs</code> for expected errors; run with <code>-race</code> (<code>task test</code>).
-- Update test doubles when consumer interfaces change. Optional <code>task mocks</code> uses <code>internal/core</code> for <code>Rule</code>/<code>CurrentProjectGitWalker</code> and <code>internal/adapters/console</code> for <code>Console</code>. Preserve handwritten doubles and compile any generated mocks before using them; see [TESTING.md](./TESTING.md).
+- Update test doubles when consumer interfaces change. Optional <code>task mocks</code> uses <code>internal/core</code> for <code>Rule</code>/<code>ModuleRule</code> and <code>internal/adapters/console</code> for <code>Console</code>. Preserve handwritten doubles and compile any generated mocks before using them; see [TESTING.md](./TESTING.md).
 
 ## Dependencies
 

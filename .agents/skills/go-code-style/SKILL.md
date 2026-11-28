@@ -67,7 +67,7 @@ func ReadText(path string) (string, error) {
 - Put comments above control flow, never inline on <code>if</code>, <code>for</code>, or <code>return</code> lines.
 - Group imports as standard library, third-party, then project packages, separated by blank lines. Project imports start with <code>github.com/easyp-tech/easyp</code>.
 - Use English comments and godoc. Every exported symbol needs a comment starting with its name. Put a package comment in one file per package.
-- Format Go code with <code>gofmt</code>. Import grouping and tag spellings are repository conventions: [.golangci.yml](../../../.golangci.yml) explicitly enables <code>staticcheck</code>, not <code>gci</code> or <code>tagliatelle</code>. Do not infer enabled linters from these conventions.
+- Format Go code with <code>gofmt</code>. [.golangci.yml](../../../.golangci.yml) enforces <code>errcheck</code>, <code>govet</code>, <code>ineffassign</code>, <code>staticcheck</code>, <code>unused</code>, <code>bodyclose</code>, <code>durationcheck</code>, <code>errorlint</code>, <code>exptostd</code>, <code>fatcontext</code>, <code>gocritic</code>, <code>misspell</code>, <code>noctx</code>, and <code>unconvert</code>, plus the <code>gofmt</code> formatter (it does not enable <code>gci</code> or <code>tagliatelle</code>). Do not infer additional enabled linters beyond <code>.golangci.yml</code>.
 
 ## Naming and Package Boundaries
 
@@ -89,7 +89,7 @@ Reserve zero for new enum types with <code>_ = iota</code> so an unset value is 
 
 - Put <code>context.Context</code> first in methods that need it, and <code>error</code> last in results. Preserve existing contracts that do not take a context.
 - Define small interfaces in the consuming package; prefer one method when sufficient. Do not prefix interface names with <code>I</code>.
-- Actual contracts include <code>core.Rule</code> and <code>core.CurrentProjectGitWalker</code> in [dom.go](../../../internal/core/dom.go), <code>modules.Source</code> in [resolve.go](../../../internal/modules/resolve.go), and repository/cache interfaces in [repository.go](../../../internal/modules/repository.go).
+- Actual contracts include <code>core.Rule</code> and <code>core.ModuleRule</code> in [dom.go](../../../internal/core/dom.go), <code>modules.Source</code> in [resolve.go](../../../internal/modules/resolve.go), and repository/cache interfaces in [repository.go](../../../internal/modules/repository.go).
 - <code>Console</code> belongs to [internal/adapters/console/new.go](../../../internal/adapters/console/new.go). Use the current owner when implementing or mocking it.
 - CLI actions receive <code>*cli.Context</code> from urfave/cli v2; pass <code>ctx.Context</code> to context-aware operations. Keep cancellation and mutable state scoped to the operation. Choose concurrency from the actual engine/adapter contract.
 

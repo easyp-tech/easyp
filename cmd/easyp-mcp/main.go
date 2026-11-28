@@ -25,6 +25,12 @@ func run(ctx context.Context, transport mcp.Transport) error {
 }
 
 func main() {
+	if code := runMain(); code != 0 {
+		os.Exit(code)
+	}
+}
+
+func runMain() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {
@@ -32,11 +38,11 @@ func main() {
 		stop()
 	}()
 	if err := run(ctx, &mcp.StdioTransport{}); err != nil {
-		stop()
 		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
-			return
+			return 0
 		}
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
