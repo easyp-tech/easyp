@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"log/slog"
 	"os"
@@ -39,8 +40,16 @@ func initLogger(isDebug bool) logger.Logger {
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	go func() {
+		<-ctx.Done()
+		// Restore default signal handling so a second signal terminates immediately.
+		stop()
+	}()
 	if err := newApp().RunContext(ctx, os.Args); err != nil {
 		stop()
+		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+			os.Exit(130)
+		}
 		log.Fatal(err)
 	}
 }

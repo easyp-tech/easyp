@@ -40,22 +40,24 @@ func TestGitStdoutDoesNotContainStderr(t *testing.T) {
 	assert.Equal(t, "committed", string(data))
 }
 
-func TestGitCommandEnvSetsNonInteractiveDefaults(t *testing.T) {
+func TestGitCommandEnvPreservesSSHConfig(t *testing.T) {
 	t.Parallel()
 
 	env := gitCommandEnv([]string{"PATH=/usr/bin"})
 	assert.Contains(t, env, "GIT_TERMINAL_PROMPT=0")
-	assert.Contains(t, env, "GIT_SSH_COMMAND="+defaultGitSSHCommand)
+	for _, entry := range env {
+		assert.NotContains(t, entry, "GIT_SSH_COMMAND=", "must not inject GIT_SSH_COMMAND that would override core.sshCommand")
+	}
 
 	withCustomSSH := gitCommandEnv([]string{"GIT_SSH_COMMAND=ssh -i /tmp/key"})
 	assert.Contains(t, withCustomSSH, "GIT_TERMINAL_PROMPT=0")
 	assert.Contains(t, withCustomSSH, "GIT_SSH_COMMAND=ssh -i /tmp/key")
-	assert.NotContains(t, withCustomSSH, "GIT_SSH_COMMAND="+defaultGitSSHCommand)
+}
 
-	withLegacySSH := gitCommandEnv([]string{"GIT_SSH=/usr/local/bin/custom-ssh"})
-	assert.Contains(t, withLegacySSH, "GIT_TERMINAL_PROMPT=0")
-	assert.NotContains(t, withLegacySSH, "GIT_SSH_COMMAND="+defaultGitSSHCommand)
-
-	withEmptySSH := gitCommandEnv([]string{"GIT_SSH_COMMAND="})
-	assert.Contains(t, withEmptySSH, "GIT_SSH_COMMAND="+defaultGitSSHCommand)
+func TestGitCommandHonorsCoreSSHCommand(t *testing.T) {
+	t.Setenv("GIT_SSH_COMMAND", "")
+	t.Setenv("GIT_SSH", "")
+	out, err := Run(t.Context(), "", nil, "-c", "core.sshCommand=ssh -i /tmp/custom", "config", "--get", "core.sshCommand")
+	require.NoError(t, err)
+	assert.Equal(t, "ssh -i /tmp/custom\n", string(out))
 }

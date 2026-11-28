@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/pluginpb"
@@ -55,6 +56,9 @@ func (p *GenerationPlan) invokePlugin(ctx context.Context, plugin Plugin) plugin
 	if plugin.Source.Path != "" {
 		source = plugin.Source.Path
 	}
+	if source == "" && len(plugin.Source.Command) > 0 {
+		source = strings.Join(plugin.Source.Command, " ")
+	}
 	result := pluginResult{source: source, filesToGenerate: filesToGenerate}
 	executor := p.core.getExecutor(plugin)
 	response, err := executor.Execute(ctx, pluginexecutor.Info{
@@ -81,13 +85,12 @@ func (p *GenerationPlan) invokePlugin(ctx context.Context, plugin Plugin) plugin
 func (p *GenerationPlan) applyPluginResponse(ctx context.Context, plugin Plugin, result pluginResult, bucket *GenerateBucket) error {
 	c := p.core
 	outputDir := p.root
-	outputRoot := p.root
 	if plugin.Out != "" {
 		outputDir = filepath.Join(p.root, plugin.Out)
-		if !filepath.IsLocal(filepath.Clean(plugin.Out)) {
-			outputRoot = outputDir
-		}
 	}
+	// Always anchor confinement at the configured plugin out directory so local
+	// and non-local out paths behave consistently while rejecting symlinks below out.
+	outputRoot := outputDir
 	var goOutputDirs map[string]string
 	paths := plugin.Options["paths"]
 	if c.goPackageOutputPrefix != "" && len(paths) > 0 && paths[len(paths)-1] == "source_relative" {

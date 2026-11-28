@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -101,25 +100,6 @@ func commandName(args []string) string {
 	return ""
 }
 
-const defaultGitSSHCommand = "ssh -o BatchMode=yes"
-
 func gitCommandEnv(base []string) []string {
-	env := append(slices.Clone(base), "GIT_TERMINAL_PROMPT=0")
-	if !hasNonEmptyEnv(base, "GIT_SSH_COMMAND") && !hasNonEmptyEnv(base, "GIT_SSH") {
-		env = append(env, "GIT_SSH_COMMAND="+defaultGitSSHCommand)
-	}
-	return env
-}
-
-func hasNonEmptyEnv(env []string, key string) bool {
-	for _, entry := range env {
-		k, v, ok := strings.Cut(entry, "=")
-		if !ok || v == "" {
-			continue
-		}
-		if k == key || (runtime.GOOS == "windows" && strings.EqualFold(k, key)) {
-			return true
-		}
-	}
-	return false
+	return append(slices.Clone(base), "GIT_TERMINAL_PROMPT=0")
 }
