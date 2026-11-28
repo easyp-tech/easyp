@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -51,7 +52,9 @@ func TestTidyRewritesVerifiedPinnedImportLiterals(t *testing.T) {
 	assert.Equal(t, expected, string(importRootsRead(t, root, "consumer.proto")))
 	info, err := os.Stat(filepath.Join(root, "consumer.proto"))
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
+	}
 	assert.Equal(t, manifest, importRootsRead(t, root, v1.ModuleFile))
 	lock, err := modules.ReadLock(filepath.Join(root, v1.LockFile))
 	require.NoError(t, err)

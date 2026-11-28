@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/pluginpb"
@@ -28,8 +29,16 @@ type pluginResult struct {
 func (p *GenerationPlan) invokePlugin(ctx context.Context, plugin Plugin) pluginResult {
 	filesToGenerate := slices.Clone(p.files)
 	if plugin.WithImports {
+		seen := make(map[string]struct{}, len(filesToGenerate))
+		for _, file := range filesToGenerate {
+			seen[file] = struct{}{}
+		}
 		for _, dependency := range p.dependencyFiles {
-			if !slices.Contains(filesToGenerate, dependency) {
+			if isWellKnownType(dependency) {
+				continue
+			}
+			if _, ok := seen[dependency]; !ok {
+				seen[dependency] = struct{}{}
 				filesToGenerate = append(filesToGenerate, dependency)
 			}
 		}
@@ -47,6 +56,9 @@ func (p *GenerationPlan) invokePlugin(ctx context.Context, plugin Plugin) plugin
 	if plugin.Source.Path != "" {
 		source = plugin.Source.Path
 	}
+	if source == "" && len(plugin.Source.Command) > 0 {
+		source = strings.Join(plugin.Source.Command, " ")
+	}
 	result := pluginResult{source: source, filesToGenerate: filesToGenerate}
 	executor := p.core.getExecutor(plugin)
 	response, err := executor.Execute(ctx, pluginexecutor.Info{
@@ -62,7 +74,7 @@ func (p *GenerationPlan) invokePlugin(ctx context.Context, plugin Plugin) plugin
 		return result
 	}
 	if response.Error != nil {
-		result.err = fmt.Errorf("plugin %s error: %s, executor: %s", plugin.Source, *response.Error, executor.GetName())
+		result.err = fmt.Errorf("plugin %s error: %s, executor: %s", source, *response.Error, executor.GetName())
 		return result
 	}
 	result.response = response
@@ -76,6 +88,9 @@ func (p *GenerationPlan) applyPluginResponse(ctx context.Context, plugin Plugin,
 	if plugin.Out != "" {
 		outputDir = filepath.Join(p.root, plugin.Out)
 	}
+	// Always anchor confinement at the configured plugin out directory so local
+	// and non-local out paths behave consistently while rejecting symlinks below out.
+	outputRoot := outputDir
 	var goOutputDirs map[string]string
 	paths := plugin.Options["paths"]
 	if c.goPackageOutputPrefix != "" && len(paths) > 0 && paths[len(paths)-1] == "source_relative" {
@@ -112,6 +127,7 @@ func (p *GenerationPlan) applyPluginResponse(ctx context.Context, plugin Plugin,
 			return fmt.Errorf("addFileWithInsertionPoint: %w", err)
 		}
 		if file.GetInsertionPoint() == "" {
+			bucket.setFileRoot(path, outputRoot)
 			bucket.recordOutputPath(originalPath, path)
 		}
 	}

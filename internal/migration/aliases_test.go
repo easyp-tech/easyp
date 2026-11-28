@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/easyp-tech/easyp/internal/sourceview"
@@ -80,6 +81,9 @@ func TestLinkedInputRechecksPointerAndTarget(t *testing.T) {
 			require.NoError(t, os.Rename(filepath.Join(root, "other-policy.yaml"), filepath.Join(root, "policy-source.yaml")))
 		}},
 		{name: "target mode", mutate: func(t *testing.T, root string) {
+			if runtime.GOOS == "windows" {
+				t.Skip("Windows does not store distinct POSIX permission bits")
+			}
 			require.NoError(t, os.Chmod(filepath.Join(root, "policy-source.yaml"), 0o600))
 		}},
 	} {

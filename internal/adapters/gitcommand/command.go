@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -61,7 +62,7 @@ func Run(ctx context.Context, directory string, stdin io.Reader, args ...string)
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = directory
 	cmd.Stdin = stdin
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = gitCommandEnv(os.Environ())
 	cmd.WaitDelay = 250 * time.Millisecond
 	configureCancellation(cmd)
 	var stdout, stderr bytes.Buffer
@@ -97,4 +98,8 @@ func commandName(args []string) string {
 		return args[i]
 	}
 	return ""
+}
+
+func gitCommandEnv(base []string) []string {
+	return append(slices.Clone(base), "GIT_TERMINAL_PROMPT=0")
 }

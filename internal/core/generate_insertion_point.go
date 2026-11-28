@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -19,21 +20,27 @@ func writeInsertionPoint(
 	_ context.Context,
 	insertionPointFile *pluginpb.CodeGeneratorResponse_File,
 	targetFile io.Reader,
-) (_ []byte, retErr error) {
-	targetScanner := bufio.NewScanner(targetFile)
+) ([]byte, error) {
+	targetReader := bufio.NewReader(targetFile)
 	match := []byte("@@protoc_insertion_point(" + insertionPointFile.GetInsertionPoint() + ")")
 	postInsertionContent := bytes.NewBuffer(nil)
 	postInsertionContent.Grow(averageGeneratedFileSize)
 	// TODO: We should account for line terminators in the generated file. This will require
 	// either that targetFile be an io.ReadSeeker and in the case of a single line file
-	// two full passes over the file, or a custom implementation of bufio.Scanner.Scan()
+	// two full passes over the file, or a custom line reader preserving terminators.
 	newline := []byte{'\n'}
 	var found bool
-	for i := 0; targetScanner.Scan(); i++ {
+	for i := 0; ; i++ {
+		targetLine, ok, err := readInsertionLine(targetReader)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			break
+		}
 		if i > 0 {
 			_, _ = postInsertionContent.Write(newline)
 		}
-		targetLine := targetScanner.Bytes()
 		if !bytes.Contains(targetLine, match) {
 			_, _ = postInsertionContent.Write(targetLine)
 			continue
@@ -43,15 +50,14 @@ func writeInsertionPoint(
 
 		// Insert the content from the insertion point file
 		insertedContentReader := strings.NewReader(insertionPointFile.GetContent())
-		writeWithPrefixAndLineEnding(postInsertionContent, insertedContentReader, whitespace, newline)
+		if err := writeWithPrefixAndLineEnding(postInsertionContent, insertedContentReader, whitespace, newline); err != nil {
+			return nil, err
+		}
 
 		// The inserted code is placed directly above the line containing the insertion point,
 		// so we include it last.
 		_, _ = postInsertionContent.Write(targetLine)
 		found = true
-	}
-	if err := targetScanner.Err(); err != nil {
-		return nil, err
 	}
 	if !found {
 		return nil, fmt.Errorf("could not find insertion point %q in %q", insertionPointFile.GetInsertionPoint(), insertionPointFile.GetName())
@@ -84,13 +90,39 @@ func leadingWhitespace(buf []byte) []byte {
 }
 
 // writeWithPrefixAndLineEnding iterates over each line of the given reader,
-// adding the prefix to the beginning and the newline to the end.
-func writeWithPrefixAndLineEnding(dst *bytes.Buffer, src io.Reader, prefix, newline []byte) {
-	scanner := bufio.NewScanner(src)
-	for scanner.Scan() {
-		// Эти записи не могут завершиться ошибкой, они вызовут панику, если не смогут выделить память.
+// adding the prefix to the beginning and the newline to the end without a fixed
+// line-length limit.
+func writeWithPrefixAndLineEnding(dst *bytes.Buffer, src io.Reader, prefix, newline []byte) error {
+	reader := bufio.NewReader(src)
+	for {
+		line, ok, err := readInsertionLine(reader)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return nil
+		}
 		_, _ = dst.Write(prefix)
-		_, _ = dst.Write(scanner.Bytes())
+		_, _ = dst.Write(line)
 		_, _ = dst.Write(newline)
 	}
+}
+
+func readInsertionLine(r *bufio.Reader) ([]byte, bool, error) {
+	line, err := r.ReadBytes('\n')
+	if err != nil {
+		if errors.Is(err, io.EOF) {
+			if len(line) == 0 {
+				return nil, false, nil
+			}
+			return trimLineEnding(line), true, nil
+		}
+		return nil, false, err
+	}
+	return trimLineEnding(line), true, nil
+}
+
+func trimLineEnding(line []byte) []byte {
+	line = bytes.TrimSuffix(line, []byte{'\n'})
+	return bytes.TrimSuffix(line, []byte{'\r'})
 }

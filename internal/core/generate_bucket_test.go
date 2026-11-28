@@ -55,3 +55,79 @@ func TestGenerateBucketWriteErrorsUsePathOrder(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "data", string(data))
 }
+
+func TestGenerateBucketRejectsSymlinkTarget(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "secret.txt")
+	require.NoError(t, os.WriteFile(outside, []byte("keep"), 0o644))
+	link := filepath.Join(root, "gen.txt")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	bucket := NewGenerateBucket()
+	bucket.PutFile(t.Context(), link, []byte("overwritten"))
+	err := bucket.DumpToFs(t.Context())
+	require.ErrorContains(t, err, "symlink")
+
+	got, readErr := os.ReadFile(outside)
+	require.NoError(t, readErr)
+	assert.Equal(t, "keep", string(got))
+}
+
+func TestGenerateBucketOpenRootRejectsIntermediateAndLeafSymlinks(t *testing.T) {
+	t.Parallel()
+
+	t.Run("intermediate_directory_symlink", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		outside := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(root, "gen"), 0o755))
+		if err := os.Symlink(outside, filepath.Join(root, "gen", "sub")); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+
+		bucket := NewGenerateBucket()
+		bucket.PutFileInRoot(t.Context(), root, filepath.Join("gen", "sub", "out.txt"), []byte("escaped"))
+		err := bucket.DumpToFs(t.Context())
+		require.Error(t, err)
+		assert.NoFileExists(t, filepath.Join(outside, "out.txt"))
+	})
+
+	t.Run("in_root_directory_symlink", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(root, "real"), 0o755))
+		require.NoError(t, os.MkdirAll(filepath.Join(root, "gen"), 0o755))
+		if err := os.Symlink("../real", filepath.Join(root, "gen", "alias")); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+
+		bucket := NewGenerateBucket()
+		bucket.PutFileInRoot(t.Context(), root, filepath.Join("gen", "alias", "out.txt"), []byte("aliased"))
+		err := bucket.DumpToFs(t.Context())
+		require.ErrorContains(t, err, "symlink")
+		assert.NoFileExists(t, filepath.Join(root, "real", "out.txt"))
+	})
+
+	t.Run("leaf_file_symlink", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		outside := filepath.Join(t.TempDir(), "secret.txt")
+		require.NoError(t, os.WriteFile(outside, []byte("keep"), 0o644))
+		require.NoError(t, os.MkdirAll(filepath.Join(root, "gen"), 0o755))
+		if err := os.Symlink(outside, filepath.Join(root, "gen", "out.txt")); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+
+		bucket := NewGenerateBucket()
+		bucket.PutFileInRoot(t.Context(), root, filepath.Join("gen", "out.txt"), []byte("overwritten"))
+		err := bucket.DumpToFs(t.Context())
+		require.Error(t, err)
+
+		got, readErr := os.ReadFile(outside)
+		require.NoError(t, readErr)
+		assert.Equal(t, "keep", string(got))
+	})
+}

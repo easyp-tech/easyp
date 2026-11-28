@@ -3,6 +3,7 @@ package modules
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -30,5 +31,7 @@ func TestResolvedWriterOwnsCapturedBytes(t *testing.T) {
 	}
 	info, err := os.Stat(filepath.Join(root, "consumer.proto"))
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
+	}
 }

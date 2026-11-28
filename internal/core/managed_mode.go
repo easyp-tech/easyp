@@ -614,6 +614,11 @@ func ApplyManagedMode(
 
 	for _, fd := range descriptors {
 		filePath := fd.GetName()
+		if isWellKnownType(filePath) {
+			// Well-Known Types ship precompiled bindings in every language runtime;
+			// rewriting their options (e.g. go_package) breaks generated imports.
+			continue
+		}
 		module := fileToModule[filePath]
 		pkg := fd.GetPackage()
 
@@ -639,6 +644,11 @@ func ApplyManagedMode(
 	}
 
 	return nil
+}
+
+// isWellKnownType reports whether filePath is a Google Protobuf Well-Known Type.
+func isWellKnownType(filePath string) bool {
+	return strings.HasPrefix(filePath, "google/protobuf/")
 }
 
 // applyFileOptions applies all registered file options.

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -26,6 +27,9 @@ func Test_transaction_apply(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			if runtime.GOOS == "windows" && tt.mode&0o200 == 0 {
+				t.Skip("Windows MoveFileEx cannot atomically replace read-only files")
+			}
 			root := t.TempDir()
 			writeTransactionFile(t, root, "easyp.yaml", "original", tt.mode)
 			writeTransactionFile(t, root, "untouched.bak", "older backup", 0o600)
@@ -67,6 +71,9 @@ func Test_transaction_rejectsChangesBeforeWriting(t *testing.T) {
 		{
 			name: "source_mode",
 			mutate: func(t *testing.T, root string) {
+				if runtime.GOOS == "windows" {
+					t.Skip("Windows does not store distinct POSIX permission bits")
+				}
 				require.NoError(t, os.Chmod(filepath.Join(root, "input.proto"), 0o600))
 			},
 		},
@@ -98,6 +105,9 @@ func Test_transaction_rejectsChangesBeforeWriting(t *testing.T) {
 		{
 			name: "replacement_mode",
 			mutate: func(t *testing.T, root string) {
+				if runtime.GOOS == "windows" {
+					t.Skip("Windows does not store distinct POSIX permission bits")
+				}
 				require.NoError(t, os.Chmod(filepath.Join(root, "easyp.yaml"), 0o600))
 			},
 		},
@@ -496,6 +506,46 @@ func Test_transaction_capturesNestedSource(t *testing.T) {
 	assertNoTransactionTemporary(t, root)
 }
 
+func Test_transaction_rollsBackWhenStageNormalizesMode(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeTransactionFile(t, root, "first.yaml", "first", 0o640)
+	writeTransactionFile(t, root, "second.yaml", "second", 0o600)
+	tx, err := newTransaction(root)
+	require.NoError(t, err)
+	for _, name := range []string{"first.yaml", "second.yaml"} {
+		_, err = tx.capture(name)
+		require.NoError(t, err)
+	}
+	tx.changes = []fileChange{
+		{name: "first.yaml", content: []byte("new first"), mode: 0o640},
+		{name: "second.yaml", content: []byte("new second"), mode: 0o600},
+	}
+	// Simulate an OS such as Windows that normalizes file permissions on disk
+	// (e.g. 0o640 -> 0o666) when staging outputs: rollback must compare against
+	// the staged file's actual mode rather than the requested mode.
+	tx.stage = func(r *os.Root, name string, data []byte, mode os.FileMode) error {
+		if strings.Contains(name, "output-") {
+			mode = 0o666
+		}
+		return stageFile(r, name, data, mode)
+	}
+	failure := errors.New("injected second rename failure")
+	tx.rename = func(r *os.Root, oldName, newName string) error {
+		if newName == "second.yaml" {
+			return failure
+		}
+		return r.Rename(oldName, newName)
+	}
+
+	err = tx.apply()
+	require.ErrorIs(t, err, failure)
+	assert.NotContains(t, err.Error(), "changed since planning")
+	assertTransactionFile(t, root, "first.yaml", "first", 0o640)
+	assertTransactionFile(t, root, "second.yaml", "second", 0o600)
+	assertNoTransactionTemporary(t, root)
+}
+
 func writeTransactionFile(t *testing.T, root, name, content string, mode os.FileMode) {
 	t.Helper()
 	path := filepath.Join(root, name)
@@ -511,6 +561,10 @@ func assertTransactionFile(t *testing.T, root, name, content string, mode os.Fil
 	assert.Equal(t, content, string(data))
 	info, err := os.Stat(path)
 	require.NoError(t, err)
+	if runtime.GOOS == "windows" {
+		assert.Equal(t, mode&0o200 == 0, info.Mode()&0o200 == 0)
+		return
+	}
 	assert.Equal(t, mode, info.Mode())
 }
 

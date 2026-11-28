@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -19,6 +20,12 @@ import (
 	plugingeneratorv1 "github.com/easyp-tech/service/api/easyp/generator/v1"
 
 	"github.com/easyp-tech/easyp/internal/logger"
+)
+
+const (
+	defaultRemoteTimeout    = 30 * time.Second
+	envRemoteTimeout        = "EASYP_REMOTE_TIMEOUT"
+	defaultRemoteMaxMsgSize = 256 << 20 // 256 MiB covers large descriptor sets and generated outputs
 )
 
 // RemotePluginExecutor executes plugins remotely via gRPC
@@ -52,11 +59,17 @@ func (e *RemotePluginExecutor) Execute(ctx context.Context, plugin Info, request
 		slog.String("version", version),
 	)
 
-	ctxWithTimeout, cancel := context.WithTimeout(ctx, 30*time.Second)
+	timeout, err := remoteTimeout()
+	if err != nil {
+		return nil, err
+	}
+
+	ctxWithTimeout, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	useTLS := useRemoteTLS(plugin.Source, host)
 	var transportCreds credentials.TransportCredentials
-	if strings.HasPrefix(plugin.Source, "https://") || (!strings.HasPrefix(plugin.Source, "http://") && !strings.Contains(host, "localhost") && !strings.Contains(host, "127.0.0.1")) {
+	if useTLS {
 		pool, err := x509.SystemCertPool()
 		if err != nil {
 			return nil, fmt.Errorf("failed to get system cert pool: %w", err)
@@ -67,7 +80,14 @@ func (e *RemotePluginExecutor) Execute(ctx context.Context, plugin Info, request
 		transportCreds = insecure.NewCredentials()
 	}
 
-	conn, err := grpc.NewClient(dialTarget(host), grpc.WithTransportCredentials(transportCreds))
+	conn, err := grpc.NewClient(
+		dialTarget(host, useTLS),
+		grpc.WithTransportCredentials(transportCreds),
+		grpc.WithDefaultCallOptions(
+			grpc.MaxCallRecvMsgSize(defaultRemoteMaxMsgSize),
+			grpc.MaxCallSendMsgSize(defaultRemoteMaxMsgSize),
+		),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to gRPC server %s: %w", host, err)
 	}
@@ -108,14 +128,60 @@ func (e *RemotePluginExecutor) Execute(ctx context.Context, plugin Info, request
 // resolver answers the name when the connection is made. grpc-go's default dns
 // resolver queries the nameservers itself, and on a machine whose first one
 // does not answer (a VPN's, typically) it waited about twenty seconds on every
-// connection, localhost included. A host without a port gets 443, which is
-// what that resolver assumed.
-func dialTarget(host string) string {
+// connection, localhost included. A host without a port gets 443 for TLS
+// connections and 80 for explicit plaintext connections.
+func dialTarget(host string, useTLS bool) string {
 	if _, _, err := net.SplitHostPort(host); err != nil {
-		host = net.JoinHostPort(strings.Trim(host, "[]"), "443")
+		defaultPort := "443"
+		if !useTLS {
+			defaultPort = "80"
+		}
+		host = net.JoinHostPort(strings.Trim(host, "[]"), defaultPort)
 	}
 
 	return "passthrough:///" + host
+}
+
+func remoteTimeout() (time.Duration, error) {
+	value := strings.TrimSpace(os.Getenv(envRemoteTimeout))
+	if value == "" {
+		return defaultRemoteTimeout, nil
+	}
+	duration, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, fmt.Errorf("ParseDuration: %s=%q: %w", envRemoteTimeout, value, err)
+	}
+	if duration <= 0 {
+		return 0, fmt.Errorf("%s must be a positive duration, got %q", envRemoteTimeout, value)
+	}
+	return duration, nil
+}
+
+func hasScheme(value, scheme string) bool {
+	return len(value) >= len(scheme) && strings.EqualFold(value[:len(scheme)], scheme)
+}
+
+func useRemoteTLS(source, host string) bool {
+	if hasScheme(source, "https://") {
+		return true
+	}
+	if hasScheme(source, "http://") {
+		return false
+	}
+	return !isLoopbackHost(host)
+}
+
+func isLoopbackHost(host string) bool {
+	hostname := host
+	if splitHost, _, err := net.SplitHostPort(host); err == nil {
+		hostname = splitHost
+	}
+	hostname = strings.ToLower(strings.Trim(hostname, "[]"))
+	if hostname == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(hostname)
+	return ip != nil && ip.IsLoopback()
 }
 
 // - localhost:8080/python:v1.35
@@ -123,7 +189,7 @@ func dialTarget(host string) string {
 // - https://example.com/python:v1.35
 func (e *RemotePluginExecutor) parsePluginURL(pluginURL string) (host, pluginName, version string, err error) {
 	normalizedURL := pluginURL
-	if !strings.HasPrefix(pluginURL, "http://") && !strings.HasPrefix(pluginURL, "https://") {
+	if !hasScheme(pluginURL, "http://") && !hasScheme(pluginURL, "https://") {
 		normalizedURL = "http://" + pluginURL
 	}
 

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/experimental"
@@ -170,15 +171,16 @@ func runBuiltinModule(ctx context.Context, binary []byte, args []string, stdin i
 		return nil, fmt.Errorf("Copy: %w", err)
 	}
 
-	// Create buffer for stdout
+	// Create buffers for stdout and stderr
 	var stdoutBuf bytes.Buffer
+	stderrBuf := limitedBuffer{maxBytes: maxBuiltinStderrBytes}
 
 	// Configure module
 	cfg := wazero.NewModuleConfig().
 		WithSysNanosleep().
 		WithSysNanotime().
 		WithSysWalltime().
-		WithStderr(&bytes.Buffer{}). // stderr to separate buffer
+		WithStderr(&stderrBuf).
 		WithStdout(&stdoutBuf).
 		WithStdin(&stdinBuf).
 		WithRandSource(rand.Reader).
@@ -190,8 +192,41 @@ func runBuiltinModule(ctx context.Context, binary []byte, args []string, stdin i
 		if ctx.Err() != nil {
 			err = errors.Join(err, ctx.Err())
 		}
+		if msg := strings.TrimSpace(stderrBuf.String()); msg != "" {
+			return nil, fmt.Errorf("InstantiateModule: %w (stderr: %s)", err, msg)
+		}
 		return nil, fmt.Errorf("InstantiateModule: %w", err)
 	}
 
 	return stdoutBuf.Bytes(), nil
+}
+
+const maxBuiltinStderrBytes = 16 << 10
+
+type limitedBuffer struct {
+	buf       bytes.Buffer
+	maxBytes  int
+	truncated bool
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	remaining := b.maxBytes - b.buf.Len()
+	if remaining > 0 {
+		if len(p) <= remaining {
+			_, _ = b.buf.Write(p)
+		} else {
+			_, _ = b.buf.Write(p[:remaining])
+			b.truncated = true
+		}
+	} else if len(p) > 0 {
+		b.truncated = true
+	}
+	return len(p), nil
+}
+
+func (b *limitedBuffer) String() string {
+	if !b.truncated {
+		return b.buf.String()
+	}
+	return b.buf.String() + "... (truncated)"
 }

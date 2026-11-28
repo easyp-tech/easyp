@@ -497,7 +497,7 @@ func (t *transaction) stageChanges(root *os.Root, temporary string) ([]stagedCha
 		if err != nil {
 			return nil, fmt.Errorf("Lstat: %w", err)
 		}
-		item.installed = snapshot{name: change.name, data: change.content, mode: change.mode, exists: true, info: info}
+		item.installed = snapshot{name: change.name, data: change.content, mode: info.Mode(), exists: true, info: info}
 		before := t.expected[change.name]
 		if before.exists {
 			if before.pointer != "" {

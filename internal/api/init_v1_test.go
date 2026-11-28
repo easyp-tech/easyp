@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -87,7 +88,9 @@ func TestInitializeV1WritesSelectedConfigs(t *testing.T) {
 				if _, existed := tt.existing[name]; existed {
 					wantMode = 0o600
 				}
-				assert.Equal(t, wantMode, info.Mode().Perm(), name)
+				if runtime.GOOS != "windows" {
+					assert.Equal(t, wantMode, info.Mode().Perm(), name)
+				}
 				issues, err := v1.ValidateFile(path)
 				require.NoError(t, err)
 				assert.Empty(t, issues, name)

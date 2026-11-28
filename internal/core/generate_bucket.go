@@ -33,6 +33,7 @@ func (i *ImmutableData) Data() []byte {
 // It provides methods for adding, retrieving, and removing files.
 type GenerateBucket struct {
 	filesToWrite map[string]*ImmutableData
+	fileRoots    map[string]string
 	outputPaths  map[string][]string
 	lock         sync.RWMutex
 }
@@ -40,6 +41,7 @@ type GenerateBucket struct {
 func NewGenerateBucket() *GenerateBucket {
 	return &GenerateBucket{
 		filesToWrite: make(map[string]*ImmutableData),
+		fileRoots:    make(map[string]string),
 		outputPaths:  make(map[string][]string),
 	}
 }
@@ -49,6 +51,27 @@ func (b *GenerateBucket) PutFile(_ context.Context, path string, data []byte) {
 	defer b.lock.Unlock()
 
 	b.filesToWrite[path] = newImmutableData(data)
+}
+
+// PutFileInRoot stages a file anchored beneath rootDir so DumpToFs confines
+// directory creation and file writes through os.OpenRoot(rootDir).
+func (b *GenerateBucket) PutFileInRoot(_ context.Context, rootDir, relPath string, data []byte) {
+	fullPath := filepath.Join(rootDir, relPath)
+	b.lock.Lock()
+	defer b.lock.Unlock()
+
+	b.filesToWrite[fullPath] = newImmutableData(data)
+	b.fileRoots[fullPath] = rootDir
+}
+
+func (b *GenerateBucket) setFileRoot(path, rootDir string) {
+	if rootDir == "" {
+		return
+	}
+	b.lock.Lock()
+	defer b.lock.Unlock()
+
+	b.fileRoots[path] = rootDir
 }
 
 func (b *GenerateBucket) GetFile(_ context.Context, path string) (*ImmutableData, bool) {
@@ -116,14 +139,57 @@ func (b *GenerateBucket) DumpToFs(ctx context.Context) error {
 		}
 		packages[key] = parsed.Name.Name
 	}
+	// Open each distinct output root once via os.OpenRoot so all anchored writes
+	// are kernel-confined beneath their configured output directory.
+	openedRoots := make(map[string]*os.Root)
+	defer func() {
+		for _, root := range openedRoots {
+			_ = root.Close()
+		}
+	}()
+	for _, path := range paths {
+		rootDir := b.fileRoots[path]
+		if rootDir == "" {
+			continue
+		}
+		if _, ok := openedRoots[rootDir]; ok {
+			continue
+		}
+		if err := os.MkdirAll(rootDir, 0o755); err != nil {
+			return fmt.Errorf("os.MkdirAll %s: %w", rootDir, err)
+		}
+		root, err := os.OpenRoot(rootDir)
+		if err != nil {
+			return fmt.Errorf("os.OpenRoot %s: %w", rootDir, err)
+		}
+		openedRoots[rootDir] = root
+	}
+
 	// Write on bounded workers; errors are reported in path order, so the
 	// failure is as deterministic as a serial write, though files after it may
 	// already be written.
 	return parallel.Run(ctx, len(paths), maxWriteWorkers, func(index int) error {
 		path := paths[index]
+		data := b.filesToWrite[path].Data()
+		if rootDir := b.fileRoots[path]; rootDir != "" {
+			relPath, err := filepath.Rel(rootDir, path)
+			if err != nil {
+				return fmt.Errorf("filepath.Rel %s: %w", path, err)
+			}
+			return writeFileInRoot(openedRoots[rootDir], rootDir, relPath, data)
+		}
+
 		dir := filepath.Dir(path)
-		if err := os.MkdirAll(dir, 0755); err != nil {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return fmt.Errorf("os.MkdirAll %s: %w", dir, err)
+		}
+
+		if info, err := os.Lstat(path); err == nil {
+			if info.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("refusing to write generated file through symlink %s", path)
+			}
+		} else if !os.IsNotExist(err) {
+			return fmt.Errorf("os.Lstat %s: %w", path, err)
 		}
 
 		f, err := os.Create(path)
@@ -131,7 +197,7 @@ func (b *GenerateBucket) DumpToFs(ctx context.Context) error {
 			return fmt.Errorf("os.Create %s: %w", path, err)
 		}
 
-		_, err = f.Write(b.filesToWrite[path].Data())
+		_, err = f.Write(data)
 		if err != nil {
 			return errors.Join(fmt.Errorf("f.Write %s: %w", path, err), f.Close())
 		}
@@ -141,6 +207,68 @@ func (b *GenerateBucket) DumpToFs(ctx context.Context) error {
 		}
 		return nil
 	})
+}
+
+func writeFileInRoot(root *os.Root, rootDir, relPath string, data []byte) error {
+	if !filepath.IsLocal(relPath) {
+		return fmt.Errorf("refusing to write generated file outside root %s: %s", rootDir, relPath)
+	}
+	relDir := filepath.Dir(relPath)
+	if relDir != "." {
+		if err := rejectSymlinkAncestors(root, rootDir, relDir); err != nil {
+			return err
+		}
+		if err := root.MkdirAll(relDir, 0o755); err != nil {
+			return fmt.Errorf("os.MkdirAll %s: %w", filepath.Join(rootDir, relDir), err)
+		}
+		if err := rejectSymlinkAncestors(root, rootDir, relDir); err != nil {
+			return err
+		}
+	}
+
+	if info, err := root.Lstat(relPath); err == nil {
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("refusing to write generated file through symlink %s", filepath.Join(rootDir, relPath))
+		}
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("os.Lstat %s: %w", filepath.Join(rootDir, relPath), err)
+	}
+
+	f, err := root.Create(relPath)
+	if err != nil {
+		return fmt.Errorf("os.Create %s: %w", filepath.Join(rootDir, relPath), err)
+	}
+
+	_, err = f.Write(data)
+	if err != nil {
+		return errors.Join(fmt.Errorf("f.Write %s: %w", filepath.Join(rootDir, relPath), err), f.Close())
+	}
+
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("f.Close %s: %w", filepath.Join(rootDir, relPath), err)
+	}
+	return nil
+}
+
+func rejectSymlinkAncestors(root *os.Root, rootDir, relDir string) error {
+	current := ""
+	for _, component := range strings.Split(relDir, string(filepath.Separator)) {
+		if component == "" || component == "." {
+			continue
+		}
+		current = filepath.Join(current, component)
+		info, err := root.Lstat(current)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("os.Lstat %s: %w", filepath.Join(rootDir, current), err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("refusing to write generated file through symlink %s", filepath.Join(rootDir, current))
+		}
+	}
+	return nil
 }
 
 // maxWriteWorkers bounds concurrent generated-file writes.

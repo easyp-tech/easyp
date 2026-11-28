@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -203,7 +204,9 @@ func assertResolvedFixture(t *testing.T, root string) {
 		assert.Equal(t, fixture.data, string(data), name)
 		info, err := os.Stat(filepath.Join(root, name))
 		require.NoError(t, err)
-		assert.Equal(t, fixture.mode, info.Mode().Perm(), name)
+		if runtime.GOOS != "windows" {
+			assert.Equal(t, fixture.mode, info.Mode().Perm(), name)
+		}
 	}
 }
 
@@ -231,10 +234,12 @@ func TestResolvedWriterPreservesMetadataAliasesAndModes(t *testing.T) {
 	assert.Equal(t, updated, mod)
 	modInfo, err := os.Stat(filepath.Join(root, "metadata/mod"))
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), modInfo.Mode().Perm())
 	lockInfo, err := os.Stat(filepath.Join(root, "metadata/lock"))
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o640), lockInfo.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		assert.Equal(t, os.FileMode(0o600), modInfo.Mode().Perm())
+		assert.Equal(t, os.FileMode(0o640), lockInfo.Mode().Perm())
+	}
 }
 
 func TestResolvedWriterRejectsChangedOriginalManifest(t *testing.T) {
