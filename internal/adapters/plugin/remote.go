@@ -67,8 +67,9 @@ func (e *RemotePluginExecutor) Execute(ctx context.Context, plugin Info, request
 	ctxWithTimeout, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	useTLS := useRemoteTLS(plugin.Source, host)
 	var transportCreds credentials.TransportCredentials
-	if useRemoteTLS(plugin.Source, host) {
+	if useTLS {
 		pool, err := x509.SystemCertPool()
 		if err != nil {
 			return nil, fmt.Errorf("failed to get system cert pool: %w", err)
@@ -80,7 +81,7 @@ func (e *RemotePluginExecutor) Execute(ctx context.Context, plugin Info, request
 	}
 
 	conn, err := grpc.NewClient(
-		dialTarget(host),
+		dialTarget(host, useTLS),
 		grpc.WithTransportCredentials(transportCreds),
 		grpc.WithDefaultCallOptions(
 			grpc.MaxCallRecvMsgSize(defaultRemoteMaxMsgSize),
@@ -127,11 +128,15 @@ func (e *RemotePluginExecutor) Execute(ctx context.Context, plugin Info, request
 // resolver answers the name when the connection is made. grpc-go's default dns
 // resolver queries the nameservers itself, and on a machine whose first one
 // does not answer (a VPN's, typically) it waited about twenty seconds on every
-// connection, localhost included. A host without a port gets 443, which is
-// what that resolver assumed.
-func dialTarget(host string) string {
+// connection, localhost included. A host without a port gets 443 for TLS
+// connections and 80 for explicit plaintext connections.
+func dialTarget(host string, useTLS bool) string {
 	if _, _, err := net.SplitHostPort(host); err != nil {
-		host = net.JoinHostPort(strings.Trim(host, "[]"), "443")
+		defaultPort := "443"
+		if !useTLS {
+			defaultPort = "80"
+		}
+		host = net.JoinHostPort(strings.Trim(host, "[]"), defaultPort)
 	}
 
 	return "passthrough:///" + host
@@ -152,11 +157,15 @@ func remoteTimeout() (time.Duration, error) {
 	return duration, nil
 }
 
+func hasScheme(value, scheme string) bool {
+	return len(value) >= len(scheme) && strings.EqualFold(value[:len(scheme)], scheme)
+}
+
 func useRemoteTLS(source, host string) bool {
-	if strings.HasPrefix(source, "https://") {
+	if hasScheme(source, "https://") {
 		return true
 	}
-	if strings.HasPrefix(source, "http://") {
+	if hasScheme(source, "http://") {
 		return false
 	}
 	return !isLoopbackHost(host)
@@ -180,7 +189,7 @@ func isLoopbackHost(host string) bool {
 // - https://example.com/python:v1.35
 func (e *RemotePluginExecutor) parsePluginURL(pluginURL string) (host, pluginName, version string, err error) {
 	normalizedURL := pluginURL
-	if !strings.HasPrefix(pluginURL, "http://") && !strings.HasPrefix(pluginURL, "https://") {
+	if !hasScheme(pluginURL, "http://") && !hasScheme(pluginURL, "https://") {
 		normalizedURL = "http://" + pluginURL
 	}
 

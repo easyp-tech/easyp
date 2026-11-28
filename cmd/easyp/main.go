@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"log"
 	"log/slog"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/samber/lo"
 	"github.com/urfave/cli/v2"
@@ -34,7 +37,10 @@ func initLogger(isDebug bool) logger.Logger {
 }
 
 func main() {
-	if err := newApp().Run(os.Args); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := newApp().RunContext(ctx, os.Args); err != nil {
+		stop()
 		log.Fatal(err)
 	}
 }

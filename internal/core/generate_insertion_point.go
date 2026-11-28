@@ -20,7 +20,7 @@ func writeInsertionPoint(
 	_ context.Context,
 	insertionPointFile *pluginpb.CodeGeneratorResponse_File,
 	targetFile io.Reader,
-) (_ []byte, retErr error) {
+) ([]byte, error) {
 	targetReader := bufio.NewReader(targetFile)
 	match := []byte("@@protoc_insertion_point(" + insertionPointFile.GetInsertionPoint() + ")")
 	postInsertionContent := bytes.NewBuffer(nil)

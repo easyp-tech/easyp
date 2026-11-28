@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"runtime"
+	"slices"
 	"strings"
 	"time"
 )
@@ -61,7 +63,7 @@ func Run(ctx context.Context, directory string, stdin io.Reader, args ...string)
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = directory
 	cmd.Stdin = stdin
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = gitCommandEnv(os.Environ())
 	cmd.WaitDelay = 250 * time.Millisecond
 	configureCancellation(cmd)
 	var stdout, stderr bytes.Buffer
@@ -97,4 +99,27 @@ func commandName(args []string) string {
 		return args[i]
 	}
 	return ""
+}
+
+const defaultGitSSHCommand = "ssh -o BatchMode=yes"
+
+func gitCommandEnv(base []string) []string {
+	env := append(slices.Clone(base), "GIT_TERMINAL_PROMPT=0")
+	if !hasNonEmptyEnv(base, "GIT_SSH_COMMAND") && !hasNonEmptyEnv(base, "GIT_SSH") {
+		env = append(env, "GIT_SSH_COMMAND="+defaultGitSSHCommand)
+	}
+	return env
+}
+
+func hasNonEmptyEnv(env []string, key string) bool {
+	for _, entry := range env {
+		k, v, ok := strings.Cut(entry, "=")
+		if !ok || v == "" {
+			continue
+		}
+		if k == key || (runtime.GOOS == "windows" && strings.EqualFold(k, key)) {
+			return true
+		}
+	}
+	return false
 }

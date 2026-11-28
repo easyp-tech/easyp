@@ -172,7 +172,8 @@ func runBuiltinModule(ctx context.Context, binary []byte, args []string, stdin i
 	}
 
 	// Create buffers for stdout and stderr
-	var stdoutBuf, stderrBuf bytes.Buffer
+	var stdoutBuf bytes.Buffer
+	stderrBuf := limitedBuffer{maxBytes: maxBuiltinStderrBytes}
 
 	// Configure module
 	cfg := wazero.NewModuleConfig().
@@ -198,4 +199,34 @@ func runBuiltinModule(ctx context.Context, binary []byte, args []string, stdin i
 	}
 
 	return stdoutBuf.Bytes(), nil
+}
+
+const maxBuiltinStderrBytes = 16 << 10
+
+type limitedBuffer struct {
+	buf       bytes.Buffer
+	maxBytes  int
+	truncated bool
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	remaining := b.maxBytes - b.buf.Len()
+	if remaining > 0 {
+		if len(p) <= remaining {
+			_, _ = b.buf.Write(p)
+		} else {
+			_, _ = b.buf.Write(p[:remaining])
+			b.truncated = true
+		}
+	} else if len(p) > 0 {
+		b.truncated = true
+	}
+	return len(p), nil
+}
+
+func (b *limitedBuffer) String() string {
+	if !b.truncated {
+		return b.buf.String()
+	}
+	return b.buf.String() + "... (truncated)"
 }

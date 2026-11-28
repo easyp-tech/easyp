@@ -3,6 +3,7 @@ package generation
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -64,7 +65,9 @@ func TestDescriptorOutputPreservesExistingMode(t *testing.T) {
 			require.NoError(t, Run(t.Context(), logger.NewNop(), nil, request))
 			info, err := os.Stat(output)
 			require.NoError(t, err)
-			assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+			if runtime.GOOS != "windows" {
+				assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+			}
 			assert.Equal(t, tree, descriptorTree(t, filepath.Join(root, "nested")))
 		})
 	}

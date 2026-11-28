@@ -39,3 +39,23 @@ func TestGitStdoutDoesNotContainStderr(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "committed", string(data))
 }
+
+func TestGitCommandEnvSetsNonInteractiveDefaults(t *testing.T) {
+	t.Parallel()
+
+	env := gitCommandEnv([]string{"PATH=/usr/bin"})
+	assert.Contains(t, env, "GIT_TERMINAL_PROMPT=0")
+	assert.Contains(t, env, "GIT_SSH_COMMAND="+defaultGitSSHCommand)
+
+	withCustomSSH := gitCommandEnv([]string{"GIT_SSH_COMMAND=ssh -i /tmp/key"})
+	assert.Contains(t, withCustomSSH, "GIT_TERMINAL_PROMPT=0")
+	assert.Contains(t, withCustomSSH, "GIT_SSH_COMMAND=ssh -i /tmp/key")
+	assert.NotContains(t, withCustomSSH, "GIT_SSH_COMMAND="+defaultGitSSHCommand)
+
+	withLegacySSH := gitCommandEnv([]string{"GIT_SSH=/usr/local/bin/custom-ssh"})
+	assert.Contains(t, withLegacySSH, "GIT_TERMINAL_PROMPT=0")
+	assert.NotContains(t, withLegacySSH, "GIT_SSH_COMMAND="+defaultGitSSHCommand)
+
+	withEmptySSH := gitCommandEnv([]string{"GIT_SSH_COMMAND="})
+	assert.Contains(t, withEmptySSH, "GIT_SSH_COMMAND="+defaultGitSSHCommand)
+}

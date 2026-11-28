@@ -32,7 +32,10 @@ func TestRemotePluginTarget(t *testing.T) {
 	}{
 		{"localhost:8080/grpc/go:v1.6.2", "passthrough:///localhost:8080", "grpc/go", "v1.6.2"},
 		{"http://127.0.0.1:8080/protocolbuffers/go", "passthrough:///127.0.0.1:8080", "protocolbuffers/go", "latest"},
+		{"http://plugins.example.com/grpc/go:v1.6.2", "passthrough:///plugins.example.com:80", "grpc/go", "v1.6.2"},
+		{"HTTP://plugins.example.com/grpc/go:v1.6.2", "passthrough:///plugins.example.com:80", "grpc/go", "v1.6.2"},
 		{"https://plugins.example.com/grpc/go:v1.6.2", "passthrough:///plugins.example.com:443", "grpc/go", "v1.6.2"},
+		{"HTTPS://plugins.example.com/grpc/go:v1.6.2", "passthrough:///plugins.example.com:443", "grpc/go", "v1.6.2"},
 		{"enterprise.plugins.beta.easyp.tech:443/bufbuild/es:v2.12.0", "passthrough:///enterprise.plugins.beta.easyp.tech:443", "bufbuild/es", "v2.12.0"},
 	}
 
@@ -42,7 +45,7 @@ func TestRemotePluginTarget(t *testing.T) {
 		host, name, version, err := e.parsePluginURL(tt.source)
 		require.NoError(t, err, tt.source)
 
-		assert.Equal(t, tt.target, dialTarget(host), tt.source)
+		assert.Equal(t, tt.target, dialTarget(host, useRemoteTLS(tt.source, host)), tt.source)
 		assert.Equal(t, tt.name, name, tt.source)
 		assert.Equal(t, tt.version, version, tt.source)
 	}
@@ -61,7 +64,9 @@ func TestUseRemoteTLS(t *testing.T) {
 		{"127.0.0.1:8080/grpc/go:v1.0.0", "127.0.0.1:8080", false},
 		{"[::1]:8080/grpc/go:v1.0.0", "[::1]:8080", false},
 		{"http://plugins.example.com:8080/grpc/go:v1.0.0", "plugins.example.com:8080", false},
+		{"HTTP://plugins.example.com/grpc/go:v1.0.0", "plugins.example.com", false},
 		{"https://localhost:8080/grpc/go:v1.0.0", "localhost:8080", true},
+		{"HTTPS://localhost:8080/grpc/go:v1.0.0", "localhost:8080", true},
 		{"https://127.0.0.1:8080/grpc/go:v1.0.0", "127.0.0.1:8080", true},
 		{"plugins.easyp.tech/grpc/go:v1.0.0", "plugins.easyp.tech", true},
 		{"localhost.evil.com/grpc/go:v1.0.0", "localhost.evil.com", true},

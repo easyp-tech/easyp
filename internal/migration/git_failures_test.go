@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -184,7 +185,9 @@ func TestMigrationUnusedLocalGitCollisionFailsBeforeWrites(t *testing.T) {
 		assert.Equal(t, before[name], mustRead(t, project, name))
 		info, err := os.Stat(filepath.Join(project, name))
 		require.NoError(t, err)
-		assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
+		if runtime.GOOS != "windows" {
+			assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
+		}
 	}
 	for _, name := range []string{v1.ModuleFile, v1.LockFile, v1.GenerateFile, "easyp.yaml.v0.bak"} {
 		assert.NoFileExists(t, filepath.Join(project, name))

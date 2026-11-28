@@ -88,6 +88,32 @@ func TestBuiltinStandaloneModule(t *testing.T) {
 	}
 }
 
+func TestLimitedBufferTruncatesLargeStderr(t *testing.T) {
+	t.Parallel()
+
+	buf := limitedBuffer{maxBytes: 8}
+	n, err := buf.Write([]byte("12345"))
+	require.NoError(t, err)
+	assert.Equal(t, 5, n)
+	assert.Equal(t, "12345", buf.String())
+
+	n, err = buf.Write([]byte("67890"))
+	require.NoError(t, err)
+	assert.Equal(t, 5, n)
+	assert.Equal(t, "12345678... (truncated)", buf.String())
+}
+
+func TestBuiltinErrorIncludesStderr(t *testing.T) {
+	t.Parallel()
+
+	// WASI fixture derived from builtinEchoModule that writes stdin to fd 2 (stderr)
+	// and traps with unreachable so InstantiateModule fails after emitting stderr.
+	stderrTrap := builtinWasmHex(t, "0061736d01000000010c0260047f7f7f7f017f60000002550316776173695f736e617073686f745f70726576696577310766645f72656164000016776173695f736e617073686f745f70726576696577310866645f7772697465000003656e76066d656d6f727902010d808004030201010606017f0141000b071302066d656d6f72790200065f737461727400020a51014f0023000440000b4101240041e4002d00000440000b41e40041013a000041004180083602004104418002360200410041004101410810001a41044108280200360200410241004101410c10011a000b")
+	_, err := runBuiltinModule(t.Context(), stderrTrap, []string{"stderr-trap"}, strings.NewReader("wasm diagnostic failure"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "stderr: wasm diagnostic failure")
+}
+
 // builtinDirectOutput reproduces the previous per-invocation compilation path.
 // It intentionally has no shared cache or context-termination instrumentation.
 func builtinDirectOutput(t *testing.T, pluginName string, request []byte) []byte {

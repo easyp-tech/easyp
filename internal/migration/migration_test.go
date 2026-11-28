@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -57,7 +58,9 @@ func TestBuildAndApply(t *testing.T) {
 			for _, name := range []string{"easyp.yaml", "easyp.yaml.v0.bak"} {
 				info, err := os.Stat(filepath.Join(root, name))
 				require.NoError(t, err)
-				assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
+				if runtime.GOOS != "windows" {
+					assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
+				}
 			}
 			second, err := Build(context.Background(), Options{Dir: root, Module: "example.com/acme/api", ResolveLock: true})
 			require.NoError(t, err)

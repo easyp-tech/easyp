@@ -95,8 +95,9 @@ func (p *PackageNoImportCycle) cycle(pkg string, used map[string]bool, path []st
 			return found
 		}
 	}
-	// Keep pkg marked visited: if no path back to path[0] was found through pkg,
-	// revisiting it via another route cannot find one either (keeps DFS O(V+E)).
+	// Keep pkg marked visited for this starting edge: if no path back to path[0]
+	// was found through pkg, revisiting it via another route cannot find one either
+	// (O(V+E) per starting edge, O(E*(V+E)) overall).
 	return nil
 }
 

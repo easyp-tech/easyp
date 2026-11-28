@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -76,7 +77,9 @@ func TestMigrationDefaultNativeGitInputCannotOmitHiddenLegacyTargets(t *testing.
 	assert.Equal(t, legacy, string(mustRead(t, project, v1.PolicyFile)))
 	info, err := os.Stat(filepath.Join(project, v1.PolicyFile))
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
+	}
 	entries, err := os.ReadDir(project)
 	require.NoError(t, err)
 	assert.Len(t, entries, 1, "a refused default selection creates no native candidates or backups")
