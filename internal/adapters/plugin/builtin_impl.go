@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/experimental"
@@ -170,15 +171,15 @@ func runBuiltinModule(ctx context.Context, binary []byte, args []string, stdin i
 		return nil, fmt.Errorf("Copy: %w", err)
 	}
 
-	// Create buffer for stdout
-	var stdoutBuf bytes.Buffer
+	// Create buffers for stdout and stderr
+	var stdoutBuf, stderrBuf bytes.Buffer
 
 	// Configure module
 	cfg := wazero.NewModuleConfig().
 		WithSysNanosleep().
 		WithSysNanotime().
 		WithSysWalltime().
-		WithStderr(&bytes.Buffer{}). // stderr to separate buffer
+		WithStderr(&stderrBuf).
 		WithStdout(&stdoutBuf).
 		WithStdin(&stdinBuf).
 		WithRandSource(rand.Reader).
@@ -189,6 +190,9 @@ func runBuiltinModule(ctx context.Context, binary []byte, args []string, stdin i
 	if err != nil {
 		if ctx.Err() != nil {
 			err = errors.Join(err, ctx.Err())
+		}
+		if msg := strings.TrimSpace(stderrBuf.String()); msg != "" {
+			return nil, fmt.Errorf("InstantiateModule: %w (stderr: %s)", err, msg)
 		}
 		return nil, fmt.Errorf("InstantiateModule: %w", err)
 	}

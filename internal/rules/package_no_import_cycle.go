@@ -95,7 +95,8 @@ func (p *PackageNoImportCycle) cycle(pkg string, used map[string]bool, path []st
 			return found
 		}
 	}
-	delete(used, pkg)
+	// Keep pkg marked visited: if no path back to path[0] was found through pkg,
+	// revisiting it via another route cannot find one either (keeps DFS O(V+E)).
 	return nil
 }
 

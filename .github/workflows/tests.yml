@@ -44,6 +44,9 @@ jobs:
       - name: Start test.
         run: task test
 
+      - name: Verify committed v1 JSON Schemas
+        run: task schema:check
+
       - name: Validate native v1 repository example
         run: task proto:check
 
@@ -58,3 +61,24 @@ jobs:
 
       - name: Validate nightly release configuration
         run: goreleaser check
+
+  cross-platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build release binaries
+        run: go build -o "${{ runner.temp }}" ./cmd/easyp ./cmd/easyp-mcp
+
+      - name: Run Go tests
+        run: go test -count=1 ./...

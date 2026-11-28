@@ -11,10 +11,18 @@ import (
 	"github.com/easyp-tech/easyp/mcp/easypconfig"
 )
 
-func main() {
+func newServer() *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "easypconfig", Version: version.System()}, nil)
 	easypconfig.RegisterTool(server)
-	if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
+	return server
+}
+
+func run(ctx context.Context, transport mcp.Transport) error {
+	return newServer().Run(ctx, transport)
+}
+
+func main() {
+	if err := run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

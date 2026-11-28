@@ -55,3 +55,23 @@ func TestGenerateBucketWriteErrorsUsePathOrder(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "data", string(data))
 }
+
+func TestGenerateBucketRejectsSymlinkTarget(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "secret.txt")
+	require.NoError(t, os.WriteFile(outside, []byte("keep"), 0o644))
+	link := filepath.Join(root, "gen.txt")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	bucket := NewGenerateBucket()
+	bucket.PutFile(t.Context(), link, []byte("overwritten"))
+	err := bucket.DumpToFs(t.Context())
+	require.ErrorContains(t, err, "symlink")
+
+	got, readErr := os.ReadFile(outside)
+	require.NoError(t, readErr)
+	assert.Equal(t, "keep", string(got))
+}

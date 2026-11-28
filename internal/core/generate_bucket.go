@@ -126,6 +126,14 @@ func (b *GenerateBucket) DumpToFs(ctx context.Context) error {
 			return fmt.Errorf("os.MkdirAll %s: %w", dir, err)
 		}
 
+		if info, err := os.Lstat(path); err == nil {
+			if info.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("refusing to write generated file through symlink %s", path)
+			}
+		} else if !os.IsNotExist(err) {
+			return fmt.Errorf("os.Lstat %s: %w", path, err)
+		}
+
 		f, err := os.Create(path)
 		if err != nil {
 			return fmt.Errorf("os.Create %s: %w", path, err)

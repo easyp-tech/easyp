@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -140,7 +141,41 @@ at varied indentation levels
 		)
 		require.ErrorContains(t, err, "could not find insertion point")
 	})
+	t.Run("long_inserted_and_target_lines_over_64KiB", func(t *testing.T) {
+		t.Parallel()
+		longInserted := strings.Repeat("x", 128*1024)
+		longTarget := strings.Repeat("y", 128*1024)
+		target := longTarget + "\n    // @@protoc_insertion_point(ip_long)\n"
+		insertionPointName := "ip_long"
+		content := longInserted + "\ntail"
+		consumer := &pluginpb.CodeGeneratorResponse_File{
+			Name:           &targetFileName,
+			InsertionPoint: &insertionPointName,
+			Content:        &content,
+		}
+
+		got, err := writeInsertionPoint(t.Context(), consumer, strings.NewReader(target))
+		require.NoError(t, err)
+		want := longTarget + "\n    " + longInserted + "\n    tail\n    // @@protoc_insertion_point(ip_long)"
+		assert.Equal(t, []byte(want), got)
+	})
+	t.Run("propagates_reader_error", func(t *testing.T) {
+		t.Parallel()
+		sentinel := errors.New("boom")
+		insertionPointName := "ip1"
+		consumer := &pluginpb.CodeGeneratorResponse_File{
+			Name:           &targetFileName,
+			InsertionPoint: &insertionPointName,
+			Content:        &insertionPointContent,
+		}
+		_, err := writeInsertionPoint(t.Context(), consumer, errReader{err: sentinel})
+		require.ErrorIs(t, err, sentinel)
+	})
 }
+
+type errReader struct{ err error }
+
+func (r errReader) Read([]byte) (int, error) { return 0, r.err }
 
 func BenchmarkWriteInsertionPoint(b *testing.B) {
 	// \u205F is "Medium Mathematical Space"

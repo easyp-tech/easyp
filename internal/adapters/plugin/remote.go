@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -19,6 +20,12 @@ import (
 	plugingeneratorv1 "github.com/easyp-tech/service/api/easyp/generator/v1"
 
 	"github.com/easyp-tech/easyp/internal/logger"
+)
+
+const (
+	defaultRemoteTimeout    = 30 * time.Second
+	envRemoteTimeout        = "EASYP_REMOTE_TIMEOUT"
+	defaultRemoteMaxMsgSize = 256 << 20 // 256 MiB covers large descriptor sets and generated outputs
 )
 
 // RemotePluginExecutor executes plugins remotely via gRPC
@@ -52,11 +59,16 @@ func (e *RemotePluginExecutor) Execute(ctx context.Context, plugin Info, request
 		slog.String("version", version),
 	)
 
-	ctxWithTimeout, cancel := context.WithTimeout(ctx, 30*time.Second)
+	timeout, err := remoteTimeout()
+	if err != nil {
+		return nil, err
+	}
+
+	ctxWithTimeout, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	var transportCreds credentials.TransportCredentials
-	if strings.HasPrefix(plugin.Source, "https://") || (!strings.HasPrefix(plugin.Source, "http://") && !strings.Contains(host, "localhost") && !strings.Contains(host, "127.0.0.1")) {
+	if useRemoteTLS(plugin.Source, host) {
 		pool, err := x509.SystemCertPool()
 		if err != nil {
 			return nil, fmt.Errorf("failed to get system cert pool: %w", err)
@@ -67,7 +79,14 @@ func (e *RemotePluginExecutor) Execute(ctx context.Context, plugin Info, request
 		transportCreds = insecure.NewCredentials()
 	}
 
-	conn, err := grpc.NewClient(dialTarget(host), grpc.WithTransportCredentials(transportCreds))
+	conn, err := grpc.NewClient(
+		dialTarget(host),
+		grpc.WithTransportCredentials(transportCreds),
+		grpc.WithDefaultCallOptions(
+			grpc.MaxCallRecvMsgSize(defaultRemoteMaxMsgSize),
+			grpc.MaxCallSendMsgSize(defaultRemoteMaxMsgSize),
+		),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to gRPC server %s: %w", host, err)
 	}
@@ -116,6 +135,44 @@ func dialTarget(host string) string {
 	}
 
 	return "passthrough:///" + host
+}
+
+func remoteTimeout() (time.Duration, error) {
+	value := strings.TrimSpace(os.Getenv(envRemoteTimeout))
+	if value == "" {
+		return defaultRemoteTimeout, nil
+	}
+	duration, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, fmt.Errorf("ParseDuration: %s=%q: %w", envRemoteTimeout, value, err)
+	}
+	if duration <= 0 {
+		return 0, fmt.Errorf("%s must be a positive duration, got %q", envRemoteTimeout, value)
+	}
+	return duration, nil
+}
+
+func useRemoteTLS(source, host string) bool {
+	if strings.HasPrefix(source, "https://") {
+		return true
+	}
+	if strings.HasPrefix(source, "http://") {
+		return false
+	}
+	return !isLoopbackHost(host)
+}
+
+func isLoopbackHost(host string) bool {
+	hostname := host
+	if splitHost, _, err := net.SplitHostPort(host); err == nil {
+		hostname = splitHost
+	}
+	hostname = strings.ToLower(strings.Trim(hostname, "[]"))
+	if hostname == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(hostname)
+	return ip != nil && ip.IsLoopback()
 }
 
 // - localhost:8080/python:v1.35

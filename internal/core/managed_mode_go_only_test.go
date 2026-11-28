@@ -47,3 +47,105 @@ func TestGoPackageOnlyPreservesOtherOptions(t *testing.T) {
 		})
 	}
 }
+
+func TestApplyManagedModeSkipsWellKnownTypes(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name          string
+		enabled       bool
+		goPackageOnly bool
+	}{
+		{name: "go package prefix only", goPackageOnly: true},
+		{name: "full managed mode", enabled: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			wkt := &descriptorpb.FileDescriptorProto{
+				Name:    proto.String("google/protobuf/timestamp.proto"),
+				Package: proto.String("google.protobuf"),
+				Options: &descriptorpb.FileOptions{
+					GoPackage:       proto.String("google.golang.org/protobuf/types/known/timestamppb"),
+					JavaPackage:     proto.String("com.google.protobuf"),
+					CsharpNamespace: proto.String("Google.Protobuf.WellKnownTypes"),
+				},
+				MessageType: []*descriptorpb.DescriptorProto{{
+					Name: proto.String("Timestamp"),
+					Field: []*descriptorpb.FieldDescriptorProto{{
+						Name:   proto.String("seconds"),
+						Number: proto.Int32(1),
+						Type:   descriptorpb.FieldDescriptorProto_TYPE_INT64.Enum(),
+					}},
+				}},
+			}
+			user := &descriptorpb.FileDescriptorProto{
+				Name:    proto.String("api/v1/event.proto"),
+				Package: proto.String("api.v1"),
+				Options: &descriptorpb.FileOptions{},
+			}
+			beforeWKT := proto.Clone(wkt).(*descriptorpb.FileDescriptorProto)
+			cfg := ManagedModeConfig{
+				Enabled:       tt.enabled,
+				GoPackageOnly: tt.goPackageOnly,
+				Override: []ManagedOverrideRule{
+					{FileOption: FileOptionGoPackagePrefix, Value: "github.com/acme/gen"},
+					{FileOption: FileOptionJavaPackage, Value: "com.acme.override"},
+					{FileOption: FileOptionCsharpNamespace, Value: "Acme.Override"},
+					{FieldOption: FieldOptionJsType, Value: "JS_STRING"},
+				},
+			}
+
+			require.NoError(t, ApplyManagedMode([]*descriptorpb.FileDescriptorProto{wkt, user}, cfg, nil))
+			assert.True(t, proto.Equal(beforeWKT, wkt), "well-known type descriptor must not be rewritten by managed mode")
+			assert.Equal(t, "github.com/acme/gen/api/v1;apiv1", user.GetOptions().GetGoPackage())
+		})
+	}
+}
+
+func TestPrepareGenerationPreservesWKTGoPackageWithPackagePrefix(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name          string
+		enabled       bool
+		goPackageOnly bool
+	}{
+		{name: "options.go.package_prefix", goPackageOnly: true},
+		{name: "managed go_package_prefix", enabled: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			writeGenerationSources(t, root, map[string]string{
+				"api/v1/event.proto": `syntax = "proto3";
+package api.v1;
+import "google/protobuf/timestamp.proto";
+message Event {
+  google.protobuf.Timestamp created_at = 1;
+}
+`,
+			})
+			app := testCoreWithPlugins(nil, nil)
+			app.managedMode = ManagedModeConfig{
+				Enabled:       tt.enabled,
+				GoPackageOnly: tt.goPackageOnly,
+				Override: []ManagedOverrideRule{{
+					FileOption: FileOptionGoPackagePrefix,
+					Value:      "github.com/acme/gen",
+				}},
+			}
+
+			plan, err := app.PrepareGeneration(t.Context(), root)
+			require.NoError(t, err)
+
+			byName := make(map[string]*descriptorpb.FileDescriptorProto)
+			for _, fd := range plan.Descriptors(true) {
+				byName[fd.GetName()] = fd
+			}
+			require.Contains(t, byName, "google/protobuf/timestamp.proto")
+			require.Contains(t, byName, "api/v1/event.proto")
+			assert.Equal(t, "google.golang.org/protobuf/types/known/timestamppb", byName["google/protobuf/timestamp.proto"].GetOptions().GetGoPackage())
+			assert.Equal(t, "github.com/acme/gen/api/v1;apiv1", byName["api/v1/event.proto"].GetOptions().GetGoPackage())
+		})
+	}
+}
