@@ -101,7 +101,7 @@ func parseBufDependencyLock(raw []byte) ([]v1.BSRDependency, error) {
 		return nil, fmt.Errorf("Decode: %w", err)
 	}
 	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		if err != nil {
 			return nil, fmt.Errorf("Decode: %w", err)
 		}

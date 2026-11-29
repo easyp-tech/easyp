@@ -47,48 +47,48 @@ type IssueInfo struct {
 - <code>RuleName</code> is the upper-snake-case rule identity.
 - <code>Path</code> is added when the issue is associated with a walked file.
 
-### <code>ProtoData</code> and <code>Collection</code>
+### <code>ProtoInfo</code> and <code>Resolution</code>
 
-Breaking checks collect parsed files into a package-keyed representation.
+<code>internal/core/dom.go</code> represents each linted proto file over the compiler-backed syntax tree (<code>internal/protoast</code>) plus optional cross-file name resolution:
 
 ~~~go
-type Collection struct {
-	Imports  map[ImportPath]Import
-	Services map[string]Service
-	Messages map[string]Message
-	OneOfs   map[string]OneOf
-	Enums    map[string]Enum
+type ProtoInfo struct {
+	Path          string
+	ImportPath    string
+	File          *protoast.File
+	ImportedFiles map[ImportPath]*protoast.File
+	Resolved      *Resolution
 }
 
-type ProtoData map[PackageName]*Collection
+type Resolution struct {
+	UsedImports map[ImportPath]bool
+	RPCTypes    map[int][2]string
+}
 ~~~
 
-Each collection groups proto declarations for one <code>PackageName</code>. Nested messages, oneofs, and enums retain a dotted parent path such as <code>MainMessage.NestedMessage</code>.
-
-### Declaration Wrappers
-
-<code>internal/core/dom.go</code> wraps parser nodes with their source context:
-
-| Type | Context retained |
-|------|------------------|
-| <code>Import</code> | Proto file path, package name, and parsed import. |
-| <code>Service</code> | Proto file path, package name, and parsed service. |
-| <code>Message</code> | Message path, proto file path, package name, and parsed message. |
-| <code>OneOf</code> | Oneof path, proto file path, package name, and parsed oneof. |
-| <code>Enum</code> | Enum path, proto file path, package name, and parsed enum. |
+- <code>Position</code> is a type alias for <code>protoast.Position</code> (1-based line, 1-based rune column, 0-based byte offset).
+- <code>File</code> and <code>ImportedFiles</code> provide parsed AST views without depending on legacy parser packages; breaking checks compare compiled <code>protoreflect.FileDescriptor</code> graphs directly in <code>internal/core/breaking_profiles.go</code>.
 
 ## Rule Model
 
-### <code>Rule</code>
+### <code>Rule</code> and <code>ModuleRule</code>
 
-Every lint rule implements the core interface:
+Every single-file lint rule implements <code>core.Rule</code>; cross-file rules (such as <code>PACKAGE_NO_IMPORT_CYCLE</code> or package-consistency rules) additionally implement <code>core.ModuleRule</code>:
 
 ~~~go
 type Rule interface {
 	Message() string
 	Validate(ProtoInfo) ([]Issue, error)
 }
+
+type ModuleRule interface {
+	Rule
+	Collect(ProtoInfo) error
+	Finish() []IssueInfo
+}
 ~~~
+
+Lint passes every file to <code>Collect</code> and requests findings once from <code>Finish</code> (skipping <code>Validate</code>) for any <code>ModuleRule</code>. Per-file comment suppressions and <code>ignore_only</code> filters apply to returned findings by path.
 
 <code>internal/rules/builder.go</code> creates engine rules from <code>config.LintConfig</code> (<code>Use</code>, <code>Except</code>, <code>IgnoreOnly</code>). Producer policy uses <code>linters.default</code>, <code>linters.enable</code>, <code>linters.disable</code>, <code>linters-settings</code>, and <code>issues.exclude-rules</code> in <code>easyp.yaml</code>; <code>v1.Policy.LintConfig</code> performs the conversion. Native presets are <code>MINIMAL</code>, <code>BASIC</code>, <code>STANDARD</code> (the default), and <code>COMMENTS</code>. <code>STANDARD</code> expands the internal <code>MINIMAL</code>, <code>BASIC</code>, and <code>DEFAULT</code> groups. The engine also defines the <code>UNARY_RPC</code> group. Native enable/disable and exclusion selectors are validated through <code>rules.ValidateNames</code>, which accepts registered rules/groups, including <code>UNARY_RPC</code>; it is not a <code>linters.default</code> preset.
 

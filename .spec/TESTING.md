@@ -226,7 +226,7 @@ installs it into <code>bin/</code> through <code>task init</code>.
 task mocks
 ~~~
 
-The optional Taskfile helper generates <code>Rule</code> and <code>CurrentProjectGitWalker</code>
+The optional Taskfile helper generates <code>Rule</code> and <code>ModuleRule</code>
 from <code>internal/core</code> into <code>internal/core/mocks</code>, and <code>Console</code> from
 <code>internal/adapters/console</code> into <code>internal/adapters/console/mocks</code>.
 There are no checked-in Mockery outputs or <code>go:generate</code> directives in the

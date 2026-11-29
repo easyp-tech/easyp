@@ -66,13 +66,14 @@ func (line v1RequirementLine) withVersion(version string) v1RequirementLine {
 	if version == line.version {
 		return line
 	}
-	if version == "" {
+	switch {
+	case version == "":
 		at := strings.LastIndex(line.body, line.version)
 		line.body = strings.TrimRight(line.body[:at], " \t") + line.body[at+len(line.version):]
-	} else if line.version == "" {
+	case line.version == "":
 		at := strings.LastIndex(line.body, line.module) + len(line.module)
 		line.body = line.body[:at] + " " + version + line.body[at:]
-	} else {
+	default:
 		at := strings.LastIndex(line.body, line.version)
 		line.body = line.body[:at] + version + line.body[at+len(line.version):]
 	}

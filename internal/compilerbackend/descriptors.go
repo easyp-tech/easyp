@@ -2,6 +2,7 @@ package compilerbackend
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 
@@ -103,7 +104,7 @@ type descriptorExtensions struct {
 
 func (r descriptorExtensions) FindExtensionByName(name protoreflect.FullName) (protoreflect.ExtensionType, error) {
 	extension, err := r.Types.FindExtensionByName(name)
-	if err == protoregistry.NotFound {
+	if errors.Is(err, protoregistry.NotFound) {
 		return protoregistry.GlobalTypes.FindExtensionByName(name)
 	}
 	return extension, err
@@ -111,7 +112,7 @@ func (r descriptorExtensions) FindExtensionByName(name protoreflect.FullName) (p
 
 func (r descriptorExtensions) FindExtensionByNumber(message protoreflect.FullName, number protoreflect.FieldNumber) (protoreflect.ExtensionType, error) {
 	extension, err := r.Types.FindExtensionByNumber(message, number)
-	if err == protoregistry.NotFound {
+	if errors.Is(err, protoregistry.NotFound) {
 		return protoregistry.GlobalTypes.FindExtensionByNumber(message, number)
 	}
 	return extension, err

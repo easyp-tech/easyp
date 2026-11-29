@@ -62,11 +62,11 @@ func TestPinnedFetchTimeoutDoesNotFetchFullHistory(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("SSH fixture uses a POSIX shell")
 	}
-	t.Setenv("EASYP_GIT_TIMEOUT", "800ms")
+	t.Setenv("EASYP_GIT_TIMEOUT", "2s")
 	directory := t.TempDir()
 	attempts := filepath.Join(directory, "attempts")
 	ssh := filepath.Join(directory, "ssh")
-	require.NoError(t, os.WriteFile(ssh, []byte("#!/bin/sh\nprintf 'attempt\\n' >> '"+attempts+"'\nexec sleep 5\n"), 0o755))
+	require.NoError(t, os.WriteFile(ssh, []byte("#!/bin/sh\nprintf 'attempt\\n' >> '"+attempts+"'\nexec sleep 10\n"), 0o755))
 	t.Setenv("GIT_SSH_COMMAND", ssh)
 	t.Setenv("GIT_SSH_VARIANT", "ssh")
 	_, err := checkoutCachedCommit(t.Context(), filepath.Join(directory, "checkout"),
@@ -106,11 +106,11 @@ func TestGitTimeoutStopsModuleCandidateSearch(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("EASYP_GIT_TIMEOUT", "800ms")
+			t.Setenv("EASYP_GIT_TIMEOUT", "2s")
 			directory := t.TempDir()
 			attempts := filepath.Join(directory, "attempts")
 			ssh := filepath.Join(directory, "ssh")
-			require.NoError(t, os.WriteFile(ssh, []byte("#!/bin/sh\nprintf 'attempt\\n' >> '"+attempts+"'\nexec sleep 5\n"), 0o755))
+			require.NoError(t, os.WriteFile(ssh, []byte("#!/bin/sh\nprintf 'attempt\\n' >> '"+attempts+"'\nexec sleep 10\n"), 0o755))
 			t.Setenv("GIT_SSH_COMMAND", ssh)
 			t.Setenv("GIT_SSH_VARIANT", "ssh")
 			err := tt.call(t.Context(), New(filepath.Join(directory, "cache")), "ssh://example.test/team/repo/nested")

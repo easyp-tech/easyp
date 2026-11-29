@@ -89,8 +89,8 @@ func TestRunCancellationStopsSchedulingAndJoinsWorkers(t *testing.T) {
 		cancel()
 		synctest.Wait()
 		select {
-		case <-done:
-			t.Fatal("Run returned while its tasks were still active")
+		case err := <-done:
+			t.Fatalf("Run returned while its tasks were still active: %v", err)
 		default:
 		}
 		close(release)

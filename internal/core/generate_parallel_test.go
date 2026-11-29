@@ -178,8 +178,8 @@ func TestParallelPluginsAreBoundedAndCancellationJoins(t *testing.T) {
 		cancel()
 		synctest.Wait()
 		select {
-		case <-done:
-			t.Error("returned before active plugin calls finished")
+		case err := <-done:
+			t.Errorf("returned before active plugin calls finished: %v", err)
 		default:
 		}
 		close(release)

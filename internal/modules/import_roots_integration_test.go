@@ -571,7 +571,7 @@ func importRootsRead(t *testing.T, root, name string) []byte {
 
 func importRootsGit(t *testing.T, directory string, args ...string) string {
 	t.Helper()
-	command := exec.Command("git", args...)
+	command := exec.CommandContext(t.Context(), "git", args...)
 	command.Dir = directory
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)

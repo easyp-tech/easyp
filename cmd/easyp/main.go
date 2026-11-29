@@ -38,6 +38,12 @@ func initLogger(isDebug bool) logger.Logger {
 }
 
 func main() {
+	if code := runCLI(os.Args); code != 0 {
+		os.Exit(code)
+	}
+}
+
+func runCLI(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {
@@ -45,13 +51,14 @@ func main() {
 		// Restore default signal handling so a second signal terminates immediately.
 		stop()
 	}()
-	if err := newApp().RunContext(ctx, os.Args); err != nil {
-		stop()
+	if err := newApp().RunContext(ctx, args); err != nil {
 		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
-			os.Exit(130)
+			return 130
 		}
-		log.Fatal(err)
+		log.Print(err)
+		return 1
 	}
+	return 0
 }
 
 func newApp() *cli.App {

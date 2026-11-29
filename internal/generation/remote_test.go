@@ -49,7 +49,8 @@ func TestGenerateV1SendsPinnedRemotePluginVersion(t *testing.T) {
 		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			var listenConfig net.ListenConfig
+			listener, err := listenConfig.Listen(t.Context(), "tcp", "127.0.0.1:0")
 			require.NoError(t, err)
 			server := grpc.NewServer()
 			remote := &testV1RemotePlugin{called: make(chan string, 1)}

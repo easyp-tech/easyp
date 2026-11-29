@@ -164,7 +164,7 @@ func TestReleaseTagValidation(t *testing.T) {
 	root := t.TempDir()
 	git := func(args ...string) string {
 		t.Helper()
-		cmd := exec.Command("git", args...)
+		cmd := exec.CommandContext(t.Context(), "git", args...)
 		cmd.Dir = root
 		output, err := cmd.CombinedOutput()
 		require.NoError(t, err, string(output))
@@ -208,7 +208,7 @@ func TestReleaseTagValidation(t *testing.T) {
 		}
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			cmd := exec.Command("bash", script, tt.tag)
+			cmd := exec.CommandContext(t.Context(), "bash", script, tt.tag)
 			cmd.Dir = root
 			output, err := cmd.CombinedOutput()
 			if tt.wantOK {
@@ -235,19 +235,19 @@ func TestReleaseTagValidation(t *testing.T) {
 			t.Parallel()
 
 			clone := t.TempDir()
-			cmd := exec.Command("git", "clone", "--no-hardlinks", "--local", root, clone)
+			cmd := exec.CommandContext(t.Context(), "git", "clone", "--no-hardlinks", "--local", root, clone)
 			output, err := cmd.CombinedOutput()
 			require.NoError(t, err, string(output))
 			for _, branch := range []string{"main", "v1.0"} {
 				if branch == tt.keep {
 					continue
 				}
-				cmd = exec.Command("git", "update-ref", "-d", "refs/remotes/origin/"+branch)
+				cmd = exec.CommandContext(t.Context(), "git", "update-ref", "-d", "refs/remotes/origin/"+branch)
 				cmd.Dir = clone
 				output, err = cmd.CombinedOutput()
 				require.NoError(t, err, string(output))
 			}
-			cmd = exec.Command("bash", script, tt.tag)
+			cmd = exec.CommandContext(t.Context(), "bash", script, tt.tag)
 			cmd.Dir = clone
 			var stdout, stderr bytes.Buffer
 			cmd.Stdout = &stdout

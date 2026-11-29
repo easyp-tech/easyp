@@ -14,7 +14,7 @@ the test and release workflows use <code>go-version-file: go.mod</code>. CI inst
 | Git | Required by EasyP module operations and releases | Work with Git-backed proto dependencies |
 
 <code>Taskfile.yml</code> installs project-local helpers into <code>bin/</code>:
-<code>golangci-lint</code> 2.14.0, <code>gotestsum</code> 1.13.0, and <code>mockery</code> 2.53.7.
+<code>golangci-lint</code> 2.15.0, <code>gotestsum</code> 1.13.0, and <code>mockery</code> 2.53.7.
 Hadolint v2.12.1-beta is pulled as a Docker image instead of installed
 locally. <code>LOCAL_BIN</code> is anchored to the root Taskfile directory, so tools
 install and run from the same location when Task is invoked in a subdirectory.
@@ -112,7 +112,10 @@ task quality
 <code>task lint</code> attempts both <code>lint:go</code> and <code>lint:docker</code>, then returns
 a failure if either fails. No binary build is required. <code>task lint:go</code> invokes
 <code>bin/golangci-lint run ./...</code>; the checked-in <code>.golangci.yml</code> enables
-<code>staticcheck</code>. <code>task lint:docker</code> feeds root <code>Dockerfile</code> to the pinned
+<code>staticcheck</code>, <code>bodyclose</code>, <code>durationcheck</code>, <code>errorlint</code>, <code>exptostd</code>,
+<code>fatcontext</code>, <code>gocritic</code>, <code>misspell</code>, <code>noctx</code>, and <code>unconvert</code>
+on top of the v2 defaults (<code>errcheck</code>, <code>govet</code>, <code>ineffassign</code>, <code>unused</code>), plus the <code>gofmt</code> formatter.
+<code>task lint:docker</code> feeds root <code>Dockerfile</code> to the pinned
 Hadolint image and requires Docker with a running daemon. Run either check
 independently to diagnose failures. Missing local tools report their install
 task; lint findings and Docker failures are not suppressed.
@@ -120,8 +123,10 @@ task; lint findings and Docker failures are not suppressed.
 <code>task quality</code> depends on both <code>task test</code> and <code>task lint</code>. It is the closest
 local approximation of the test and lint checks. CI's <code>tests.yml</code> workflow
 performs <code>task init</code>, <code>task lint:go</code>, a Linux ARMv7 cross-compile,
-<code>task test</code>, <code>task proto:check</code>, <code>task dev-tools:check</code>, and a
-pinned GoReleaser configuration check. Docker lint remains a separate local check.
+<code>task test</code>, <code>task schema:check</code>, <code>task proto:check</code>, <code>task dev-tools:check</code>,
+and a pinned GoReleaser configuration check on Linux, plus dedicated <code>macos</code>
+(full <code>go test -race -count=1 ./...</code>) and <code>windows</code> (release build, <code>go vet ./...</code>,
+and Windows-compatible package tests) jobs. Docker lint remains a separate local check.
 
 ## Generated Artifacts
 
@@ -154,7 +159,7 @@ task mocks
 ~~~
 
 <code>task mocks</code> is an optional Mockery helper for <code>Rule</code> and
-<code>CurrentProjectGitWalker</code> in <code>internal/core</code>, and <code>Console</code> in
+<code>ModuleRule</code> in <code>internal/core</code>, and <code>Console</code> in
 <code>internal/adapters/console</code>. Outputs go into each owning package's
 <code>mocks/</code> subdirectory. The individual helper accepts <code>task mock NAME=Rule
 DIR=./internal/core</code>. Neither build nor test depends on these outputs.

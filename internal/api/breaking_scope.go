@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	gitadapter "github.com/easyp-tech/easyp/internal/adapters/go_git"
 	v1 "github.com/easyp-tech/easyp/internal/config/v1"
@@ -231,7 +232,7 @@ func breakingImportRootsUnchecked(ctx context.Context, cache modules.Cache, root
 		}
 	}
 
-	allSources := append(own, dependencies...)
+	allSources := slices.Concat(own, dependencies)
 	return allSources, collisions(allSources), nil
 }
 

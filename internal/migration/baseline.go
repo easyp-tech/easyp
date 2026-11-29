@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"gopkg.in/yaml.v3"
 
@@ -129,7 +130,7 @@ func LegacyBaselineSources(ctx context.Context, directory string, cache modules.
 	if err != nil {
 		return nil, true, fmt.Errorf("CachedSources: %w", err)
 	}
-	roots := append(own, dependencies...)
+	roots := slices.Concat(own, dependencies)
 	if err := modules.CheckSourceCollisions(roots); err != nil {
 		return nil, true, fmt.Errorf("CheckSourceCollisions: %w", err)
 	}
