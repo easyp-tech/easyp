@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -32,9 +33,19 @@ const (
 	defaultVendorDir = "easyp_vendor"
 )
 
-func errExit(log logger.Logger, code int, msg string, attrs ...slog.Attr) {
-	log.Error(context.Background(), msg, attrs...)
-	os.Exit(code)
+func logAndExit(ctx context.Context, log logger.Logger, code int, err error, msg string, attrs ...slog.Attr) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	log.Error(ctx, msg, attrs...)
+	return loggedExit(code, err)
+}
+
+func outputWriter(ctx *cli.Context) io.Writer {
+	if ctx != nil && ctx.App != nil && ctx.App.Writer != nil {
+		return ctx.App.Writer
+	}
+	return os.Stdout
 }
 
 // getEasypPath return path for cache, modules storage

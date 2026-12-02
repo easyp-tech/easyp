@@ -86,8 +86,8 @@ func TestLintLinkMatrix(t *testing.T) {
 			},
 		},
 		{
-			// Exit-1 command-error class: a syntax error surfaces as a plain
-			// error (main's log.Fatal route), never as the missing-import
+			// Exit-2 command-error class: a syntax error surfaces as a plain
+			// error (runCLI's ExitCodeError route), never as the missing-import
 			// carrier.
 			name: "syntax_error_command_class",
 			files: map[string]string{
@@ -211,7 +211,7 @@ func TestLintLinkMatrixExitCodes(t *testing.T) {
 		check func(t *testing.T, stdout, stderr string, code int)
 	}{
 		{
-			// Missing import: errExit logs "Cannot import file" with the file
+			// Missing import: logAndExit logs "Cannot import file" with the file
 			// name attribute and exits the process with code 2.
 			name: "missing_import_code_2",
 			files: map[string]string{
@@ -219,19 +219,22 @@ func TestLintLinkMatrixExitCodes(t *testing.T) {
 			},
 			check: func(t *testing.T, stdout, stderr string, code int) {
 				require.Equal(t, 2, code)
+				require.Empty(t, stdout)
 				require.Contains(t, stderr, "Cannot import file")
 				require.Contains(t, stderr, "missing.proto")
 			},
 		},
 		{
-			// Syntax error: the default Action branch returns the error, main
-			// reaches log.Fatal and exits 1.
-			name: "syntax_error_code_1",
+			// Syntax error: parsing fails before findings can be produced, so
+			// runCLI logs the error to stderr and exits 2 (ExitCodeError).
+			name: "syntax_error_code_2",
 			files: map[string]string{
 				"broken.proto": "syntax = \"proto3\";\n\npackage example_pkg;\n\nmessage Broken {\n",
 			},
 			check: func(t *testing.T, stdout, stderr string, code int) {
-				require.Equal(t, 1, code)
+				require.Equal(t, 2, code)
+				require.Empty(t, stdout)
+				require.NotEmpty(t, stderr)
 			},
 		},
 		{

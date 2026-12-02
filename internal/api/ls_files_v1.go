@@ -102,10 +102,7 @@ func (l LsFiles) Action(ctx *cli.Context) error {
 		return fmt.Errorf("listV1Files: %w", err)
 	}
 	format := flags.GetFormat(ctx, flags.JSONFormat)
-	output := ctx.App.Writer
-	if output == nil {
-		output = os.Stdout
-	}
+	output := outputWriter(ctx)
 	switch format {
 	case flags.JSONFormat:
 		encoder := json.NewEncoder(output)
@@ -125,7 +122,7 @@ func (l LsFiles) Action(ctx *cli.Context) error {
 		return fmt.Errorf("unsupported format: %s", format)
 	}
 	if len(listed.Errors) > 0 {
-		return cli.Exit(fmt.Sprintf("ls-files found %d errors", len(listed.Errors)), 1)
+		return findingsExit(fmt.Errorf("%w: ls-files found %d errors", ErrHasLsFilesIssue, len(listed.Errors)))
 	}
 	return nil
 }

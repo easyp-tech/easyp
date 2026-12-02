@@ -53,9 +53,10 @@ func TestLsFilesActionReportsErrorsBeforeFailing(t *testing.T) {
 
 			wantErrors := tt.broken && tt.includeImports
 			if wantErrors {
+				require.ErrorIs(t, err, ErrHasLsFilesIssue)
 				var exitErr cli.ExitCoder
 				require.ErrorAs(t, err, &exitErr)
-				assert.Equal(t, 1, exitErr.ExitCode())
+				assert.Equal(t, ExitCodeFindings, exitErr.ExitCode())
 			} else {
 				assert.NoError(t, err)
 			}

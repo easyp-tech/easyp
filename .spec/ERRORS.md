@@ -31,15 +31,19 @@ transaction.
 
 Go <code>error</code> values normally propagate upward. Use
 <code>errors.Is</code> for sentinel identity and <code>errors.As</code> for
-structured error types; wrapping with <code>%w</code> preserves both. Ordinary
-errors returned by <code>app.Run</code> reach <code>log.Fatal</code> in
-<code>cmd/easyp/main.go</code> and exit 1. An action returning
-<code>cli.Exit</code> instead supplies an <code>ExitCoder</code>: the default
-urfave/cli handler prints its message and exits with the specified status
-before <code>main</code>'s fallback. The explicit
-<code>errExit</code> helper in <code>internal/api/runtime.go</code> logs with the
-application logger and calls <code>os.Exit</code>. It is used by selected lint
-and breaking error branches, not as a global mapper.
+structured error types; wrapping with <code>%w</code> preserves both.
+<code>newApp</code> in <code>cmd/easyp/main.go</code> installs a no-op
+<code>ExitErrHandler</code> so <code>urfave/cli/v2</code> never calls
+<code>os.Exit</code> inside <code>RunContext</code>; process termination stays
+centralized in <code>main</code> / <code>runCLI</code> so defers always run.
+Command handlers return <code>*api.ExitError</code> (which implements
+<code>cli.ExitCoder</code> and <code>Unwrap</code>) to request an explicit
+status code—silently when findings were already printed to stdout or when
+<code>logAndExit</code> in <code>internal/api/runtime.go</code> already logged
+a structured <code>slog</code> error. Any ordinary unhandled error returned from
+<code>app.RunContext</code> is logged to stderr by <code>handleCLIError</code>
+and exits with status <code>2</code>; signal cancellation exits with
+<code>130</code>.
 
 ## Sentinel Catalog
 
@@ -51,12 +55,13 @@ constitute a serialized error-code protocol.
 | <code>core.ErrInvalidRule</code> | <code>internal/core/core.go</code> | Unknown or unavailable lint rule. Wrapped by rule selection/building and returned; no dedicated CLI exit mapping. |
 | <code>core.ErrRepositoryDoesNotExist</code> | <code>internal/core/core.go</code> | Git repository is unavailable for breaking checks. The breaking handler logs an actionable message and exits 2. |
 | <code>core.ErrEmptyInputFiles</code> | <code>internal/core/core.go</code> | <code>Core.PrepareGeneration</code> found no input protos. Current generation preparation returns the error; there is no warning-and-success special case in the v1 CLI. |
-| <code>core.ErrRootOutsideProject</code> | <code>internal/core/breaking_check.go</code> | Breaking scan root is outside the Git repository. No dedicated CLI mapping; returned failures exit 1. |
-| <code>v1.ErrLegacyConfiguration</code> | <code>internal/config/v1/legacy_detection.go</code> | Recognized legacy configuration requires explicit migration. The message points to <code>easyp migrate --module &lt;identity&gt;</code>; native parsers do not silently convert files. |
-| <code>modules.ErrLockedVersionChanged</code> | <code>internal/modules/immutable_versions.go</code> | A previously locked semantic version now resolves to a different commit or content hash. The wrapped error includes old/new identities and asks for restoration or a new version; it returns through the command and exits 1. |
-| <code>api.ErrHasLintIssue</code> | <code>internal/api/lint.go</code> | Lint findings were printed; the lint handler exits 1. |
-| <code>api.ErrHasValidateIssue</code> | <code>internal/api/lint.go</code> | <code>validate-config</code> printed an invalid report; the returned error reaches <code>main</code> and exits 1. |
-| <code>api.ErrBreakingCheckIssue</code> | <code>internal/api/breaking_check.go</code> | Breaking findings were printed; the breaking handler exits 1. |
+| <code>core.ErrRootOutsideProject</code> | <code>internal/core/breaking_check.go</code> | Breaking scan root is outside the Git repository. Returned to <code>runCLI</code> and exits 2. |
+| <code>v1.ErrLegacyConfiguration</code> | <code>internal/config/v1/legacy_detection.go</code> | Recognized legacy configuration requires explicit migration. The message points to <code>easyp migrate --module &lt;identity&gt;</code>; native parsers do not silently convert files. Exits 2. |
+| <code>modules.ErrLockedVersionChanged</code> | <code>internal/modules/immutable_versions.go</code> | A previously locked semantic version now resolves to a different commit or content hash. The wrapped error includes old/new identities and asks for restoration or a new version; it returns through the command and exits 2. |
+| <code>api.ErrHasLintIssue</code> | <code>internal/api/lint.go</code> | Lint findings (including <code>COMPILE</code> remarks) were printed; <code>Lint.Action</code> wraps it in a silent <code>*api.ExitError</code> and exits 1. |
+| <code>api.ErrHasValidateIssue</code> | <code>internal/api/lint.go</code> | <code>validate-config</code> printed an invalid report; <code>Validate.Action</code> wraps it in a silent <code>*api.ExitError</code> and exits 1 without logging an extra stderr line. |
+| <code>api.ErrHasLsFilesIssue</code> | <code>internal/api/exit.go</code> | <code>ls-files</code> printed a report with nonempty collected diagnostics; <code>LsFiles.Action</code> wraps it in a silent <code>*api.ExitError</code> and exits 1. |
+| <code>api.ErrBreakingCheckIssue</code> | <code>internal/api/breaking_check.go</code> | Breaking findings were printed; <code>BreakingCheck.Action</code> wraps it in a silent <code>*api.ExitError</code> and exits 1. |
 
 Dependency resolution no longer relies on the removed model sentinels for
 version lookup, installed-module metadata, lock entries, or hash mismatch.
@@ -69,8 +74,9 @@ version-not-found <code>os.Exit</code> branch.
 
 | Type | Defined in | Handling |
 |---|---|---|
-| <code>*core.OpenImportFileError</code> | <code>internal/core/dom.go</code> | Carries <code>FileName</code>. Lint and breaking use <code>errors.As</code>, log “Cannot import file” with a file-name attribute, and exit 2. This mapping applies to this type, not every error mentioning an import. |
-| <code>*core.GitRefNotFoundError</code> | <code>internal/core/dom.go</code> | Carries <code>GitRef</code>. Breaking logs “Cannot find git ref” with the ref and exits 2. |
+| <code>*api.ExitError</code> | <code>internal/api/exit.go</code> | Carries <code>Code</code>, wrapped <code>Err</code>, and <code>Silent</code>. Implements <code>cli.ExitCoder</code> and <code>Unwrap</code> so handlers report explicit exit codes without calling <code>os.Exit</code>. |
+| <code>*core.OpenImportFileError</code> | <code>internal/core/dom.go</code> | Carries <code>FileName</code>. Lint and breaking use <code>errors.As</code>, log “Cannot import file” with a file-name attribute via <code>logAndExit</code>, and return a silent <code>*api.ExitError</code> with status 2. |
+| <code>*core.GitRefNotFoundError</code> | <code>internal/core/dom.go</code> | Carries <code>GitRef</code>. Breaking logs “Cannot find git ref” with the ref via <code>logAndExit</code> and returns a silent <code>*api.ExitError</code> with status 2. |
 | <code>console.RunError</code> | <code>internal/adapters/console/error.go</code> | Holds command, parameters, working directory, underlying error and stderr. Its error string includes command/error/stderr; it has no <code>Unwrap</code> method, so the underlying <code>Err</code> is not automatically discoverable with <code>errors.Is</code>. |
 | <code>config.ValidationIssue</code> | <code>internal/config/validation_issue.go</code> | Diagnostic record with file/code/message/location/severity; not an <code>error</code> implementation. |
 | <code>v1ListError</code> | <code>internal/api/ls_files_v1.go</code> | File-listing diagnostic with code/message; not an <code>error</code> implementation. |
@@ -125,17 +131,21 @@ result-record branch, not the words in its message.
 
 | Exit code | Current command behavior |
 |---|---|
-| <code>0</code> | A command action returns nil. Migration preview and a declined wizard confirmation can succeed without writing project files. Generation can return success when there are no executable targets, but an attempted compilation with no input files returns an error. |
-| <code>1</code> | Printed lint/breaking findings; an invalid validation report; <code>ls-files</code> collection diagnostics via <code>cli.Exit</code>; or an otherwise unhandled returned error, including module/cache, generation and migration failures. |
-| <code>2</code> | The explicit lint/breaking <code>OpenImportFileError</code> branches and breaking's missing Git ref/repository branches. It is not the universal code for all invalid configuration or import errors. |
+| <code>0</code> | Command completed without errors or findings. Migration preview and a declined wizard confirmation can succeed without writing project files. Generation can return success when there are no executable targets, but an attempted compilation with no input files returns an error. |
+| <code>1</code> | Check or inspection findings reported by a command that succeeded operationally: printed <code>lint</code> findings (including <code>COMPILE</code> remarks), printed <code>breaking</code> findings, an invalid <code>validate-config</code> report, or nonempty <code>ls-files</code> collection diagnostics. Returned via silent <code>*api.ExitError</code> so <code>main</code> does not log an extra error line to stderr. |
+| <code>2</code> | Any operational, configuration, usage, input, or runtime error across all CLI commands: unknown/invalid flags, invalid or missing configuration, <code>--frozen</code> violations, missing imports/Git refs/repositories (logged via <code>logAndExit</code>), proto syntax errors that abort parsing, module/cache/network/generation/migration failures, and output-write errors. |
+| <code>130</code> | Process interrupted by <code>SIGINT</code> or <code>SIGTERM</code> (signal context cancellation in <code>cmd/easyp/main.go</code>). |
 
-There is no central exit-code mapper. Inspect <code>Action</code> as well as its
-internal worker functions: tests that call only an internal function cannot
-establish the process exit code. In <code>internal/api/ls_files_v1.go</code>,
-<code>Action</code> first writes the complete JSON/text result, then returns
-<code>cli.Exit</code> with status 1 when the collected <code>errors</code> are
-nonempty. Output failures return their own wrapped errors. This exit behavior
-does not implement automatic import-to-module discovery.
+Process exit mapping is centralized in <code>handleCLIError</code> inside
+<code>cmd/easyp/main.go</code>. Command handlers never call
+<code>os.Exit</code> directly, so exit codes are observable both in-process via
+<code>runCLIWithWriters</code> and through compiled binary tests. In
+<code>internal/api/ls_files_v1.go</code>, <code>Action</code> first writes the
+complete JSON/text result, then returns a silent <code>*api.ExitError</code>
+with status <code>1</code> wrapping <code>ErrHasLsFilesIssue</code> when the
+collected <code>errors</code> are nonempty. Output failures return their own
+wrapped errors and exit <code>2</code>. This exit behavior does not implement
+automatic import-to-module discovery.
 
 ## Configuration Validation and Reserved Fields
 
@@ -258,14 +268,15 @@ EasyP does not serialize a general error response object:
   <code>invalid_import</code>, <code>import_not_found</code> and
   <code>open_error</code>. Text mode writes file rows to the application writer
   and diagnostics to its error writer (stdout/stderr by default). Collection
-  errors preserve the result output and cause exit 1; setup/indexing failures
-  return ordinary errors.
+  errors preserve the result output and exit silently with status <code>1</code>;
+  setup/indexing/output failures return ordinary errors and exit <code>2</code>.
 - Migration prints warnings and candidate contents through its application
   writer. These warnings are plan information, not validation-record arrays.
-- Explicit <code>errExit</code> cases log to stderr through the configured text
-  <code>slog</code> handler. The default CLI handler prints <code>cli.Exit</code>
-  summaries to stderr; ordinary returned failures use <code>main</code>'s
-  standard <code>log.Fatal</code> path.
+- Structured <code>logAndExit</code> cases log to stderr through the configured
+  text <code>slog</code> handler and return a silent <code>*api.ExitError</code>
+  with status <code>2</code>. Ordinary returned failures are logged to stderr by
+  <code>handleCLIError</code> in <code>cmd/easyp/main.go</code> and exit
+  <code>2</code>.
 
 ## Retry and Error Logging
 
