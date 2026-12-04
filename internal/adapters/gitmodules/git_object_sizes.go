@@ -12,6 +12,8 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/cache"
 	"github.com/go-git/go-git/v5/storage"
 	"github.com/go-git/go-git/v5/storage/filesystem"
+
+	"github.com/easyp-tech/easyp/internal/adapters/gitsnapshot"
 )
 
 // Shared checkouts resolve both objects and their sizes through explicitly
@@ -37,12 +39,12 @@ func (s snapshotObjectStorage) EncodedObject(kind plumbing.ObjectType, hash plum
 }
 
 func (s snapshotObjectStorage) EncodedObjectSize(hash plumbing.Hash) (int64, error) {
-	size, err := s.Storer.EncodedObjectSize(hash)
+	size, err := gitsnapshot.EncodedObjectSize(s.Storer, hash)
 	if !errors.Is(err, plumbing.ErrObjectNotFound) {
 		return size, err
 	}
 	for _, alternate := range s.alternates {
-		size, err = alternate.EncodedObjectSize(hash)
+		size, err = gitsnapshot.EncodedObjectSize(alternate, hash)
 		if !errors.Is(err, plumbing.ErrObjectNotFound) {
 			return size, err
 		}
