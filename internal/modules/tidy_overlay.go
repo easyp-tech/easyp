@@ -27,6 +27,7 @@ func validateTidyOverlay(ctx context.Context, inputs *tidyInputs, repository Rep
 	view := newTidySourceView(inputs.observations, nil)
 	locals := newLocalReplacements(inputs.root, inputs.module, nil)
 	locals.read = view.readLocalReplacement
+	locals.readLock = view.readLocalReplacementLock
 	locals.inspect = view.inspectLocalRoots
 	graph, err := resolveEffectiveGraph(ctx, inputs.root, inputs.module, repository, locals, false)
 	if err != nil {

@@ -22,6 +22,7 @@ type localReplacements struct {
 	localPath func(string) (string, error)
 	hints     map[string][]string
 	read      func(string, string) (EffectiveModule, error)
+	readLock  func(context.Context, string) (v1.Lock, bool, error)
 	inspect   func(context.Context, string, v1.Module, bool) (importRootModule, error)
 }
 
@@ -32,7 +33,7 @@ func newLocalReplacements(directory string, module v1.Module, localPath func(str
 	}
 	return &localReplacements{
 		directory: directory, targets: targets, modules: make(map[string]EffectiveModule), paths: make(map[string]string), localPath: localPath,
-		read: readLocalReplacement, inspect: inspectLocalRootCandidates,
+		read: readLocalReplacement, readLock: readLocalReplacementLock, inspect: inspectLocalRootCandidates,
 	}
 }
 
@@ -105,6 +106,7 @@ func readLocalReplacementWithReader(directory, name string, readFile func(string
 		return EffectiveModule{}, fmt.Errorf("readFile: %w", err)
 	}
 	var module v1.Module
+	native := false
 	if v1.IsModuleManifest(raw) {
 		module, err = v1.ParseModule(bytes.NewReader(raw))
 		if err != nil {
@@ -113,6 +115,7 @@ func readLocalReplacementWithReader(directory, name string, readFile func(string
 		if module.Name != name {
 			return EffectiveModule{}, fmt.Errorf("%s declares module %s, want %s", directory, module.Name, name)
 		}
+		native = true
 	} else {
 		// Compatibility reads only roots/requirements, never dependency plugins.
 		if observed {
@@ -130,7 +133,22 @@ func readLocalReplacementWithReader(directory, name string, readFile func(string
 	if _, err := ModuleSources(directory, module); err != nil {
 		return EffectiveModule{}, fmt.Errorf("ModuleSources: %w", err)
 	}
-	return EffectiveModule{Directory: directory, Module: module}, nil
+	return EffectiveModule{Directory: directory, Module: module, native: native}, nil
+}
+
+func readLocalReplacementLock(ctx context.Context, directory string) (v1.Lock, bool, error) {
+	raw, err := sourceview.ReadLocal(ctx, directory, v1.LockFile)
+	if errors.Is(err, os.ErrNotExist) {
+		return v1.Lock{}, false, nil
+	}
+	if err != nil {
+		return v1.Lock{}, false, fmt.Errorf("ReadLocal: %w", err)
+	}
+	lock, err := v1.ParseLock(bytes.NewReader(raw))
+	if err != nil {
+		return v1.Lock{}, false, fmt.Errorf("ParseLock: %w", err)
+	}
+	return lock, true, nil
 }
 
 func localDependencySources(moduleDir string, module v1.Module) (SourceRoots, error) {
