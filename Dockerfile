@@ -24,8 +24,8 @@ RUN go build -trimpath -ldflags "-s -w -X github.com/easyp-tech/easyp/internal/v
 FROM alpine:3.22
 
 # Keep package pins aligned with the Alpine release; override for verified updates.
-ARG CA_CERTIFICATES_VERSION=20260909-r0
-ARG TZDATA_VERSION=2026e-r0
+ARG CA_CERTIFICATES_VERSION=20261020-r0
+ARG TZDATA_VERSION=2026f-r0
 ARG GIT_VERSION=2.49.1-r0
 ARG BASH_VERSION=5.2.37-r0
 
