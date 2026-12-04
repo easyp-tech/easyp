@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/hex"
 	"io"
 	"io/fs"
 	"strings"
@@ -58,4 +59,62 @@ message First {
 	cancel()
 	_, err = MarshalDescriptorSet(canceled, all)
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestMarshalDescriptorSetOmitsProto3ZeroOptionFields(t *testing.T) {
+	t.Parallel()
+
+	const src = `syntax = "proto3";
+package repro;
+import "google/protobuf/descriptor.proto";
+
+message Flag {
+  bool on = 1;
+  string name = 2;
+}
+
+extend google.protobuf.EnumValueOptions {
+  Flag flag = 50000;
+}
+
+enum Feature {
+  FEATURE_UNSPECIFIED = 0;
+  FEATURE_A = 1 [(flag) = {on: false, name: "a"}];
+}
+`
+	compiled, err := compilerbackend.CompileDescriptorSet(t.Context(), compilerbackend.Request{
+		Files:           []string{"opt.proto"},
+		StandardImports: true,
+		SourceInfo:      true,
+		Accessor: func(name string) (io.ReadCloser, error) {
+			if name == "opt.proto" {
+				return io.NopCloser(strings.NewReader(src)), nil
+			}
+			return nil, fs.ErrNotExist
+		},
+	})
+	require.NoError(t, err)
+
+	rawSet, err := MarshalDescriptorSet(t.Context(), compiled.Files)
+	require.NoError(t, err)
+
+	var decoded descriptorpb.FileDescriptorSet
+	require.NoError(t, proto.Unmarshal(rawSet, &decoded))
+
+	var optFile *descriptorpb.FileDescriptorProto
+	for _, f := range decoded.GetFile() {
+		if f.GetName() == "opt.proto" {
+			optFile = f
+			break
+		}
+	}
+	require.NotNil(t, optFile)
+	require.Len(t, optFile.GetEnumType(), 1)
+	require.Len(t, optFile.GetEnumType()[0].GetValue(), 2)
+
+	optBytes, err := proto.Marshal(optFile.GetEnumType()[0].GetValue()[1].GetOptions())
+	require.NoError(t, err)
+	// Extension 50000 (tag 0x82 0xb5 0x18), length 3, field 2 = "a" (0x12 0x01 0x61);
+	// proto3 implicit-presence bool field 1 = false (0x08 0x00) must be omitted.
+	require.Equal(t, "82b51803120161", hex.EncodeToString(optBytes))
 }
