@@ -62,8 +62,17 @@ jobs:
       - name: Validate release configuration
         run: bash scripts/check-goreleaser.sh
 
+      - name: Lint Dockerfile
+        run: task lint:docker
+
+      - name: Build and smoke-test Docker image
+        run: |
+          docker build --build-arg RELEASE_VERSION=v1.0.0-ci-smoke -t easyp:ci-smoke .
+          docker run --rm easyp:ci-smoke --version | grep -Fx "easyp version v1.0.0-ci-smoke"
+
   macos:
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -77,7 +86,7 @@ jobs:
         run: go build -o "${{ runner.temp }}" ./cmd/easyp ./cmd/easyp-mcp
 
       - name: Run Go race tests
-        run: go test -race -count=1 ./...
+        run: go test -race -count=1 -timeout 20m ./...
 
   windows:
     runs-on: windows-latest
