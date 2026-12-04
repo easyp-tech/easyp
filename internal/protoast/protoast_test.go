@@ -150,3 +150,81 @@ func TestOutlineOfMatchesOutline(t *testing.T) {
 	assert.Equal(t, "extra", got.Extends[0].Fields[0].Name)
 	assert.Equal(t, want.Messages[0].Name, got.Messages[0].Name)
 }
+
+func TestParseProto2GroupsInMessageOneofAndExtend(t *testing.T) {
+	t.Parallel()
+
+	const src = `syntax = "proto2";
+package p2;
+
+message Target {
+  extensions 100 to 200;
+}
+
+extend Target {
+  // Leading ext group.
+  optional group ExtGroup = 100 { // trailing ext brace
+    // Inner ext comment.
+    optional int32 a = 1;
+  }
+  optional int32 after_ext = 101;
+}
+
+message Outer {
+  required group MsgGroup = 1 { // trailing msg brace
+    // Inner msg comment.
+    optional int32 x = 1;
+  }
+  optional int32 after_msg = 2;
+
+  oneof choice {
+    group OneofGroup = 3 { // trailing oneof brace
+      // Inner oneof comment.
+      optional int32 y = 1;
+    }
+    string after_oneof = 4;
+  }
+}
+`
+	f, err := Parse("groups.proto", []byte(src))
+	require.NoError(t, err)
+	assert.Equal(t, "proto2", f.Syntax)
+
+	require.Len(t, f.Extends, 1)
+	require.Len(t, f.Extends[0].Fields, 2)
+	extGrp := f.Extends[0].Fields[0]
+	assert.True(t, extGrp.Group)
+	assert.Equal(t, "ExtGroup", extGrp.Type)
+	assert.Equal(t, "extgroup", extGrp.Name)
+	assert.Equal(t, Position{Offset: 134, Line: 10, Column: 18}, extGrp.NamePos)
+	require.Len(t, extGrp.Trailing, 1)
+	assert.Equal(t, "// trailing ext brace", extGrp.Trailing[0].Raw)
+	assert.Empty(t, f.Extends[0].Fields[1].Leading, "inner group comment must not leak to next extend field")
+
+	require.Len(t, f.Messages, 2)
+	outer := f.Messages[1]
+	require.Len(t, outer.Groups, 1)
+	msgGrp := outer.Groups[0]
+	assert.True(t, msgGrp.Group)
+	assert.Equal(t, "required", msgGrp.Label)
+	assert.Equal(t, "MsgGroup", msgGrp.Type)
+	assert.Equal(t, "msggroup", msgGrp.Name)
+	assert.Equal(t, 18, msgGrp.NamePos.Line)
+	assert.Equal(t, 18, msgGrp.NamePos.Column)
+	require.Len(t, msgGrp.Trailing, 1)
+	assert.Equal(t, "// trailing msg brace", msgGrp.Trailing[0].Raw)
+	require.Len(t, outer.Fields, 1)
+	assert.Empty(t, outer.Fields[0].Leading, "inner group comment must not leak to next message field")
+
+	require.Len(t, outer.Oneofs, 1)
+	require.Len(t, outer.Oneofs[0].Fields, 2)
+	oneofGrp := outer.Oneofs[0].Fields[0]
+	assert.True(t, oneofGrp.Group)
+	assert.Equal(t, "OneofGroup", oneofGrp.Type)
+	assert.Equal(t, "oneofgroup", oneofGrp.Name)
+	assert.Equal(t, 25, oneofGrp.NamePos.Line)
+	assert.Equal(t, 11, oneofGrp.NamePos.Column)
+	require.Len(t, oneofGrp.Trailing, 1)
+	assert.Equal(t, "// trailing oneof brace", oneofGrp.Trailing[0].Raw)
+	assert.Empty(t, outer.Oneofs[0].Fields[1].Leading, "inner group comment must not leak to next oneof field")
+}

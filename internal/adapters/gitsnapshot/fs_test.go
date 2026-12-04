@@ -11,12 +11,17 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"weak"
 
+	"github.com/go-git/go-billy/v5"
+	"github.com/go-git/go-billy/v5/osfs"
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/cache"
 	"github.com/go-git/go-git/v5/storage"
+	"github.com/go-git/go-git/v5/storage/filesystem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -183,6 +188,77 @@ func TestTreeRejectsGitlinkCrossings(t *testing.T) {
 	require.ErrorContains(t, err, "gitlink boundary")
 	_, err = tree.Open("../file")
 	require.ErrorIs(t, err, fs.ErrInvalid)
+}
+
+func TestLstatClosesLooseObjectFileDescriptors(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	const content = "syntax = \"proto3\";\nmessage User { string id = 1; }\n"
+	require.NoError(t, os.WriteFile(filepath.Join(directory, "user.proto"), []byte(content), 0o644))
+	runGit(t, directory, "init", "-q")
+	runGit(t, directory, "add", ".")
+	runGit(t, directory, "-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-qm", "initial")
+
+	var openFiles atomic.Int64
+	tracked := &trackingFS{
+		Filesystem: osfs.New(filepath.Join(directory, ".git")),
+		openFiles:  &openFiles,
+	}
+	repo, err := git.Open(filesystem.NewStorage(tracked, cache.NewObjectLRUDefault()), nil)
+	require.NoError(t, err)
+	tree, err := New(repo, plumbing.NewHash(runGit(t, directory, "rev-parse", "HEAD")))
+	require.NoError(t, err)
+
+	info, err := tree.Lstat("user.proto")
+	require.NoError(t, err)
+	assert.Equal(t, int64(len(content)), info.Size())
+	assert.Zero(t, openFiles.Load(), "Lstat must close loose git object files immediately without waiting for GC")
+}
+
+type trackingFS struct {
+	billy.Filesystem
+	openFiles *atomic.Int64
+}
+
+func (f *trackingFS) Open(filename string) (billy.File, error) {
+	file, err := f.Filesystem.Open(filename)
+	if err != nil {
+		return nil, err
+	}
+	f.openFiles.Add(1)
+	return &trackingFile{File: file, openFiles: f.openFiles}, nil
+}
+
+func (f *trackingFS) OpenFile(filename string, flag int, perm os.FileMode) (billy.File, error) {
+	file, err := f.Filesystem.OpenFile(filename, flag, perm)
+	if err != nil {
+		return nil, err
+	}
+	f.openFiles.Add(1)
+	return &trackingFile{File: file, openFiles: f.openFiles}, nil
+}
+
+func (f *trackingFS) Chroot(path string) (billy.Filesystem, error) {
+	sub, err := f.Filesystem.Chroot(path)
+	if err != nil {
+		return nil, err
+	}
+	return &trackingFS{Filesystem: sub, openFiles: f.openFiles}, nil
+}
+
+type trackingFile struct {
+	billy.File
+	openFiles *atomic.Int64
+	once      sync.Once
+}
+
+func (f *trackingFile) Close() error {
+	var err error
+	f.once.Do(func() {
+		f.openFiles.Add(-1)
+		err = f.File.Close()
+	})
+	return err
 }
 
 func runGit(t *testing.T, directory string, args ...string) string {

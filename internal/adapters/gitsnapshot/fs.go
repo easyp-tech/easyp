@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -15,7 +16,11 @@ import (
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
+	"github.com/go-git/go-git/v5/plumbing/format/objfile"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v5/storage"
+	"github.com/go-git/go-git/v5/storage/filesystem"
+	"github.com/go-git/go-git/v5/storage/filesystem/dotgit"
 )
 
 // ErrGitlink marks a tracked submodule boundary without reading its contents.
@@ -88,13 +93,45 @@ func (f *FS) indexedTree(hash plumbing.Hash) (indexedTree, error) {
 	return index, nil
 }
 
+// EncodedObjectSize returns the uncompressed byte size of hash without leaking
+// loose-object file descriptors: go-git v5's ObjectStorage.EncodedObjectSize
+// opens unpacked .git/objects/<xx>/<yyyy> files via objfile.NewReader without
+// closing the underlying billy.File, leaving files locked on Windows until GC.
+func EncodedObjectSize(storer storage.Storer, hash plumbing.Hash) (size int64, err error) {
+	if fsStore, ok := storer.(*filesystem.Storage); ok {
+		f, openErr := dotgit.New(fsStore.Filesystem()).Object(hash)
+		if openErr == nil {
+			defer func() {
+				if closeErr := f.Close(); err == nil {
+					err = closeErr
+				}
+			}()
+			r, readerErr := objfile.NewReader(f)
+			if readerErr != nil {
+				return 0, readerErr
+			}
+			defer func() {
+				if closeErr := r.Close(); err == nil {
+					err = closeErr
+				}
+			}()
+			_, size, err = r.Header()
+			return size, err
+		}
+		if !errors.Is(openErr, os.ErrNotExist) {
+			return 0, openErr
+		}
+	}
+	return storer.EncodedObjectSize(hash)
+}
+
 func (f *FS) blobSize(hash plumbing.Hash) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if size, ok := f.sizes[hash]; ok {
 		return size, nil
 	}
-	size, err := f.repo.Storer.EncodedObjectSize(hash)
+	size, err := EncodedObjectSize(f.repo.Storer, hash)
 	if err != nil {
 		return 0, fmt.Errorf("EncodedObjectSize: %w", err)
 	}

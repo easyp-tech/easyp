@@ -187,9 +187,6 @@ func (b *builder) messageBody(n *parser.MessageNode, msg *Message) {
 			switch {
 			case fn.TypeKind == parser.TypeGroup:
 				msg.Groups = append(msg.Groups, fld)
-				if group := b.groupMessage(n, fn); group != nil {
-					b.messageBody(group, &Message{})
-				}
 			case fld.KeyType != "":
 				msg.Maps = append(msg.Maps, fld)
 			default:
@@ -220,11 +217,12 @@ func (b *builder) statement(span parser.TextSpan) {
 	b.register(&d, span, parser.TextSpan{})
 }
 
-// groupMessage finds the synthetic message that holds a group's body.
-func (b *builder) groupMessage(parent *parser.MessageNode, fn *parser.FieldNode) *parser.MessageNode {
-	for _, idx := range b.children(parent.NestedMessages) {
-		m := &b.ast.Messages[idx]
-		if m.IsGroup && m.Span == fn.Span {
+// groupMessage finds the synthetic message that holds a group's body across
+// message, oneof, and extend scopes.
+func (b *builder) groupMessage(span parser.TextSpan) *parser.MessageNode {
+	for i := range b.ast.Messages {
+		m := &b.ast.Messages[i]
+		if m.IsGroup && m.Span == span {
 			return m
 		}
 	}
@@ -240,19 +238,24 @@ func (b *builder) field(n *parser.FieldNode) *Field {
 		Options: b.optionList(n.Options, n.CustomJSONNameOpt, n.DefaultOpt),
 	}
 	fld.NamePos = b.namePos(n.Name)
+	var openBrace parser.TextSpan
 	switch n.TypeKind {
 	case parser.TypeGroup:
-		fld.Type = b.tokens(n.TypeName)
+		fld.Type = b.tokens(n.TypeSpan)
 		fld.Name = b.syn.Text(n.Name)
 		fld.Group = true
-		fld.NamePos = b.namePos(n.TypeName)
+		fld.NamePos = b.namePos(n.TypeSpan)
+		if group := b.groupMessage(n.Span); group != nil {
+			b.messageBody(group, &Message{})
+			openBrace = group.OpenBraceSpan
+		}
 	default:
 		fld.Type = b.tokens(n.TypeSpan)
 		if key, value, ok := splitMapType(fld.Type); ok {
 			fld.KeyType, fld.Type = key, value
 		}
 	}
-	b.register(&fld.Decl, n.Span, parser.TextSpan{})
+	b.register(&fld.Decl, n.Span, openBrace)
 	return fld
 }
 

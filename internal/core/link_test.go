@@ -437,3 +437,65 @@ func TestLinkSourcesWarnDrop(t *testing.T) {
 		}
 	})
 }
+
+func TestProtoInfoFromLinkedPreservesProto2GroupSpans(t *testing.T) {
+	t.Parallel()
+
+	const src = `syntax = "proto2";
+package p2;
+
+message Target {
+  extensions 100 to 200;
+}
+
+extend Target {
+  optional group ExtGroup = 100 {
+    optional int32 a = 1;
+  }
+}
+
+message Outer {
+  required group ReqGroup = 1 {
+    optional int32 x = 1;
+  }
+  oneof choice {
+    group OneofGroup = 2 {
+      optional int32 y = 1;
+    }
+  }
+}
+`
+	root := t.TempDir()
+	engine := &Core{logger: logger.NewNop(), importRoots: []string{root}}
+	walker := fs.NewFSWalker(root, ".")
+
+	linked, issues := engine.linkSources(t.Context(), walker, []string{"groups.proto"}, [][]byte{[]byte(src)})
+	require.NotNil(t, linked)
+	require.Empty(t, issues)
+
+	info, err := engine.protoInfoFromLinked(walker, linked, "groups.proto")
+	require.NoError(t, err)
+
+	require.Len(t, info.File.Messages, 2)
+	require.Len(t, info.File.Messages[1].Groups, 1)
+	reqGrp := info.File.Messages[1].Groups[0]
+	assert.Equal(t, "ReqGroup", reqGrp.Type)
+	assert.Equal(t, "reqgroup", reqGrp.Name)
+	assert.Equal(t, "required", reqGrp.Label)
+	assert.Equal(t, 15, reqGrp.NamePos.Line)
+	assert.Equal(t, 18, reqGrp.NamePos.Column)
+
+	require.Len(t, info.File.Messages[1].Oneofs, 1)
+	require.Len(t, info.File.Messages[1].Oneofs[0].Fields, 1)
+	oneofGrp := info.File.Messages[1].Oneofs[0].Fields[0]
+	assert.Equal(t, "OneofGroup", oneofGrp.Type)
+	assert.Equal(t, 19, oneofGrp.NamePos.Line)
+	assert.Equal(t, 11, oneofGrp.NamePos.Column)
+
+	require.Len(t, info.File.Extends, 1)
+	require.Len(t, info.File.Extends[0].Fields, 1)
+	extGrp := info.File.Extends[0].Fields[0]
+	assert.Equal(t, "ExtGroup", extGrp.Type)
+	assert.Equal(t, 9, extGrp.NamePos.Line)
+	assert.Equal(t, 18, extGrp.NamePos.Column)
+}

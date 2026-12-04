@@ -141,3 +141,94 @@ func TestCompileClosesSourcesAndPreservesBothErrors(t *testing.T) {
 	assert.True(t, source.closed)
 	assert.Empty(t, set.Files)
 }
+
+func TestCompileDescriptorSetProto2GroupsDefaultsAndAnyOption(t *testing.T) {
+	t.Parallel()
+
+	const src = `syntax = "proto2";
+package p2;
+
+import "google/protobuf/any.proto";
+import "google/protobuf/descriptor.proto";
+
+message Payload {
+  optional string text = 1;
+}
+
+message Meta {
+  optional google.protobuf.Any detail = 1;
+  optional group Tag = 2 {
+    optional int32 code = 1;
+  }
+}
+
+extend google.protobuf.MessageOptions {
+  optional Meta meta = 50000;
+  optional group ExtOpt = 50001 {
+    optional int32 id = 1;
+  }
+}
+
+message Record {
+  option (meta) = {
+    detail {
+      [type.googleapis.com/p2.Payload] { text: "ok" }
+    }
+    Tag { code: 42 }
+  };
+  option (extopt).id = 7;
+
+  optional float threshold = 1 [default = 2e8];
+  optional group Nested = 2 {
+    optional string label = 1;
+  }
+  oneof choice {
+    group ChoiceGroup = 3 {
+      optional int32 n = 1;
+    }
+  }
+}
+`
+	accessor := func(name string) (io.ReadCloser, error) {
+		if name == "p2.proto" {
+			return io.NopCloser(strings.NewReader(src)), nil
+		}
+		return nil, fs.ErrNotExist
+	}
+	req := Request{
+		Files:             []string{"p2.proto"},
+		StandardImports:   true,
+		SourceInfo:        true,
+		ResolveExtensions: true,
+		Accessor:          accessor,
+	}
+
+	set, err := CompileDescriptorSet(t.Context(), req)
+	require.NoError(t, err)
+	compiled, err := Compile(t.Context(), req)
+	require.NoError(t, err)
+	require.Len(t, compiled.Files, 1)
+
+	var p2File *descriptorpb.FileDescriptorProto
+	for _, f := range set.Files {
+		if f.GetName() == "p2.proto" {
+			p2File = f
+			break
+		}
+	}
+	require.NotNil(t, p2File)
+
+	var record *descriptorpb.DescriptorProto
+	for _, m := range p2File.GetMessageType() {
+		if m.GetName() == "Record" {
+			record = m
+			break
+		}
+	}
+	require.NotNil(t, record)
+	assert.Equal(t, "2e+08", record.GetField()[0].GetDefaultValue())
+	assert.Equal(t, descriptorpb.FieldDescriptorProto_TYPE_GROUP, record.GetField()[1].GetType())
+	assert.Equal(t, ".p2.Record.Nested", record.GetField()[1].GetTypeName())
+	assert.Equal(t, descriptorpb.FieldDescriptorProto_TYPE_GROUP, record.GetField()[2].GetType())
+	assert.Equal(t, ".p2.Record.ChoiceGroup", record.GetField()[2].GetTypeName())
+}
