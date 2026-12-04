@@ -89,6 +89,11 @@ func TestValidateActionWritesText(t *testing.T) {
 			err := (Validate{}).Action(ctx)
 
 			require.ErrorIs(t, err, tt.expectedError)
+			if tt.expectedError != nil {
+				var exitErr cli.ExitCoder
+				require.ErrorAs(t, err, &exitErr)
+				assert.Equal(t, ExitCodeFindings, exitErr.ExitCode())
+			}
 			assert.True(t, bytes.HasPrefix(output.Bytes(), []byte(tt.expectedHeading)), output.String())
 			if tt.expectedMessage != "" {
 				assert.Contains(t, output.String(), "easyp.yaml")
@@ -127,6 +132,11 @@ func TestValidateActionWritesJSON(t *testing.T) {
 			err := (Validate{}).Action(ctx)
 
 			require.ErrorIs(t, err, tt.expectedError)
+			if tt.expectedError != nil {
+				var exitErr cli.ExitCoder
+				require.ErrorAs(t, err, &exitErr)
+				assert.Equal(t, ExitCodeFindings, exitErr.ExitCode())
+			}
 			var report validateResult
 			require.NoError(t, json.Unmarshal(output.Bytes(), &report))
 			assert.Equal(t, tt.expectedValid, report.Valid)

@@ -72,10 +72,7 @@ func (v Validate) Action(ctx *cli.Context) error {
 	}
 	report.Valid = len(report.Errors) == 0
 
-	output := ctx.App.Writer
-	if output == nil {
-		output = os.Stdout
-	}
+	output := outputWriter(ctx)
 	format := flags.GetFormat(ctx, flags.JSONFormat)
 	switch format {
 	case flags.JSONFormat:
@@ -93,7 +90,7 @@ func (v Validate) Action(ctx *cli.Context) error {
 	}
 
 	if !report.Valid {
-		return ErrHasValidateIssue
+		return findingsExit(ErrHasValidateIssue)
 	}
 	return nil
 }

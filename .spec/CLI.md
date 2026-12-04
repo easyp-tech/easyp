@@ -312,7 +312,7 @@ easyp ls-files --include-imports=false --format text
 
 JSON is one indented object with <code>files</code>, <code>roots</code>, and optional <code>errors</code>. Each file contains <code>abs_path</code>, <code>import_path</code>, <code>source</code>, and <code>root</code>. Text prints tab-separated <code>import_path</code>, <code>source</code>, and <code>abs_path</code> to stdout, plus collected errors to stderr; it does not print the roots table. Sources are <code>workspace</code>, <code>dependency</code>, or <code>wellknown</code>. Embedded well-known paths use the synthetic <code>/wellknownimports</code> prefix, not a host directory.
 
-After printing the report, collected parse/import errors return <code>cli.Exit(..., 1)</code> with an error count. Both JSON and text reports therefore produce status 1 when their error collection is nonempty. Setup, cache, indexing, and output-write failures also return errors. Source: [internal/api/ls_files_v1.go](../internal/api/ls_files_v1.go).
+After printing the report, collected parse/import errors return a silent <code>*api.ExitError</code> wrapping <code>ErrHasLsFilesIssue</code> with status <code>1</code>. Both JSON and text reports therefore exit with status <code>1</code> without appending an extra stderr summary line when their error collection is nonempty. Setup, cache, indexing, and output-write failures return ordinary errors and exit with status <code>2</code>. Source: [internal/api/ls_files_v1.go](../internal/api/ls_files_v1.go).
 
 ### <code>easyp validate-config [flags]</code>
 
@@ -329,7 +329,7 @@ easyp validate-config --format text
 easyp --format text validate-config --config ./services
 ~~~
 
-The default JSON object contains <code>valid</code> and optional <code>errors</code>/<code>warnings</code>. Text begins with <code>VALID: true</code> or <code>VALID: false</code>, followed by issue tables when present. Invalid reports return <code>ErrHasValidateIssue</code> after printing, giving process status 1. Validation checks configuration structure and supported semantics; it does not install dependencies or execute generators. Read [internal/api/validate.go](../internal/api/validate.go), [internal/config/v1/validate.go](../internal/config/v1/validate.go), and [validate_path.go](../internal/config/v1/validate_path.go) for the current checks.
+The default JSON object contains <code>valid</code> and optional <code>errors</code>/<code>warnings</code>. Text begins with <code>VALID: true</code> or <code>VALID: false</code>, followed by issue tables when present. Invalid reports return a silent <code>*api.ExitError</code> wrapping <code>ErrHasValidateIssue</code> after printing, exiting with status <code>1</code> and no extra stderr line; operational failures (missing path, unreadable file, unsupported format, write failure) return ordinary errors and exit with status <code>2</code>. Validation checks configuration structure and supported semantics; it does not install dependencies or execute generators. Read [internal/api/validate.go](../internal/api/validate.go), [internal/config/v1/validate.go](../internal/config/v1/validate.go), and [validate_path.go](../internal/config/v1/validate_path.go) for the current checks.
 
 ### <code>easyp schema-gen [flags]</code>
 
@@ -382,8 +382,10 @@ Configuration selection is command-local: <code>lint</code>, <code>breaking</cod
 |---|---|---|
 | <code>EASYP_DEBUG</code> | Debug logging | <code>false</code> |
 | <code>EASYP_FORMAT</code> | Shared explicit output format | command-specific default |
+| <code>EASYP_GIT_TIMEOUT</code> | Per-operation timeout for Git subprocesses and cache-lock acquisition | <code>5m</code> |
 | <code>EASYP_INIT_DIR</code> | Init directory | <code>.</code> |
 | <code>EASYP_PROXY</code> | Host substituted when fetching Git dependencies. Module identities in <code>protobuf.mod</code> and <code>protobuf.lock</code> stay unchanged. | unset |
+| <code>EASYP_REMOTE_TIMEOUT</code> | Per-request timeout for remote plugin gRPC generation calls | <code>30s</code> |
 | <code>EASYPPATH</code> | Module cache root | <code>$HOME/.easyp</code> |
 
 The cache path is resolved to an absolute path by [internal/api/runtime.go](../internal/api/runtime.go). Import consumers may install missing locked sources in that cache. Native dependency declarations belong in <code>protobuf.mod</code>, not the removed generation input configuration.
@@ -394,17 +396,18 @@ Current feature boundaries remain explicit: <code>generate.packages</code> selec
 
 | Code | Current executable behavior |
 |---:|---|
-| 0 | Handler success, including successful reports and a wizard confirmation declined without an input error. |
-| 1 | Lint/breaking findings use explicit <code>os.Exit(1)</code>; ls-files reports collected parse/import errors before returning <code>cli.Exit(..., 1)</code>. Any ordinary error returned from <code>app.Run</code> reaches standard-library <code>log.Fatal</code>, which prints it and exits 1; this includes invalid configuration, module/cache errors, usage errors, and failed initialization/migration. |
-| 2 | Lint/breaking wrappers recognize <code>*core.OpenImportFileError</code>. Breaking also recognizes <code>*core.GitRefNotFoundError</code> and <code>core.ErrRepositoryDoesNotExist</code>. |
+| 0 | Handler success, including clean check reports and a wizard confirmation declined without an input error. |
+| 1 | Check or inspection command succeeded operationally and reported findings or diagnostics: <code>lint</code> findings (including <code>COMPILE</code> remarks), <code>breaking</code> findings, invalid <code>validate-config</code> reports, or nonempty <code>ls-files</code> error collections. Output is already written to stdout (and text-mode <code>ls-files</code> diagnostics to stderr), so <code>main</code> exits silently without appending another stderr error line. |
+| 2 | Any operational, configuration, usage, input, or runtime error across all CLI commands: unknown/invalid flags, invalid or missing configuration, <code>--frozen</code> violations, missing imports (<code>*core.OpenImportFileError</code>), missing Git refs/repositories (<code>*core.GitRefNotFoundError</code>, <code>core.ErrRepositoryDoesNotExist</code>), proto syntax errors that abort parsing, module/cache/network/plugin failures, and I/O errors. |
+| 130 | Process interrupted by <code>SIGINT</code> or <code>SIGTERM</code> (context cancellation in <code>runCLI</code>). |
 
-An import-related message alone does not imply status 2. [internal/core/proto_info_read.go](../internal/core/proto_info_read.go) returns the typed missing-import error after disk, dependency roots, and embedded well-known lookup fail. Invalid paths, permission/read failures, and imported-file parse errors remain ordinary returned errors. Generation and module handlers do not use lint/breaking's status-2 switch. Keep these contracts tied to the checked-in source when changing import handling.
+Process termination is centralized in [cmd/easyp/main.go](../cmd/easyp/main.go): command handlers in <code>internal/api</code> never call <code>os.Exit</code> directly, and <code>newApp</code> installs a no-op <code>ExitErrHandler</code> so <code>urfave/cli/v2</code> returns every error to <code>runCLI</code>. Handlers signal explicit status codes via <code>*api.ExitError</code> ([internal/api/exit.go](../internal/api/exit.go)); ordinary errors returned from <code>app.RunContext</code> are logged to stderr and mapped to status <code>2</code>.
 
 ## I/O Contracts
 
 - **stdin/terminal:** init may ask for module identity and overwrite choices through its interactive prompter, only when input and output are terminals. The migration wizard reads line-based input from the application reader (normally stdin) and also requires terminal input/output; flag-only migration accepts no stdin document.
 - **stdout:** lint/breaking findings; ls-files and validation reports; migration previews/prompts; shell completion; framework help/version. Schema generation primarily writes files.
-- **stderr:** structured text logger output (including debug records when enabled), fatal returned errors, ls-files text-mode collected errors, and its CLI exit error count for either report format.
+- **stderr:** structured text logger output (including debug records when enabled and typed <code>lint</code>/<code>breaking</code> errors logged via <code>logAndExit</code>), operational/runtime errors logged by <code>runCLI</code>, and <code>ls-files</code> text-mode collected diagnostics. Check findings exiting with status <code>1</code> do not append extra wrapper messages to stderr.
 - **files:** init writes the three native project files; migration writes validated candidates/backups when authorized; generation writes configured plugin outputs and optional descriptors; get/update write manifest/lock results; tidy can also rewrite verified consumer imports and commits them with manifest/lock; download populates the cache; vendor writes <code>easyp_vendor</code>; schema-gen writes six schemas. Commands resolving imports may also populate the cache.
 
 ~~~bash

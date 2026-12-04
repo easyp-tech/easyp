@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 
 	"github.com/urfave/cli/v2"
 
@@ -80,13 +79,13 @@ func (b BreakingCheck) Action(ctx *cli.Context) error {
 
 		switch {
 		case errors.Is(err, ErrBreakingCheckIssue):
-			os.Exit(1)
+			return findingsExit(err)
 		case errors.As(err, &e):
-			errExit(log, 2, "Cannot import file", slog.String("file name", e.FileName))
+			return logAndExit(ctx.Context, log, ExitCodeError, err, "Cannot import file", slog.String("file name", e.FileName))
 		case errors.As(err, &g):
-			errExit(log, 2, "Cannot find git ref", slog.String("ref", g.GitRef))
+			return logAndExit(ctx.Context, log, ExitCodeError, err, "Cannot find git ref", slog.String("ref", g.GitRef))
 		case errors.Is(err, core.ErrRepositoryDoesNotExist):
-			errExit(log, 2, "Repository does not exist in current directory")
+			return logAndExit(ctx.Context, log, ExitCodeError, err, "Repository does not exist in current directory")
 		default:
 			return err
 		}
@@ -113,7 +112,7 @@ func (b BreakingCheck) action(ctx *cli.Context, log logger.Logger) error {
 	format := flags.GetFormat(ctx, flags.TextFormat)
 	if err := printIssues(
 		format,
-		os.Stdout,
+		outputWriter(ctx),
 		issues,
 	); err != nil {
 		return fmt.Errorf("printLintErrors: %w", err)

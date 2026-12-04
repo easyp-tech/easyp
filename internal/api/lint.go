@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 
 	"github.com/urfave/cli/v2"
 
@@ -87,9 +86,9 @@ func (l Lint) Action(ctx *cli.Context) error {
 
 		switch {
 		case errors.Is(err, ErrHasLintIssue):
-			os.Exit(1)
+			return findingsExit(err)
 		case errors.As(err, &e):
-			errExit(log, 2, "Cannot import file", slog.String("file name", e.FileName))
+			return logAndExit(ctx.Context, log, ExitCodeError, err, "Cannot import file", slog.String("file name", e.FileName))
 		default:
 			return err
 		}

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	iofs "io/fs"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -255,7 +254,7 @@ func (l Lint) actionV1(ctx *cli.Context, log logger.Logger, configPath, projectR
 	if len(issues) == 0 {
 		return nil
 	}
-	if err := printIssues(flags.GetFormat(ctx, flags.TextFormat), os.Stdout, issues); err != nil {
+	if err := printIssues(flags.GetFormat(ctx, flags.TextFormat), outputWriter(ctx), issues); err != nil {
 		return fmt.Errorf("printIssues: %w", err)
 	}
 	return ErrHasLintIssue

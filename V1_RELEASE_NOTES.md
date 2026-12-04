@@ -6,6 +6,15 @@ by its exact version (`v0.17.0`), and `easyp migrate` moves a v0 project to v1.
 The implementation and the current `.spec` documents are the source of truth
 for the v1 contract.
 
+## Standardized CLI exit codes
+
+EasyP v1.0 uses a uniform Unix linter exit-code contract across all CLI commands so CI pipelines can distinguish reported findings from operational or configuration failures:
+
+- `0` — command succeeded without errors or findings.
+- `1` — check or inspection command succeeded operationally and reported findings (`easyp lint`, `easyp breaking`, `easyp validate-config`, and `easyp ls-files` with collected diagnostics). Findings are written to stdout (and text-mode `ls-files` diagnostics to stderr) with no extra wrapper error line appended to stderr.
+- `2` — operational, configuration, usage, input, or runtime error across any command (invalid flags, invalid/missing config, `--frozen` violations, missing imports, missing Git refs/repositories, proto syntax errors aborting parsing, network/cache/plugin/I/O failures).
+- `130` — interrupted by `SIGINT` or `SIGTERM`.
+
 ## Command-local configuration selection
 
 The global <code>--cfg</code>/<code>--config</code> flag and the
