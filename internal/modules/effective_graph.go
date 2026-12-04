@@ -61,7 +61,17 @@ func resolveEffectiveGraph(ctx context.Context, root string, module v1.Module, c
 	if refresh {
 		loader.pins = nil
 	}
-	pass, err := loader.resolve(ctx, module)
+	var pass resolutionPass
+	var reused bool
+	if !refresh && locals.localPath == nil && len(existing.Modules) == 0 && len(locals.hints) == 0 {
+		pass, reused, err = replacementLockedPass(ctx, module, locals, remote)
+		if err != nil {
+			return graph, fmt.Errorf("replacementLockedPass: %w", err)
+		}
+	}
+	if !reused {
+		pass, err = loader.resolve(ctx, module)
+	}
 	if err != nil {
 		return graph, fmt.Errorf("module %s: %w", module.Name, err)
 	}

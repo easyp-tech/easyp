@@ -185,6 +185,8 @@ While the main manifest contains any replacements, every operation preserves exi
 - Generate (including selected dependencies and both descriptor modes), lint, ls-files and breaking use the same overlay. In-repository baseline replacements are mapped into the Git snapshot; external baseline replacements remain errors. A versionless remote dependency introduced by a historical fork requires a historical lock pin; current HEAD cannot stand in for the baseline.
 - <code>mod vendor</code> snapshots the effective local and remote dependency sources into <code>easyp_vendor</code> without writing the shared lock. It is a local artifact, not proof of a reproducible published graph. Remove replacements and run <code>mod tidy</code> before publishing the manifest/lock.
 
+When a consumer wraps one local native module and adds no remote requirements beyond its manifest, the ordinary resolver may reuse its complete `protobuf.lock`. All selected revisions must be justified by reachable requirements; cache installation still checks each content hash. Local sources remain live. An absent lock or changed graph falls back to resolution; `mod update`, historical snapshots and explicit import-root hints do not take this shortcut. The consumer lock is never written by this optimization.
+
 A pure-local graph works unpublished and offline without a lock. New remote requirements can require network access; matching published revisions and versionless pins use verified cache when available. Remote plugins retain their own network requirements. These overlay rules apply outside explicit frozen mode; <code>CI=true</code> alone does not change them.
 
 Import checking parses root sources and their reachable dependency/embedded
