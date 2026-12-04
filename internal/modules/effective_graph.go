@@ -16,6 +16,7 @@ import (
 type EffectiveModule struct {
 	Directory string
 	Module    v1.Module
+	native    bool
 }
 
 // EffectiveGraph is an ephemeral selection of local sources and verified remote
@@ -171,6 +172,45 @@ func (s *effectiveRemoteSource) installed(ctx context.Context, entry v1.LockedMo
 	selected := EffectiveModule{Directory: dir, Module: module}
 	s.modules[key] = cachedEffectiveModule{module: selected, bsr: slices.Clone(entry.BSR), roots: slices.Clone(entry.Roots)}
 	return selected, nil
+}
+
+func (s *effectiveRemoteSource) installWave(ctx context.Context, wave []v1.LockedModule) ([]EffectiveModule, error) {
+	var missing []v1.LockedModule
+	for _, entry := range wave {
+		key := [4]string{entry.Source, entry.Version, entry.Commit, entry.Hash}
+		selected, ok := s.modules[key]
+		if !ok || !slices.Equal(selected.bsr, entry.BSR) || !slices.Equal(selected.roots, entry.Roots) {
+			missing = append(missing, entry)
+		}
+	}
+	if len(missing) > 0 {
+		err := s.cache.Install(ctx, v1.Lock{Version: 1, Modules: missing})
+		if err != nil {
+			return nil, fmt.Errorf("Install: %w", err)
+		}
+		for _, entry := range missing {
+			dir, module, err := s.cache.Cached(entry)
+			if err != nil {
+				return nil, fmt.Errorf("Cached: %w", err)
+			}
+			dir, err = filepath.Abs(dir)
+			if err != nil {
+				return nil, fmt.Errorf("Abs: %w", err)
+			}
+			key := [4]string{entry.Source, entry.Version, entry.Commit, entry.Hash}
+			s.modules[key] = cachedEffectiveModule{
+				module: EffectiveModule{Directory: dir, Module: module},
+				bsr:    slices.Clone(entry.BSR),
+				roots:  slices.Clone(entry.Roots),
+			}
+		}
+	}
+	resolved := make([]EffectiveModule, 0, len(wave))
+	for _, entry := range wave {
+		key := [4]string{entry.Source, entry.Version, entry.Commit, entry.Hash}
+		resolved = append(resolved, s.modules[key].module)
+	}
+	return resolved, nil
 }
 
 func validateLocalOverlay(ctx context.Context, root string, module v1.Module, cache Cache, refresh bool) error {

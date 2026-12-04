@@ -67,6 +67,33 @@ func (view *tidySourceView) readLocalReplacement(directory, name string) (Effect
 	return entry, nil
 }
 
+func (view *tidySourceView) readLocalReplacementLock(ctx context.Context, directory string) (v1.Lock, bool, error) {
+	err := ctx.Err()
+	if err != nil {
+		return v1.Lock{}, false, fmt.Errorf("Err: %w", err)
+	}
+	directory, err = filepath.Abs(directory)
+	if err != nil {
+		return v1.Lock{}, false, fmt.Errorf("Abs: %w", err)
+	}
+	scope, err := view.dependencyScope(directory)
+	if err != nil {
+		return v1.Lock{}, false, fmt.Errorf("dependencyScope: %w", err)
+	}
+	state, err := scope.capture(v1.LockFile, nil)
+	if err != nil {
+		return v1.Lock{}, false, fmt.Errorf("capture: %w", err)
+	}
+	if !state.exists {
+		return v1.Lock{}, false, nil
+	}
+	lock, err := v1.ParseLock(bytes.NewReader(state.data))
+	if err != nil {
+		return v1.Lock{}, false, fmt.Errorf("ParseLock: %w", err)
+	}
+	return lock, true, nil
+}
+
 // Fallback metadata adaptation scans nested configs too. Revisit the same
 // bounded metadata tree to catch new directories that could change module
 // identity, roots or requirements without changing the proto inventory.
