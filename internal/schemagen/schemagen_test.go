@@ -17,12 +17,13 @@ func TestRunWritesSeparateV1SchemasAndAliases(t *testing.T) {
 	require.NoError(t, Run(Options{OutDir: dir}))
 	for _, tc := range []struct {
 		name       string
+		wantID     string
 		wantField  string
 		legacyName string
 	}{
-		{name: "easyp", wantField: "breaking", legacyName: "breaking_check"},
-		{name: "easyp.gen", wantField: "plugins", legacyName: "inputs"},
-		{name: "protobuf.lock", wantField: "modules", legacyName: "direct"},
+		{name: "easyp", wantID: "https://easyp.tech/schemas/easyp-v1.schema.json", wantField: "breaking", legacyName: "breaking_check"},
+		{name: "easyp.gen", wantID: "https://easyp.tech/schemas/easyp.gen-v1.schema.json", wantField: "plugins", legacyName: "inputs"},
+		{name: "protobuf.lock", wantID: "https://easyp.tech/schemas/protobuf.lock-v1.schema.json", wantField: "modules", legacyName: "direct"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -34,10 +35,12 @@ func TestRunWritesSeparateV1SchemasAndAliases(t *testing.T) {
 			require.True(t, bytes.Equal(versionedRaw, latestRaw))
 			var document struct {
 				Schema     string                     `json:"$schema"`
+				ID         string                     `json:"$id"`
 				Properties map[string]json.RawMessage `json:"properties"`
 			}
 			require.NoError(t, json.Unmarshal(versionedRaw, &document))
 			require.Equal(t, "https://json-schema.org/draft/2020-12/schema", document.Schema)
+			require.Equal(t, tc.wantID, document.ID)
 			require.Contains(t, document.Properties, tc.wantField)
 			require.NotContains(t, document.Properties, tc.legacyName)
 		})

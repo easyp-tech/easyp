@@ -171,3 +171,4 @@ brews:
       prefix.install_metafiles
     test: |
       system "#{bin}/easyp --version"
+      system "#{bin}/easyp-mcp --version"

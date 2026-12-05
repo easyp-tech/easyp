@@ -78,8 +78,8 @@ OUT1="${TMPDIR_TEST}/out1"
 EASYP_RELEASE_BASE_URL="file://${REL_ROOT}" sh "$INSTALL_SH" -b "$OUT1" "$TAG"
 [ -x "${OUT1}/easyp" ]
 [ -x "${OUT1}/easyp-mcp" ]
-[ "$("${OUT1}/easyp")" = "easyp version v1.0.0-test" ]
-[ "$("${OUT1}/easyp-mcp")" = "easyp-mcp version v1.0.0-test" ]
+[ "$("${OUT1}/easyp" --version)" = "easyp version v1.0.0-test" ]
+[ "$("${OUT1}/easyp-mcp" --version)" = "easyp-mcp version v1.0.0-test" ]
 
 # 2. Version without leading v is accepted.
 OUT2="${TMPDIR_TEST}/out2"

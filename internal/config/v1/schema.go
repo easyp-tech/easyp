@@ -13,6 +13,7 @@ import (
 
 type schema struct {
 	Schema               string             `json:"$schema,omitempty"`
+	ID                   string             `json:"$id,omitempty"`
 	Title                string             `json:"title,omitempty"`
 	Description          string             `json:"description,omitempty"`
 	Type                 string             `json:"type,omitempty"`
@@ -211,9 +212,9 @@ func documents() map[string]*schema {
 	git.Properties["version"].Pattern = entry.Properties["version"].Pattern
 
 	return map[string]*schema{
-		"easyp":         document("easyp.yaml v1", policy),
-		"easyp.gen":     document("easyp.gen.yaml v1", generate),
-		"protobuf.lock": document("protobuf.lock v1", lock),
+		"easyp":         document("https://easyp.tech/schemas/easyp-v1.schema.json", "easyp.yaml v1", policy),
+		"easyp.gen":     document("https://easyp.tech/schemas/easyp.gen-v1.schema.json", "easyp.gen.yaml v1", generate),
+		"protobuf.lock": document("https://easyp.tech/schemas/protobuf.lock-v1.schema.json", "protobuf.lock v1", lock),
 	}
 }
 
@@ -229,8 +230,9 @@ func suffixSettings() *schema {
 	return &schema{Type: "object", Properties: map[string]*schema{"suffix": {Type: "string"}}, AdditionalProperties: false}
 }
 
-func document(title string, body *schema) *schema {
+func document(id, title string, body *schema) *schema {
 	body.Schema = "https://json-schema.org/draft/2020-12/schema"
+	body.ID = id
 	body.Title = title
 	body.Description = "Structural v1 YAML schema. EasyP CLI validation applies additional semantic checks."
 	return body

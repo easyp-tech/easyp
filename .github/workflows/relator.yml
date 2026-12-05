@@ -20,8 +20,47 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Send Telegram notification for new issue or pull request
-        uses: reagento/relator@879d895c8d7f44cfe7471bda4f5449c233e6f986 # v1.7.1
-        with:
-          tg-bot-token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          tg-chat-id: ${{ vars.TELEGRAM_CHAT_ID }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          REPO_NAME: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TELEGRAM_BOT_TOKEN}" ] || [ -z "${TELEGRAM_CHAT_ID}" ]; then
+            echo "Telegram notification skipped: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not configured."
+            exit 0
+          fi
+
+          if [ "${EVENT_NAME}" = "issues" ]; then
+            KIND="Issue"
+            ITEM_EXPR=".issue"
+          else
+            KIND="PR"
+            ITEM_EXPR=".pull_request"
+          fi
+
+          NUMBER=$(jq -r "${ITEM_EXPR}.number" "${GITHUB_EVENT_PATH}")
+          TITLE=$(jq -r "${ITEM_EXPR}.title" "${GITHUB_EVENT_PATH}")
+          AUTHOR=$(jq -r "${ITEM_EXPR}.user.login" "${GITHUB_EVENT_PATH}")
+          URL=$(jq -r "${ITEM_EXPR}.html_url" "${GITHUB_EVENT_PATH}")
+
+          ESC_REPO=$(jq -rn --arg s "${REPO_NAME}" '$s | @html')
+          ESC_TITLE=$(jq -rn --arg s "${TITLE}" '$s | @html')
+          ESC_AUTHOR=$(jq -rn --arg s "${AUTHOR}" '$s | @html')
+          ESC_URL=$(jq -rn --arg s "${URL}" '$s | @html')
+
+          TEXT=$(printf '<b>[%s] %s #%s (%s)</b>\n%s\nby <code>%s</code>\n<a href="%s">Open on GitHub</a>' \
+            "${ESC_REPO}" "${KIND}" "${NUMBER}" "${EVENT_ACTION}" "${ESC_TITLE}" "${ESC_AUTHOR}" "${ESC_URL}")
+
+          PAYLOAD=$(jq -n \
+            --arg chat_id "${TELEGRAM_CHAT_ID}" \
+            --arg text "${TEXT}" \
+            '{chat_id: $chat_id, text: $text, parse_mode: "HTML", disable_web_page_preview: true}')
+
+          curl -fsS --retry 2 --max-time 15 \
+            -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -H "Content-Type: application/json" \
+            -d "${PAYLOAD}" >/dev/null
