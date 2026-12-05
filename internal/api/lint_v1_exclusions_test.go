@@ -94,3 +94,29 @@ func TestLintV1ExclusionsDoNotValidateUnsupportedPolicies(t *testing.T) {
 	err := (Lint{}).actionV1(ctx, logger.NewNop(), filepath.Join(root, "easyp.yaml"), root, root)
 	require.ErrorContains(t, err, "linters.extends")
 }
+
+func TestLintV1NonePresetAndStandardGroupExclusion(t *testing.T) {
+	t.Parallel()
+
+	t.Run("default_none_whitelist", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		writeV1GenerateFixture(t, root, "easyp.yaml", "version: v1\nlinters:\n  default: NONE\n  enable: [SYNTAX_SPECIFIED]\n")
+		writeV1GenerateFixture(t, root, "item.proto", "syntax = \"proto3\";\nmessage bad_name {}\n")
+		ctx := cli.NewContext(&cli.App{}, flag.NewFlagSet("test", flag.ContinueOnError), nil)
+		ctx.Context = t.Context()
+		err := (Lint{}).actionV1(ctx, logger.NewNop(), filepath.Join(root, "easyp.yaml"), root, root)
+		require.NoError(t, err)
+	})
+
+	t.Run("exclude_standard_group", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		writeV1GenerateFixture(t, root, "easyp.yaml", "version: v1\nlinters:\n  default: STANDARD\nissues:\n  exclude_rules:\n    - path: legacy/**\n      linters: [STANDARD]\n")
+		writeV1GenerateFixture(t, root, "legacy/item.proto", "syntax = \"proto3\";\npackage legacy;\nservice Greeter {}\n")
+		ctx := cli.NewContext(&cli.App{}, flag.NewFlagSet("test", flag.ContinueOnError), nil)
+		ctx.Context = t.Context()
+		err := (Lint{}).actionV1(ctx, logger.NewNop(), filepath.Join(root, "easyp.yaml"), root, root)
+		require.NoError(t, err)
+	})
+}

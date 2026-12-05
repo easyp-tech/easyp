@@ -291,7 +291,7 @@ func v1IssueRuleExcluded(name string, selections []string) bool {
 	if slices.Contains(selections, name) {
 		return true
 	}
-	for _, group := range rules.AllGroups() {
+	for _, group := range rules.V1Groups() {
 		if slices.Contains(selections, group.Key) && slices.Contains(group.Rules, name) {
 			return true
 		}

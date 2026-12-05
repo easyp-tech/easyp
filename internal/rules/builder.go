@@ -13,6 +13,7 @@ const (
 	minGroup      = "MINIMAL"
 	basicGroup    = "BASIC"
 	defaultGroup  = "DEFAULT"
+	standardGroup = "STANDARD"
 	commentsGroup = "COMMENTS"
 	unaryRPCGroup = "UNARY_RPC"
 )
@@ -35,6 +36,18 @@ func AllGroups() []RuleGroup {
 	}
 }
 
+// V1Groups returns all v1 rule groups in canonical order.
+// In v1 configuration, the 8-rule API-standards group is named STANDARD rather than DEFAULT.
+func V1Groups() []RuleGroup {
+	return []RuleGroup{
+		{Name: "Minimal", Key: minGroup, Rules: addMinimal(nil)},
+		{Name: "Basic", Key: basicGroup, Rules: addBasic(nil)},
+		{Name: "Standard", Key: standardGroup, Rules: addDefault(nil)},
+		{Name: "Comments", Key: commentsGroup, Rules: addComments(nil)},
+		{Name: "Unary RPC", Key: unaryRPCGroup, Rules: addUnary(nil)},
+	}
+}
+
 // AllRuleNames returns a flat list of all rule names from all groups.
 func AllRuleNames() []string {
 	var res []string
@@ -44,7 +57,7 @@ func AllRuleNames() []string {
 	return res
 }
 
-// AllLintUseValues returns all valid values for lint.use:
+// AllLintUseValues returns all valid values for legacy v0 lint.use:
 // group keys, grouped rule names, and uncategorized rule names.
 func AllLintUseValues() []string {
 	groups := AllGroups()
@@ -53,6 +66,20 @@ func AllLintUseValues() []string {
 		values = append(values, group.Key)
 	}
 	values = append(values, AllRuleNames()...)
+
+	return lo.Uniq(values)
+}
+
+// AllV1LintUseValues returns all valid v1 rule and group selector names for
+// linters.enable, linters.disable, and issues.exclude_rules[].linters.
+func AllV1LintUseValues() []string {
+	groups := V1Groups()
+	ruleNames := AllRuleNames()
+	values := make([]string, 0, len(groups)+len(ruleNames))
+	for _, group := range groups {
+		values = append(values, group.Key)
+	}
+	values = append(values, ruleNames...)
 
 	return lo.Uniq(values)
 }

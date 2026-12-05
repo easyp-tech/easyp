@@ -112,7 +112,7 @@ func validateExpandedV1YAML(expanded []byte, loadSchema func() (*yamlvalidator.F
 		message := issue.Message
 		if issue.Code == "enum" && isLintRuleValuePath(issue.Path) {
 			if value, ok := values[[2]int{issue.Line, issue.Column}]; ok {
-				if err := rules.ValidateNames([]string{value}); err != nil {
+				if err := rules.ValidateV1Names([]string{value}); err != nil {
 					message = err.Error()
 				}
 			}

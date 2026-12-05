@@ -22,7 +22,8 @@ easyp --debug <command>                 # verbose logs on stderr
 | Message (substring) | Fix |
 |---|---|
 | `easyp.yaml version must be v1` | `version: v1` (or omit it) |
-| `unknown v1 linter preset` | `linters.default`: `MINIMAL`, `BASIC`, `STANDARD` or `COMMENTS`. Put `DEFAULT` / `UNARY_RPC` in `enable`. |
+| `unknown v1 linter preset` | `linters.default`: `NONE`, `MINIMAL`, `BASIC`, `STANDARD`, or `COMMENTS`. Put `UNARY_RPC` in `enable`. |
+| `invalid rule: DEFAULT` | The v0 `DEFAULT` group was renamed to `STANDARD` in v1 (`enable`/`disable`/`exclude_rules`). |
 | `flag provided but not defined: -cfg` / `--cfg` rejected | Global `--cfg` and `EASYP_CFG` were removed in v1 | Pass command-local `--config <file>` **after** `lint`, `breaking`, `generate`, or `validate-config` |
 | `unsupported linters_settings rule` | Only `ENUM_ZERO_VALUE_SUFFIX.suffix` and `SERVICE_SUFFIX.suffix` exist |
 | `breaking.baseline must be empty or git:<ref>` | `baseline: git:main`; the CLI flag `--against main` takes a raw ref |

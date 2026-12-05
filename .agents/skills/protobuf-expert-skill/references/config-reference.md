@@ -90,8 +90,8 @@ A module without dependencies still needs a lock (`modules: []`) for `--frozen` 
 version: v1
 
 linters:
-  default: STANDARD            # MINIMAL | BASIC | STANDARD | COMMENTS (cumulative); default STANDARD
-  enable:                      # extra rules or groups: COMMENTS, UNARY_RPC, any rule name
+  default: STANDARD            # NONE | MINIMAL | BASIC | STANDARD | COMMENTS (cumulative); default STANDARD
+  enable:                      # extra rules or groups: MINIMAL, BASIC, STANDARD, COMMENTS, UNARY_RPC, any rule name
     - COMMENTS
     - UNARY_RPC
   disable:                     # rules or groups to switch off
@@ -125,6 +125,7 @@ Presets (`linters.default`):
 
 | Preset | Rules |
 |---|---|
+| `NONE` | 0 rules by default (whitelist mode — only rules/groups listed in `linters.enable` run) |
 | `MINIMAL` | 5 package-layout and import-cycle rules (`PACKAGE_NO_IMPORT_CYCLE` included) |
 | `BASIC` | MINIMAL + 22 naming, import, syntax (`SYNTAX_SPECIFIED`), field (`FIELD_NOT_REQUIRED`), and package-option rules (27 total) |
 | `STANDARD` | BASIC + 8 API-shape rules: enum prefix and zero suffix, file names, RPC request/response names, package version suffix, service suffix (35 total) |

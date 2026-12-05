@@ -73,6 +73,7 @@ lint:                                 version: v1
 
 | buf `use` | `linters.default` |
 |---|---|
+| *(empty / custom rules only)* | `NONE` + `enable: [...]` |
 | `MINIMAL` | `MINIMAL` |
 | `BASIC` | `BASIC` |
 | `DEFAULT` (v1) / `STANDARD` (v2) | `STANDARD` |

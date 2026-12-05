@@ -171,6 +171,19 @@ func TestMergeLinterSectionBaseGroupDisableExpandsEveryRule(t *testing.T) {
 	// BASIC expanded to 22 rules in Phase 6 (SyntaxSpecified, FieldNotRequired);
 	// the locally enabled member is subtracted from the expansion.
 	assert.Len(t, merged.Disable, 21)
+
+	base = BaseLinterSection(LinterPolicy{Default: "NONE", Disable: []string{"STANDARD"}}, presenceOf(t, "linters:\n  default: NONE\n  disable: [STANDARD]\n"))
+	local = presenceOf(t, "linters:\n  extends: ./base.yaml\n  enable: [SERVICE_SUFFIX]\n")
+	merged = MergeLinterSection(base, LinterPolicy{Enable: []string{"SERVICE_SUFFIX"}}, local, true)
+	assert.Equal(t, "NONE", merged.Default)
+	assert.Contains(t, merged.Enable, "SERVICE_SUFFIX")
+	assert.NotContains(t, merged.Disable, "SERVICE_SUFFIX")
+	assert.Len(t, merged.Disable, 7)
+
+	base = BaseLinterSection(LinterPolicy{Default: "STANDARD"}, presenceOf(t, "linters:\n  default: STANDARD\n"))
+	local = presenceOf(t, "linters:\n  extends: ./base.yaml\n  default: NONE\n")
+	merged = MergeLinterSection(base, LinterPolicy{Default: "NONE"}, local, true)
+	assert.Equal(t, "NONE", merged.Default)
 }
 
 func TestMergeLinterSectionDedupsRepeatedSelections(t *testing.T) {

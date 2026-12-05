@@ -106,23 +106,30 @@ func (p Policy) LintConfig() (config.LintConfig, error) {
 	if err := p.validateSemantics(); err != nil {
 		return config.LintConfig{}, err
 	}
-	use := []string{"MINIMAL"}
+	var use []string
 	switch p.Linters.Default {
+	case "NONE":
+	case "", "MINIMAL":
+		use = append(use, "MINIMAL")
 	case "BASIC":
-		use = append(use, "BASIC")
+		use = append(use, "MINIMAL", "BASIC")
 	case "STANDARD":
-		use = append(use, "BASIC", "DEFAULT")
+		use = append(use, "MINIMAL", "BASIC", "DEFAULT")
 	case "COMMENTS":
-		use = append(use, "BASIC", "DEFAULT", "COMMENTS")
+		use = append(use, "MINIMAL", "BASIC", "DEFAULT", "COMMENTS")
 	}
-	use = append(use, p.Linters.Enable...)
-	cfg := config.LintConfig{Use: use, Except: append([]string(nil), p.Linters.Disable...), AllowCommentIgnores: true}
+	use = append(use, mapV1SelectionsToEngine(p.Linters.Enable)...)
+	cfg := config.LintConfig{
+		Use:                 use,
+		Except:              mapV1SelectionsToEngine(p.Linters.Disable),
+		AllowCommentIgnores: true,
+	}
 	if p.Linters.AllowCommentIgnores != nil {
 		cfg.AllowCommentIgnores = *p.Linters.AllowCommentIgnores
 	}
 	for _, rule := range p.Issues.ExcludeRules {
 		if rule.Path == "" {
-			cfg.Except = append(cfg.Except, rule.Linters...)
+			cfg.Except = append(cfg.Except, mapV1SelectionsToEngine(rule.Linters)...)
 		}
 	}
 	for rule, settings := range p.LinterSettings {
@@ -134,6 +141,21 @@ func (p Policy) LintConfig() (config.LintConfig, error) {
 		}
 	}
 	return cfg, nil
+}
+
+func mapV1SelectionsToEngine(selections []string) []string {
+	if len(selections) == 0 {
+		return nil
+	}
+	mapped := make([]string, len(selections))
+	for i, name := range selections {
+		if name == "STANDARD" {
+			mapped[i] = "DEFAULT"
+		} else {
+			mapped[i] = name
+		}
+	}
+	return mapped
 }
 
 // ExcludesAllIssues reports whether a pathless exclusion suppresses every
