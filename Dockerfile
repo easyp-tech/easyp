@@ -33,8 +33,9 @@ RUN apk add --no-cache \
     ca-certificates="${CA_CERTIFICATES_VERSION}" \
     tzdata="${TZDATA_VERSION}" \
     git="${GIT_VERSION}" \
-    bash="${BASH_VERSION}"
+    bash="${BASH_VERSION}" \
+    && ln -s /usr/local/bin/easyp /easyp
 
-COPY --from=builder /easyp /easyp
+COPY --from=builder /easyp /usr/local/bin/easyp
 
-ENTRYPOINT ["/easyp"]
+ENTRYPOINT ["/usr/local/bin/easyp"]
