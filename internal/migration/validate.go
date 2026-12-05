@@ -33,7 +33,7 @@ func validatePolicy(raw []byte) error {
 	for _, settings := range policy.LinterSettings {
 		for key := range settings {
 			if key != "suffix" {
-				return fmt.Errorf("unknown linters-settings field %q", key)
+				return fmt.Errorf("unknown linters_settings field %q", key)
 			}
 		}
 	}

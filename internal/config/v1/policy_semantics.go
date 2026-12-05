@@ -48,7 +48,7 @@ func (p Policy) validateSemantics() error {
 		switch rule {
 		case "ENUM_ZERO_VALUE_SUFFIX", "SERVICE_SUFFIX":
 		default:
-			return fmt.Errorf("unsupported linters-settings rule %q", rule)
+			return fmt.Errorf("unsupported linters_settings rule %q", rule)
 		}
 		fields := make([]string, 0, len(p.LinterSettings[rule]))
 		for field := range p.LinterSettings[rule] {
@@ -57,7 +57,7 @@ func (p Policy) validateSemantics() error {
 		slices.Sort(fields)
 		for _, field := range fields {
 			if field != "suffix" {
-				return fmt.Errorf("linters-settings.%s: unsupported setting %q", rule, field)
+				return fmt.Errorf("linters_settings.%s: unsupported setting %q", rule, field)
 			}
 		}
 	}

@@ -50,7 +50,7 @@ Exported types have Go doc comments that begin with the type name. Use the tags 
 | <code>Opts</code> | <code>PluginOptions</code> | <code>opts</code> |
 | <code>WithImports</code> | <code>bool</code> | <code>with_imports</code> |
 
-Preserve native field spellings: YAML includes snake_case names such as <code>with_imports</code> and hyphenated keys such as <code>linters-settings</code> and <code>exclude-rules</code>. Do not rename established keys to satisfy a generic style preference. Keep types unexported when their scope is local; exported domain/config entities and adapter implementations use exported names.
+Preserve native field spellings: v1 YAML keys uniformly use <code>snake_case</code>, including <code>with_imports</code>, <code>linters_settings</code>, <code>exclude_rules</code>, <code>allow_comment_ignores</code>, and <code>ignore_unstable</code>. Do not rename established keys to satisfy a generic style preference. Keep types unexported when their scope is local; exported domain/config entities and adapter implementations use exported names.
 
 ## Conversion Boundaries
 

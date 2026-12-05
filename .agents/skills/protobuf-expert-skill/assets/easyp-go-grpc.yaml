@@ -8,7 +8,7 @@ linters:
   enable:
     - COMMENTS
 
-linters-settings:
+linters_settings:
   ENUM_ZERO_VALUE_SUFFIX:
     suffix: _UNSPECIFIED
   SERVICE_SUFFIX:

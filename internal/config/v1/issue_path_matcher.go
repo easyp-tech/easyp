@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-// issuePathMatcher is deliberately limited to issues.exclude-rules.path.
+// issuePathMatcher is deliberately limited to issues.exclude_rules.path.
 // Other config paths retain their existing semantics.
 type issuePathMatcher struct {
 	pattern  string
@@ -82,7 +82,7 @@ func (p IssuePolicy) validatePaths() error {
 	for i, rule := range p.ExcludeRules {
 		_, err := newIssuePathMatcher(rule.Path)
 		if err != nil {
-			return fmt.Errorf("issues.exclude-rules[%d].path: %w", i, err)
+			return fmt.Errorf("issues.exclude_rules[%d].path: %w", i, err)
 		}
 	}
 	return nil
@@ -97,7 +97,7 @@ func (p IssuePolicy) ExclusionsForPath(relativePath string) ([]string, bool, err
 	for i, rule := range p.ExcludeRules {
 		matcher, err := newIssuePathMatcher(rule.Path)
 		if err != nil {
-			return nil, false, fmt.Errorf("issues.exclude-rules[%d].path: %w", i, err)
+			return nil, false, fmt.Errorf("issues.exclude_rules[%d].path: %w", i, err)
 		}
 		if rule.Path != "" && !matcher.matches(relativePath) {
 			continue

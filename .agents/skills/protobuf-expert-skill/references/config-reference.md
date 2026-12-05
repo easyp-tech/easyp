@@ -99,14 +99,14 @@ linters:
   allow_comment_ignores: true  # honour // easyp:disable / // easyp:enable (default: true)
   extends: ./.policies/lint.yaml   # optional base policy for this section
 
-linters-settings:
+linters_settings:
   ENUM_ZERO_VALUE_SUFFIX:
     suffix: _UNSPECIFIED       # default is NONE; set _UNSPECIFIED explicitly for Google/buf style
   SERVICE_SUFFIX:
     suffix: Service
 
 issues:
-  exclude-rules:
+  exclude_rules:
     - path: proto/legacy               # skip every rule under this path
     - path: proto/old/**
       linters: [FIELD_LOWER_SNAKE_CASE] # skip only these rules here
@@ -132,9 +132,9 @@ Presets (`linters.default`):
 
 `UNARY_RPC` (no client or server streaming) is never in a preset; add it via `enable`. Rule details are in [lint-rules.md](./lint-rules.md).
 
-`linters-settings` accepts only `ENUM_ZERO_VALUE_SUFFIX.suffix` and `SERVICE_SUFFIX.suffix`.
+`linters_settings` accepts only `ENUM_ZERO_VALUE_SUFFIX.suffix` and `SERVICE_SUFFIX.suffix`.
 
-`issues.exclude-rules[].path` is relative to this file:
+`issues.exclude_rules[].path` is relative to this file:
 - it supports `*`, `?`, `[...]` and whole-segment `**`;
 - a literal directory covers its descendants.
 

@@ -15,7 +15,7 @@ import (
 type Policy struct {
 	Version        string                       `yaml:"version"`
 	Linters        LinterPolicy                 `yaml:"linters"`
-	LinterSettings map[string]map[string]string `yaml:"linters-settings"`
+	LinterSettings map[string]map[string]string `yaml:"linters_settings"`
 	Issues         IssuePolicy                  `yaml:"issues"`
 	Breaking       BreakingPolicy               `yaml:"breaking"`
 }
@@ -31,7 +31,7 @@ type LinterPolicy struct {
 
 // IssuePolicy controls suppression of lint findings.
 type IssuePolicy struct {
-	ExcludeRules []IssueExcludeRule `yaml:"exclude-rules"`
+	ExcludeRules []IssueExcludeRule `yaml:"exclude_rules"`
 }
 
 // IssueExcludeRule selects the linters and paths to exclude from reporting.

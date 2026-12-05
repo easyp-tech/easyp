@@ -29,7 +29,7 @@ func TestParsePolicyRejectsLegacyLint(t *testing.T) {
 func TestPathlessIssueExclusion(t *testing.T) {
 	policy, err := ParsePolicy(strings.NewReader(`version: v1
 issues:
-  exclude-rules:
+  exclude_rules:
     - linters: [FILE_LOWER_SNAKE_CASE]
 `))
 	if err != nil {
@@ -42,14 +42,14 @@ issues:
 	if len(cfg.Except) != 1 || cfg.Except[0] != "FILE_LOWER_SNAKE_CASE" || policy.ExcludesAllIssues() {
 		t.Fatalf("unexpected exclusion: %#v", cfg.Except)
 	}
-	all, err := ParsePolicy(strings.NewReader("version: v1\nissues:\n  exclude-rules:\n    - {}\n"))
+	all, err := ParsePolicy(strings.NewReader("version: v1\nissues:\n  exclude_rules:\n    - {}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !all.ExcludesAllIssues() {
 		t.Fatal("pathless empty rule did not suppress all issues")
 	}
-	withPath, err := ParsePolicy(strings.NewReader("version: v1\nissues:\n  exclude-rules:\n    - path: 'legacy/**'\n"))
+	withPath, err := ParsePolicy(strings.NewReader("version: v1\nissues:\n  exclude_rules:\n    - path: 'legacy/**'\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -40,7 +40,7 @@ func TestResolveV1LintPolicyInheritsSectionsIndependently(t *testing.T) {
 
 			root := t.TempDir()
 			child := filepath.Join(root, "nested")
-			writeV1GenerateFixture(t, root, "custom.yaml", "version: v1\nlinters:\n  default: STANDARD\nissues:\n  exclude-rules:\n    - path: generated\n")
+			writeV1GenerateFixture(t, root, "custom.yaml", "version: v1\nlinters:\n  default: STANDARD\nissues:\n  exclude_rules:\n    - path: generated\n")
 			writeV1GenerateFixture(t, child, "easyp.yaml", tt.childPolicy)
 
 			policy, sources, err := resolveV1LintPolicy(child, root, filepath.Join(root, "custom.yaml"))

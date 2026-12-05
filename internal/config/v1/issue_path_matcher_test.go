@@ -65,10 +65,10 @@ func TestIssuePathValidation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := ParsePolicy(strings.NewReader(fmt.Sprintf("version: v1\nissues:\n  exclude-rules:\n    - path: %q\n", tt.pattern)))
-			require.ErrorContains(t, err, "issues.exclude-rules[0].path")
+			_, err := ParsePolicy(strings.NewReader(fmt.Sprintf("version: v1\nissues:\n  exclude_rules:\n    - path: %q\n", tt.pattern)))
+			require.ErrorContains(t, err, "issues.exclude_rules[0].path")
 			_, err = (Policy{Issues: IssuePolicy{ExcludeRules: []IssueExcludeRule{{Path: tt.pattern}}}}).LintConfig()
-			require.ErrorContains(t, err, "issues.exclude-rules[0].path")
+			require.ErrorContains(t, err, "issues.exclude_rules[0].path")
 		})
 	}
 }

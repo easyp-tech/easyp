@@ -43,14 +43,14 @@ type schema struct {
 const policyExtendsPattern = `^(|\.\.?|\.\.?/[^\r\n\\@]+|[^\s@#]+/[^\s@#]*(#[^\s@#]*)?)$`
 
 // policyExtendsDescription documents the delivery contract shared by both
-// sections. Only linters and linters-settings inherit from a lint base, and only
-// the breaking section inherits from a breaking base; issues.exclude-rules is
+// sections. Only linters and linters_settings inherit from a lint base, and only
+// the breaking section inherits from a breaking base; issues.exclude_rules is
 // never inherited.
 const policyExtendsDescription = "Base policy for this section only, applied before local adjustments. " +
 	"Use ./ or ../ for a policy file or directory relative to this file, or a module identity already declared in protobuf.mod and locked in protobuf.lock, optionally with #<policy-file-or-directory>. " +
 	"A module reference without # loads that module's easyp.yaml. Versions are not repeated here and no new module or revision is acquired. " +
 	"Remote policies are read from the verified module contents of the consuming module; a base's own relative references stay inside its module. " +
-	"Only the referenced section and linters-settings are inherited: issues.exclude-rules, generation settings and the other section are not. " +
+	"Only the referenced section and linters_settings are inherited: issues.exclude_rules, generation settings and the other section are not. " +
 	"Base breaking.ignore paths and the baseline are applied at this file's location, not in the module cache."
 
 // SchemaJSON returns the JSON Schema used to validate a v1 YAML file.
@@ -73,9 +73,9 @@ func documents() map[string]*schema {
 	for _, field := range []string{"enable", "disable"} {
 		policy.Properties["linters"].Properties[field].Items.Enum = rules.AllLintUseValues()
 	}
-	policy.Properties["issues"].Properties["exclude-rules"].Items.Properties["linters"].Items.Enum = rules.AllLintUseValues()
+	policy.Properties["issues"].Properties["exclude_rules"].Items.Properties["linters"].Items.Enum = rules.AllLintUseValues()
 	policy.Properties["linters"].Properties["default"] = &schema{Type: "string", Enum: []string{"MINIMAL", "BASIC", "STANDARD", "COMMENTS"}}
-	policy.Properties["linters-settings"] = &schema{
+	policy.Properties["linters_settings"] = &schema{
 		Type: "object",
 		Properties: map[string]*schema{
 			"ENUM_ZERO_VALUE_SUFFIX": suffixSettings(),
@@ -93,7 +93,7 @@ func documents() map[string]*schema {
 		extends.Pattern = policyExtendsPattern
 		extends.Description = policyExtendsDescription
 	}
-	policy.Properties["issues"].Properties["exclude-rules"].Items.Properties["path"].Description = "Relative to the policy providing this issues section. Supports *, ?, character classes and ** directory segments; a literal directory includes its subtree."
+	policy.Properties["issues"].Properties["exclude_rules"].Items.Properties["path"].Description = "Relative to the policy providing this issues section. Supports *, ?, character classes and ** directory segments; a literal directory includes its subtree."
 	policy.Properties["breaking"].Properties["ignore_unstable"].Description = "Ignore declarations in packages with unstable version suffixes; stable package checks remain enabled."
 
 	generate := fromType(reflect.TypeFor[Generate]())

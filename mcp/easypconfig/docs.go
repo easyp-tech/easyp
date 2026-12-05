@@ -29,13 +29,13 @@ var descriptions = map[string]map[string]string{
 		"linters.disable":               "Implemented lint rules or groups to disable; disabling takes precedence over enabling.",
 		"linters.allow_comment_ignores": "Allow scoped comment suppressions (default true). easyp:disable RULE annotates a declaration or a block; paired easyp:enable ends an explicit region. Legacy nolint:RULE and buf:lint:ignore RULE are also recognized.",
 		"linters.extends":               "Base lint policy from a workspace-relative file or a declared, locked module; local adjustments override it.",
-		"linters-settings":              "Settings for supported lint rules.",
-		"linters-settings.ENUM_ZERO_VALUE_SUFFIX": "Suffix for zero enum values.",
-		"linters-settings.SERVICE_SUFFIX":         "Suffix for service names.",
+		"linters_settings":              "Settings for supported lint rules.",
+		"linters_settings.ENUM_ZERO_VALUE_SUFFIX": "Suffix for zero enum values.",
+		"linters_settings.SERVICE_SUFFIX":         "Suffix for service names.",
 		"issues":                                  "Rules for suppressing lint findings.",
-		"issues.exclude-rules":                    "Suppress lint findings matching a rule.",
-		"issues.exclude-rules[].path":             "Policy-source-relative path or glob; literal directories include descendants, ** matches directory segments.",
-		"issues.exclude-rules[].linters":          "Implemented lint rules or groups suppressed by this exclusion; unknown or unimplemented names are rejected.",
+		"issues.exclude_rules":                    "Suppress lint findings matching a rule.",
+		"issues.exclude_rules[].path":             "Policy-source-relative path or glob; literal directories include descendants, ** matches directory segments.",
+		"issues.exclude_rules[].linters":          "Implemented lint rules or groups suppressed by this exclusion; unknown or unimplemented names are rejected.",
 		"breaking":                                "Compatibility checks against a Git baseline.",
 		"breaking.baseline":                       "Empty or git:<ref> baseline; an explicit --against overrides it, while the CLI default does not. Runtime and config validation enforce the same syntax.",
 		"breaking.ignore":                         "Paths ignored by breaking checks.",
@@ -144,7 +144,7 @@ func notesFor(file, path string) []string {
 		return []string{"Selectors match literal module-relative file names or component-bounded directory subtrees. The base is the selected module directory, not its protobuf import roots or the generator file. Empty or omitted paths select all sources. Canonical portable relative paths cannot contain whitespace, dot segments, absolute paths, backslashes or globs. Global and module-local package/path filters intersect; global selectors must match across selected modules, scoped selectors must match their own module, even without plugins. Unknown selectors fail before plugins and descriptor writes. Module roots, source boundaries and required imports remain unchanged; no gitignore filtering is added. Global filters can be used without generate.modules. Generation filters are not inherited. plugins.opts.paths is a plugin output-layout option; with_imports and descriptor include_imports retain their separate meanings."}
 	case file == v1.PolicyFile && path == "linters.extends":
 		return []string{"Use ./ or ../ for local files, or declared-module#policy-path. Versions belong only in protobuf.mod/protobuf.lock. Local adjustments override the base; issues are not inherited. validate-config requires verified cached content and never downloads it."}
-	case file == v1.PolicyFile && path == "issues.exclude-rules[].path":
+	case file == v1.PolicyFile && path == "issues.exclude_rules[].path":
 		return []string{"Paths are relative to the easyp.yaml providing the effective issues section, not the invocation directory. Supports *, ?, character classes and whole-segment **. A matching exclusion without linters suppresses every rule for that file."}
 	case file == v1.PolicyFile && path == "breaking.categories":
 		return []string{"FILE checks generated-source and file identity; PACKAGE permits moves within a package; WIRE_JSON protects binary and JSON; WIRE protects binary encoding. Multiple profiles select their union without duplicate findings. Omitted or empty categories default to FILE for v1 policies. Profile catalog and limits are documented in .spec/config/breaking-profiles.md."}

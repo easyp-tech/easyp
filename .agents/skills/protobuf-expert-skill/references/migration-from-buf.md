@@ -62,11 +62,11 @@ lint:                                 version: v1
     - SERVICE_SUFFIX                    disable: [SERVICE_SUFFIX]
   ignore: [proto/vendor]                allow_comment_ignores: true
   ignore_only:                        issues:
-    FIELD_LOWER_SNAKE_CASE:             exclude-rules:
+    FIELD_LOWER_SNAKE_CASE:             exclude_rules:
       - proto/legacy                      - path: proto/vendor
   allow_comment_ignores: true             - path: proto/legacy
   enum_zero_value_suffix: _UNSPECIFIED      linters: [FIELD_LOWER_SNAKE_CASE]
-  service_suffix: Service             linters-settings:
+  service_suffix: Service             linters_settings:
                                         ENUM_ZERO_VALUE_SUFFIX: {suffix: _UNSPECIFIED}
                                         SERVICE_SUFFIX: {suffix: Service}
 ```
@@ -81,7 +81,7 @@ lint:                                 version: v1
 
 `// buf:lint:ignore RULE` comments keep working. The native form is `// easyp:disable RULE` / `// easyp:enable RULE`.
 
-> **Important default difference:** Unlike `buf`'s `STANDARD` (which defaults `ENUM_ZERO_VALUE_SUFFIX` to `_UNSPECIFIED`), EasyP defaults `ENUM_ZERO_VALUE_SUFFIX` to `NONE` when `linters-settings` is omitted. Always set `linters-settings.ENUM_ZERO_VALUE_SUFFIX.suffix: _UNSPECIFIED` in `easyp.yaml` when migrating a `buf` repo.
+> **Important default difference:** Unlike `buf`'s `STANDARD` (which defaults `ENUM_ZERO_VALUE_SUFFIX` to `_UNSPECIFIED`), EasyP defaults `ENUM_ZERO_VALUE_SUFFIX` to `NONE` when `linters_settings` is omitted. Always set `linters_settings.ENUM_ZERO_VALUE_SUFFIX.suffix: _UNSPECIFIED` in `easyp.yaml` when migrating a `buf` repo.
 
 ## Breaking: buf.yaml → easyp.yaml
 
