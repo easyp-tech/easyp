@@ -76,7 +76,7 @@ message CreateItemResponse {
 message HealthRequest {}
 message HealthResponse { string status = 1; }
 
-// In python_handler=dataclass (v1.1.0), resource messages must also be referenced by at least one RPC message.
+// In python_handler=dataclass, resource messages must also be referenced by at least one RPC message.
 message Item {
   option (mcp.options.v1.resource) = {
     uri_template: "myapi://items/{id}"
@@ -105,7 +105,7 @@ message ReviewItem {
 ```text
 module github.com/you/myproject
 
-require github.com/easyp-tech/protoc-gen-mcp v1.1.0
+require github.com/easyp-tech/protoc-gen-mcp v1.2.0
 ```
 
 `easyp.yaml`:
@@ -131,7 +131,7 @@ plugins:
   - name: python
     with_imports: true
     out: .
-  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v1.1.0"]
+  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v1.2.0"]
     out: .
     opts:
       paths: source_relative
@@ -144,7 +144,7 @@ Run `easyp mod tidy && easyp lint && easyp generate` and ensure `proto/__init__.
 
 ## Dependencies (`pyproject.toml` & Runtime Wheel)
 
-`protoc-gen-mcp-runtime` is **not published on PyPI yet** — install the `1.1.0` wheel straight from the GitHub Release alongside the official Python MCP SDK:
+`protoc-gen-mcp-runtime` is **not published on PyPI yet** — install the `1.2.0` wheel straight from the GitHub Release alongside the official Python MCP SDK:
 
 ```toml
 [project]
@@ -164,7 +164,7 @@ dependencies = [
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install "anyio>=4,<5" "jsonschema>=4,<5" "mcp>=1.30,<2" "protobuf>=6,<7" "uvicorn>=0.31,<1" \
-  https://github.com/easyp-tech/protoc-gen-mcp/releases/download/v1.1.0/protoc_gen_mcp_runtime-1.1.0-py3-none-any.whl
+  https://github.com/easyp-tech/protoc-gen-mcp/releases/download/v1.2.0/protoc_gen_mcp_runtime-1.2.0-py3-none-any.whl
 ```
 
 ## Generated Files
@@ -272,7 +272,7 @@ myapi_mcp.register_myapi_resources(server, impl)
 - Generated `oneof` fields use explicit wrapper types (e.g., `SearchRequestFilterSkuPrefixVariant`).
 - Prompt argument dictionary keys use **camelCase** proto JSON names (e.g., `item_id` → `arguments["itemId"]`).
 - Enable `with_imports: true` on the `python` plugin so `mcp/options/v1` and well-known imports resolve at runtime.
-- `protoc-gen-mcp-runtime` checks `GENCODE_VERSION` at import time; keep its version aligned with `@v1.1.0`.
+- `protoc-gen-mcp-runtime` checks `GENCODE_VERSION` at import time; keep its version aligned with `@v1.2.0`.
 
 ## Run
 

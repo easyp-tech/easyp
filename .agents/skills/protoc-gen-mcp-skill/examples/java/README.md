@@ -102,7 +102,7 @@ message ReviewItem {
 ```text
 module github.com/you/myproject
 
-require github.com/easyp-tech/protoc-gen-mcp v1.1.0
+require github.com/easyp-tech/protoc-gen-mcp v1.2.0
 ```
 
 `easyp.yaml`:
@@ -128,7 +128,7 @@ plugins:
   - name: java
     with_imports: true
     out: src/generated/main/java
-  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v1.1.0"]
+  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v1.2.0"]
     out: src/generated/main/java
     opts:
       paths: source_relative
@@ -139,10 +139,10 @@ Run `easyp mod tidy && easyp lint && easyp generate`.
 
 ## Runtime Artifact & `build.gradle.kts`
 
-`tech.easyp:protoc-gen-mcp-runtime` is **not published to Maven Central yet**. Build it to your local Maven repository from the `v1.1.0` tag first, then include `mavenLocal()`:
+`tech.easyp:protoc-gen-mcp-runtime` is **not published to Maven Central yet**. Build it to your local Maven repository from the `v1.2.0` tag first, then include `mavenLocal()`:
 
 ```bash
-git clone --branch v1.1.0 --depth 1 https://github.com/easyp-tech/protoc-gen-mcp.git /tmp/protoc-gen-mcp
+git clone --branch v1.2.0 --depth 1 https://github.com/easyp-tech/protoc-gen-mcp.git /tmp/protoc-gen-mcp
 gradle -p /tmp/protoc-gen-mcp/runtime/jvm publishToMavenLocal
 ```
 
@@ -158,7 +158,7 @@ repositories {
 }
 
 dependencies {
-    implementation("tech.easyp:protoc-gen-mcp-runtime:1.1.0")
+    implementation("tech.easyp:protoc-gen-mcp-runtime:1.2.0")
     implementation("io.modelcontextprotocol.sdk:mcp:1.1.1")
     implementation("com.google.protobuf:protobuf-java:4.34.1")
     implementation("com.google.protobuf:protobuf-java-util:4.34.1")
@@ -264,8 +264,11 @@ public final class MyServiceServer {
 ```java
 McpHttpServer httpServer = new McpHttpServer();
 MyapiMcp.installMyapiMCPServer(httpServer, handlers);
-// Pass null verifier to use the built-in RS256 JWKS verifier (nimbus-jose-jwt), or supply a custom TokenVerifier.
-var servlet = MyapiMcp.newMyapiMCPHttpServlet(httpServer, null);
+// Without oauth in option (mcp.options.v1.server):
+var servlet = MyapiMcp.newMyapiMCPHttpServlet(httpServer);
+// When oauth: { ... } is declared in option (mcp.options.v1.server), a second verifier parameter is generated:
+// pass null to use the built-in RS256 JWKS verifier (nimbus-jose-jwt), or supply a custom TokenVerifier.
+// var servlet = MyapiMcp.newMyapiMCPHttpServlet(httpServer, null);
 // Mount `servlet` at "/*" in Jetty 12 / Tomcat 11 / any Jakarta Servlet 6 container.
 ```
 

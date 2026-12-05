@@ -104,7 +104,7 @@ message ReviewItem {
 ```text
 module github.com/you/myproject
 
-require github.com/easyp-tech/protoc-gen-mcp v1.1.0
+require github.com/easyp-tech/protoc-gen-mcp v1.2.0
 ```
 
 `easyp.yaml`:
@@ -132,7 +132,7 @@ plugins:
     out: src/generated/main/java
   - name: kotlin
     out: src/generated/main/kotlin
-  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v1.1.0"]
+  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v1.2.0"]
     out: src/generated/main/kotlin
     opts:
       paths: source_relative
@@ -143,10 +143,10 @@ Run `easyp mod tidy && easyp lint && easyp generate`.
 
 ## Runtime Artifact & `build.gradle.kts`
 
-`tech.easyp:protoc-gen-mcp-runtime-kotlin` is **not published to Maven Central yet**. Publish it locally from the `v1.1.0` tag first, then add `mavenLocal()`:
+`tech.easyp:protoc-gen-mcp-runtime-kotlin` is **not published to Maven Central yet**. Publish it locally from the `v1.2.0` tag first, then add `mavenLocal()`:
 
 ```bash
-git clone --branch v1.1.0 --depth 1 https://github.com/easyp-tech/protoc-gen-mcp.git /tmp/protoc-gen-mcp
+git clone --branch v1.2.0 --depth 1 https://github.com/easyp-tech/protoc-gen-mcp.git /tmp/protoc-gen-mcp
 gradle -p /tmp/protoc-gen-mcp/runtime/jvm publishToMavenLocal
 ```
 
@@ -163,7 +163,7 @@ repositories {
 }
 
 dependencies {
-    implementation("tech.easyp:protoc-gen-mcp-runtime-kotlin:1.1.0")
+    implementation("tech.easyp:protoc-gen-mcp-runtime-kotlin:1.2.0")
     implementation("io.modelcontextprotocol:kotlin-sdk-server:0.11.1")
     implementation("com.google.protobuf:protobuf-java:4.34.1")
     implementation("com.google.protobuf:protobuf-kotlin:4.34.1")
@@ -280,8 +280,11 @@ fun main() = runBlocking {
 
 ```kotlin
 embeddedServer(CIO, host = "127.0.0.1", port = 8080) {
-    // Pass verifier = null to use the built-in RS256 JWKS verifier, or a custom TokenVerifier.
-    installMyapiMCPHttp(handlers, verifier = null)
+    // Without oauth in option (mcp.options.v1.server):
+    installMyapiMCPHttp(handlers)
+    // When oauth: { ... } is declared in option (mcp.options.v1.server), a verifier parameter is generated:
+    // pass verifier = null (the default) for the built-in RS256 JWKS verifier, or a custom TokenVerifier.
+    // installMyapiMCPHttp(handlers, verifier = null)
 }.start(wait = true)
 ```
 

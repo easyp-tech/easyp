@@ -1,6 +1,6 @@
 # MCP Proto Options Reference (`mcp.options.v1`)
 
-Complete reference for all `mcp.options.v1` protobuf extension options shipped in `protoc-gen-mcp v1.1.0`.
+Complete reference for all `mcp.options.v1` protobuf extension options shipped in `protoc-gen-mcp v1.2.0`.
 
 Import in your `.proto` files:
 ```proto
@@ -13,14 +13,14 @@ import "mcp/options/v1/options.proto";
 |---|---|---|---|
 | `mcp.options.v1.service` | `ServiceOptions` | `91001` | Tool namespace prefix, service description, default icons |
 | `mcp.options.v1.method` | `MethodOptions` | `91002` | Tool name/title/description, `hidden`, hints, icons, execution, `app_ui`, `required_scopes` |
-| `mcp.options.v1.field` | `FieldOptions` | `91003` | Field description, typed examples, default value, JSON Schema constraints, `read_only` |
+| `mcp.options.v1.field` | `FieldOptions` | `91003` | Field description, typed examples, default value, JSON Schema constraints, `read_only`, multimodal `content` |
 | `mcp.options.v1.message` | `MessageOptions` | `91004` | Nested message title, description, typed object examples |
 | `mcp.options.v1.enum` | `EnumOptions` | `91005` | Enum title and description |
 | `mcp.options.v1.enum_value` | `EnumValueOptions` | `91006` | Per-value description and `hidden` (for `_NONE`/`_UNSPECIFIED` sentinels) |
 | `mcp.options.v1.oneof` | `OneofOptions` | `91007` | Oneof group description and `required: true` |
 | `mcp.options.v1.prompt` | `MessageOptions` | `91008` | Declares an MCP Prompt whose fields become prompt arguments |
 | `mcp.options.v1.resource` | `MessageOptions` | `91009` | Declares a static or RFC 6570 templated MCP Resource (JSON, raw text/blob, embedded file, or MCP Apps HTML) |
-| `mcp.options.v1.server` | `FileOptions` | `91010` | Declares file-scoped MCP server factory, MCP Apps capability, and OAuth 2.1 HTTP protection |
+| `mcp.options.v1.server` | `FileOptions` | `91010` | Declares file-scoped MCP server factory (`name`, `title`, `version`, `instructions` / `instructions_file`), MCP Apps capability, and OAuth 2.1 HTTP protection |
 
 ---
 
@@ -98,7 +98,7 @@ Omitted hints remain omitted in generated descriptors. Because the MCP spec assu
 | `destructive_hint` | `optional bool` | `true` (when unset) | Tool may delete or irreversibly modify data (meaningful when `read_only_hint` is `false`) |
 | `idempotent_hint` | `bool` | `false` | Repeated calls with identical arguments have no extra effect |
 | `open_world_hint` | `optional bool` | `true` (when unset) | Tool interacts with external/open-world systems |
-| `title` | `string` | — | Alternative human-readable title (`MethodOptions.title` takes precedence if set) |
+| `title` | `string` | — | Alternative human-readable title (`MethodOptions.title` takes precedence if set). Supported across all 6 targets (Go, Python, Java, Kotlin, TypeScript, Swift). |
 
 ### Icon
 
@@ -148,14 +148,45 @@ Applied via `[(mcp.options.v1.field) = { ... }]` on a message field. **Requiredn
 | `max_items` | `optional uint32` | Maximum array length |
 | `unique_items` | `bool` | Array items must be unique |
 | `read_only` | `bool` | Emits `"readOnly": true` (agents should omit in tool call arguments) |
+| `content` | `ContentOptions` | Projects a top-level tool response `bytes` or `repeated bytes` field as native MCP `ImageContent` / `AudioContent` blocks instead of ProtoJSON base64 |
+
+### ContentOptions & ContentKind (`FieldOptions.content`)
+
+Marks a top-level RPC response `bytes` or `repeated bytes` field to be emitted as native MCP media content blocks instead of base64 inside `TextContent` / `structuredContent`.
+
+| Field | Type | Description |
+|---|---|---|
+| `kind` | `ContentKind` | `CONTENT_KIND_IMAGE` (`1`) or `CONTENT_KIND_AUDIO` (`2`). `CONTENT_KIND_NONE` (`0`) fails generation. |
+| `mime_type` | `string` | Static MIME type (e.g., `"image/png"`, `"audio/wav"`). Mutually exclusive with `mime_type_field`. |
+| `mime_type_field` | `string` | Protobuf field name (not JSON name) of a singular `string` sibling field on the same response message supplying the MIME type at runtime. Mutually exclusive with `mime_type`. |
+
+```proto
+message GetPageImageResponse {
+  string record_id = 1;
+  int32 page = 2;
+  bytes image = 3 [(mcp.options.v1.field).content = {
+    kind: CONTENT_KIND_IMAGE
+    mime_type_field: "mime_type"
+  }];
+  string mime_type = 4;
+  int32 width = 5;
+  int32 height = 6;
+  optional string url = 7;
+}
+```
+
+Generation validation rules (fail-fast):
+- Allowed **only** on top-level `bytes` or `repeated bytes` fields of RPC response messages (`proto3 optional` is allowed; real `oneof`, requests, nested messages, prompts, resources, and non-`bytes` fields are rejected).
+- Exactly one of `mime_type` (valid `type/subtype`) or `mime_type_field` (existing singular `string` sibling field not inside a real `oneof`) must be set.
+- At runtime: media fields are omitted from `outputSchema`, `structuredContent`, and `content[0]` (`TextContent`); each non-empty byte slice appends an `ImageContent` or `AudioContent` block in field order; empty `bytes` omit the block; non-empty bytes with an empty dynamic `mime_type_field` return an MCP tool error (`isError: true`).
 
 ### ExampleValue, ExampleObject, ExampleArray
 
 | Oneof Field | Type | Proto Text Example |
 |---|---|---|
 | `string_value` | `string` | `{ string_value: "Paris" }` |
-| `number_value` | `double` | `{ number_value: 42.5 }` (also use for integers in `v1.1.0`: `{ number_value: 10 }`) |
-| `integer_value` | `int64` | **Avoid in `v1.1.0`** — defined in `options.proto`, but `v1.1.0` omits it from JSON Schema materialization (use `number_value` instead) |
+| `number_value` | `double` | `{ number_value: 42.5 }` |
+| `integer_value` | `int64` | `{ integer_value: 42 }` or `{ integer_value: 9007199254740993 }` — emits an exact JSON integer without float64 precision loss |
 | `bool_value` | `bool` | `{ bool_value: true }` |
 | `null_value` | `bool` | `{ null_value: true }` |
 | `array_value` | `ExampleArray` | `{ array_value: { items: [{ string_value: "a" }, { string_value: "b" }] } }` |
@@ -164,7 +195,7 @@ Applied via `[(mcp.options.v1.field) = { ... }]` on a message field. **Requiredn
 Notes:
 - `ExampleObject` uses `map<string, ExampleValue> properties = 1` (not `fields`). In protobuf text-format options, maps MUST be written as repeated `{ key: ... value: ... }` entries (`properties: [{ key: "k" value: { ... } }]`), **never** JSON-brace syntax (`properties: { "k": ... }`, which fails proto parsing).
 - `null_value` is a `bool` (`true`), not an enum.
-- For integer `default_value` and `examples` in `v1.1.0`, always use `number_value` (e.g., `default_value: { number_value: 20 }`); `integer_value` is silently dropped by `v1.1.0` codegen.
+- `integer_value` works in top-level `default_value` and `examples` as well as nested `object_value` and `array_value`, preserving exact 64-bit integers (`int64`) in generated JSON Schema literals and Go `tools/list` wire output. Note: TypeScript `tools/list` parses schema strings with `JSON.parse`, so integers beyond `Number.MAX_SAFE_INTEGER` (`2^53 - 1`) round to IEEE-754 float64 on TypeScript.
 
 ---
 
@@ -294,7 +325,10 @@ Applied at file scope via `option (mcp.options.v1.server) = { ... };`. Generates
 | Field | Type | Description |
 |---|---|---|
 | `name` | `string` | MCP implementation name reported during initialization |
+| `title` | `string` | Optional human-readable `serverInfo.title` reported during initialization |
 | `version` | `string` | MCP implementation version reported during initialization |
+| `instructions` | `string` | Optional inline `InitializeResult.instructions` sent to clients. Mutually exclusive with `instructions_file`. |
+| `instructions_file` | `string` | Relative UTF-8 file path (no `..`, same embed rules as `ResourceOptions.source_file`) for `InitializeResult.instructions`. Mutually exclusive with `instructions`. Embedded via `go:embed` in Go; supplied through `<File>MCPHandlers.instructions` on other targets. |
 | `apps` | `AppsConfig` | `optional bool enabled` — when omitted, auto-enabled if any tool has `app_ui` or any resource has `mime_type: "text/html;profile=mcp-app"` |
 | `oauth` | `OAuthConfig` | Public OAuth 2.1 protected-resource configuration (never put tokens or secrets here) |
 

@@ -110,7 +110,6 @@ release:
     brew install easyp-tech/tap/easyp
     curl -fsSL https://easyp.tech/install.sh | sh -s -- {{ .Tag }}
     docker pull ghcr.io/easyp-tech/easyp:{{ .Tag }}
-    go install github.com/easyp-tech/easyp/cmd/easyp@{{ .Tag }}
     ```
 
 source:

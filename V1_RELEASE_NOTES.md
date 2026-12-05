@@ -1,7 +1,7 @@
 # EasyP v1.0 release notes
 
 EasyP v1.0 is the current stable release. Homebrew, `https://easyp.tech/install.sh`,
-`go install ...@latest`, GitHub Latest and the Docker `latest` tag all select it. v0 remains available
+GitHub Latest and the Docker `latest` tag all select it. v0 remains available
 by its exact version (`v0.17.0`), and `easyp migrate` moves a v0 project to v1.
 The implementation and the current `.spec` documents are the source of truth
 for the v1 contract.

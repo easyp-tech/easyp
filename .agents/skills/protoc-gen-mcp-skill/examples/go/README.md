@@ -16,7 +16,9 @@ import "mcp/options/v1/options.proto";
 // File-level server config generates NewMyapiMCPServer and NewMyapiMCPHTTPHandler.
 option (mcp.options.v1.server) = {
   name: "myapi-mcp"
-  version: "v1.0.0"
+  title: "My API Server"
+  version: "v1.2.0"
+  instructions: "Check myapi_Health before calling write tools; use myapi_GetItemPreview to inspect item images."
   oauth: {
     resource_url: "https://mcp.example.com/mcp"
     authorization_servers: ["https://auth.example.com"]
@@ -39,6 +41,7 @@ service MyServiceAPI {
       title: "Create item"
       description: "Create a new item with validation."
       annotations: {
+        title: "Create item"
         read_only_hint: false
         destructive_hint: false
       }
@@ -51,6 +54,19 @@ service MyServiceAPI {
       title: "Health check"
       description: "Verify the server is alive."
       annotations: {
+        title: "Health status"
+        read_only_hint: true
+        idempotent_hint: true
+      }
+    };
+  }
+
+  rpc GetItemPreview(GetItemPreviewRequest) returns (GetItemPreviewResponse) {
+    option (mcp.options.v1.method) = {
+      title: "Get item preview"
+      description: "Return item metadata plus a preview image as MCP ImageContent."
+      annotations: {
+        title: "View item preview"
         read_only_hint: true
         idempotent_hint: true
       }
@@ -67,7 +83,7 @@ message CreateItemRequest {
   }];
 
   int32 count = 2 [(mcp.options.v1.field) = {
-    default_value: { number_value: 1 }
+    default_value: { integer_value: 1 }
     minimum: 1
     maximum: 1000
   }];
@@ -83,6 +99,15 @@ message CreateItemRequest {
 message CreateItemResponse { string id = 1; }
 message HealthRequest {}
 message HealthResponse { string status = 1; }
+message GetItemPreviewRequest { string id = 1; }
+message GetItemPreviewResponse {
+  string id = 1;
+  bytes image = 2 [(mcp.options.v1.field).content = {
+    kind: CONTENT_KIND_IMAGE
+    mime_type_field: "mime_type"
+  }];
+  string mime_type = 3;
+}
 
 // Dynamic ProtoJSON template resource
 message Item {
@@ -126,7 +151,7 @@ message ReviewItem {
 ```text
 module github.com/you/myproject
 
-require github.com/easyp-tech/protoc-gen-mcp v1.1.0
+require github.com/easyp-tech/protoc-gen-mcp v1.2.0
 ```
 
 `easyp.yaml`:
@@ -153,7 +178,7 @@ plugins:
     out: .
     opts:
       paths: source_relative
-  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v1.1.0"]
+  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v1.2.0"]
     out: .
     opts:
       paths: source_relative
@@ -162,7 +187,7 @@ plugins:
 Run `easyp mod tidy && easyp lint && easyp generate`, and add the Go SDK + runtime to `go.mod` (**Go 1.26+**):
 
 ```bash
-go get github.com/easyp-tech/protoc-gen-mcp@v1.1.0 github.com/modelcontextprotocol/go-sdk@v1.8.0
+go get github.com/easyp-tech/protoc-gen-mcp@v1.2.0 github.com/modelcontextprotocol/go-sdk@v1.8.0
 ```
 
 ## Generated Files
@@ -182,10 +207,13 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
 	myapiv1 "github.com/you/myproject/proto/myapi/v1"
+	"github.com/easyp-tech/protoc-gen-mcp/mcpruntime"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -198,6 +226,14 @@ func (impl) CreateItem(_ context.Context, req *myapiv1.CreateItemRequest) (*myap
 
 func (impl) Health(_ context.Context, _ *myapiv1.HealthRequest) (*myapiv1.HealthResponse, error) {
 	return &myapiv1.HealthResponse{Status: "ok"}, nil
+}
+
+func (impl) GetItemPreview(_ context.Context, req *myapiv1.GetItemPreviewRequest) (*myapiv1.GetItemPreviewResponse, error) {
+	return &myapiv1.GetItemPreviewResponse{
+		Id:       req.GetId(),
+		Image:    []byte{0x89, 0x50, 0x4E, 0x47}, // PNG bytes emitted as MCP ImageContent
+		MimeType: "image/png",
+	}, nil
 }
 
 func (impl) ListItems(_ context.Context) ([]mcp.Resource, error) {
@@ -227,12 +263,19 @@ func main() {
 	ctx := context.Background()
 	h := impl{}
 
-	// Built via the generated server factory (wires tools, prompts, resources, Apps capabilities).
-	server, err := myapiv1.NewMyapiMCPServer(ctx, myapiv1.MyapiMCPHandlers{
-		MyServiceAPI: h,
-		Prompts:      h,
-		Resources:    h,
-	})
+	// Built via the generated server factory (wires tools, prompts, resources, title,
+	// instructions, and Apps capabilities). Pass mcpruntime.ServerOption helpers to
+	// attach a logger or SDK middleware without losing protobuf-declared instructions.
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	server, err := myapiv1.NewMyapiMCPServer(
+		ctx,
+		myapiv1.MyapiMCPHandlers{
+			MyServiceAPI: h,
+			Prompts:      h,
+			Resources:    h,
+		},
+		mcpruntime.WithLogger(logger),
+	)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -271,8 +314,9 @@ _ = myapiv1.RegisterMyapiResources(ctx, server, impl{})
 
 - **Go 1.26+** and `github.com/modelcontextprotocol/go-sdk v1.8.0` are required.
 - File-scoped names (`NewMyapiMCPServer`, `MyapiMCPHandlers`, `RegisterMyapiPrompts`, `RegisterMyapiResources`) derive from the CamelCase `.proto` basename (`myapi.proto` → `Myapi`), independent of directory path.
-- Static `source_file` resources are embedded at compile time with `go:embed` and need no Go handler method.
+- Static `source_file` resources and `ServerConfig.instructions_file` are embedded at compile time with `go:embed` and need no Go handler method.
+- `New<File>MCPServer` accepts variadic `mcpruntime.ServerOption` (`WithLogger`, `WithServerOptions`, `WithReceivingMiddleware`, `WithSendingMiddleware`, `WithTitle`, `WithInstructions`).
 - `TASK_SUPPORT_REQUIRED` is rejected at generation time on Go; `NONE` and `OPTIONAL` generate synchronous tools.
 - Over stdio, tools with `required_scopes` still run the in-call scope guard (rejecting calls with no verified token).
 
-Generated tool names: `myapi_CreateItem`, `myapi_Health`.
+Generated tool names: `myapi_CreateItem`, `myapi_Health`, `myapi_GetItemPreview`.
