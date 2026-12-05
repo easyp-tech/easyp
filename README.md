@@ -241,7 +241,7 @@ For help and discussion around EasyP and Protocol Buffers best practices:
 
 ## Next steps
 
-Once you've installed `easyp`, we recommend completing the [Quick Start tutorial](https://easyp.tech/docs/guide/introduction/quickstart), which provides a hands-on overview of the core functionality. The tutorial takes about 10 minutes to complete.
+Once you've installed `easyp`, we recommend completing the [Quick Start tutorial](https://easyp.tech/docs/introduction/quickstart), which provides a hands-on overview of the core functionality. The tutorial takes about 10 minutes to complete.
 
 After completing the tutorial, check out the [documentation](https://easyp.tech) for your specific areas of interest.
 

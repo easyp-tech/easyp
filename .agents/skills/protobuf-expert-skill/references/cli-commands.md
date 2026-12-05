@@ -1,6 +1,6 @@
 # EasyP v1 CLI Commands Reference
 
-Verified against `easyp --help` of `v1.0.0-nightly.20261008.1`. Running a v0 binary? Its flags differ: see [v0 → v1 changes](#v0--v1-command-changes).
+Verified against `easyp --help` on EasyP `main` (`1fc28b0`, v1.0 contract). Running a v0 binary? Its flags differ: see [v0 → v1 changes](#v0--v1-command-changes).
 
 ```text
 easyp
@@ -28,39 +28,46 @@ Put them before the command: `easyp --format json lint`.
 | Flag | Short | Default | Env | Meaning |
 |---|---|---|---|---|
 | `--debug` | `-d` | `false` | `EASYP_DEBUG` | Debug logs on stderr |
-| `--format` | `-f` | `text` (`json` for ls-files, validate-config) | `EASYP_FORMAT` | `text` or `json` |
+| `--format` | `-f` | `text` (`json` for `ls-files`, `validate-config`) | `EASYP_FORMAT` | `text` or `json` |
 | `--frozen` | — | `false` | — | Use the existing `protobuf.mod` + `protobuf.lock` exactly. No resolution, no file writes. **Never** inferred from `CI=true`. |
+
+Global `--cfg`/`--config` and `EASYP_CFG` were removed. Pass `--config <path>` **after** the command name (`lint`, `breaking`, `generate`, or `validate-config`).
 
 Other environment variables:
 - `EASYPPATH`: cache root, default `$HOME/.easyp`; v1 uses `$EASYPPATH/v1/…`.
 - `EASYP_INIT_DIR`: default for `init --dir`.
+- `EASYP_GIT_TIMEOUT`: per-operation timeout for Git commands and cache-lock acquisition (default `5m`).
 
 ## lint
 
 ```bash
-easyp lint                          # nearest easyp.yaml, its whole subtree
+easyp lint                          # nearest easyp.yaml, its whole subtree (when roots is .)
+easyp lint --root proto             # when protobuf.mod sets `roots proto` and files import each other
+easyp lint --config strict.easyp.yaml --root proto
 easyp lint --path proto             # only files under proto/
 easyp --format json lint > issues.jsonl
 ```
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--config` | discovery | Policy file to use instead of the nearest `easyp.yaml` (e.g. `strict.easyp.yaml`) |
+| `--config` | policy discovery | Select a policy file (`easyp.yaml` or `*.easyp.yaml`) instead of discovering one |
 | `--path`, `-p` | `.` | Source path relative to the operation root |
 | `--root`, `-r` | policy directory | Override the operation root |
 | `--frozen` | `false` | See global flag |
 
-- **Policy discovery:** it uses the nearest ancestor `easyp.yaml`. Descendant `easyp.yaml` files govern their own subtrees, so a nested **v0** file fails the whole run.
+- **Policy discovery & `roots`:** `lint` uses the nearest ancestor `easyp.yaml` and defaults `--root` to that policy's directory. When `protobuf.mod` declares a subdirectory root (e.g. `roots proto`) and local files import each other relative to that root (`import "acme/common/v1/money.proto"`), pass `--root proto` so `lint` compiles each file under its canonical import path instead of colliding `proto/acme/...` with `acme/...`. Descendant `easyp.yaml` files govern their own subtrees, so a nested **v0** file fails the whole run.
 - **Output:** text is `path:line:col:source message (RULE)`. JSON is one object per line (JSONL), not an array.
 - **Exit codes:**
-  - 0: clean;
-  - 1: findings or any error;
-  - 2: an import cannot be opened.
+  - `0`: clean;
+  - `1`: lint findings reported on stdout;
+  - `2`: config, usage, `--frozen`, missing import, syntax, or operational error;
+  - `130`: interrupted (`SIGINT`/`SIGTERM`).
 
 ## generate
 
 ```bash
 easyp generate                                        # nearest ancestor easyp.gen.yaml
+easyp generate --config private.easyp.gen.yaml        # one named generation profile
 easyp generate --project services/api --project services/web
 easyp generate --all                                  # every easyp.gen.yaml below cwd
 easyp --frozen generate                               # CI: no dependency resolution
@@ -70,9 +77,9 @@ easyp generate --all --descriptor_set_out_dir descriptors
 
 | Flag | Meaning |
 |---|---|
-| `--config FILE` | Use one generation file with any name, e.g. `private.easyp.gen.yaml`. Exclusive with `--project`/`--all`. Outputs stay relative to that file. |
-| `--project DIR` | Select a generator directory (repeatable). Exclusive with `--all`. |
-| `--all` | Recursively run every generator below the working directory. Skips hidden dirs, `easyp_vendor`, `node_modules`, nested Git repos. |
+| `--config FILE` | Select one native generation file (`easyp.gen.yaml` or `*.easyp.gen.yaml`); relative paths start at cwd. Exclusive with `--project` and `--all`. |
+| `--project DIR` | Select a generator directory (repeatable). Exclusive with `--all` and `--config`. |
+| `--all` | Recursively run every generator below the working directory. Skips hidden dirs, `easyp_vendor`, `node_modules`, nested Git repos. Exclusive with `--project` and `--config`. |
 | `--workspace DIR` | Root for repository-relative module selectors (default: enclosing Git repo) |
 | `--descriptor_set_out FILE` | One combined binary `FileDescriptorSet` |
 | `--descriptor_set_out_dir DIR` | One descriptor set per project/module; exclusive with the above |
@@ -80,12 +87,13 @@ easyp generate --all --descriptor_set_out_dir descriptors
 
 - **Removed in v1:** `--path/-p`, `--root/-r` and `EASYP_ROOT_GENERATE_PATH`. Targets now come from `easyp.gen.yaml` (`generate.modules`, `paths`, `packages`).
 - Plugin `out` paths are relative to the generator file. Descriptor paths are relative to the working directory.
-- Error `no selected easyp.gen.yaml`: run from inside a project, or pass `--project` / `--all`.
+- Error `no selected easyp.gen.yaml`: run from inside a project, or pass `--config` / `--project` / `--all`.
 
 ## breaking
 
 ```bash
 easyp breaking                          # against breaking.baseline from easyp.yaml, else master
+easyp breaking --config strict.easyp.yaml --against main
 easyp breaking --against main
 easyp breaking --path proto --against origin/main
 easyp --format json breaking --against HEAD~1
@@ -93,16 +101,17 @@ easyp --format json breaking --against HEAD~1
 
 | Flag | Default | Meaning |
 |---|---|---|
+| `--config` | policy discovery | Select a policy file (`easyp.yaml` or `*.easyp.yaml`) instead of discovering one |
 | `--against` | `breaking.baseline`, then `master` | Raw Git ref (no `git:` prefix on the CLI) |
-| `--config` | discovery | Policy file, as for lint |
 | `--path`, `-p` / `--root`, `-r` | `.` / policy dir | Same as lint |
 
-- **How revisions are compared:** each revision is compiled with its *own* manifest and lock. A baseline that still has v0 config works only for projects without dependencies; otherwise the run fails with `compile baseline descriptors: … Resolve …`.
+- **How revisions are compared:** each revision is compiled with its *own* manifest and lock. A v0 baseline with a committed `easyp.lock` works directly (even under `--frozen`); only v0 baselines missing `easyp.lock` pins or using unverifiable legacy local replacements fail.
 - **Profiles:** set by `breaking.categories` (default FILE); see [breaking-checks.md](./breaking-checks.md).
 - **Exit codes:**
-  - 0: compatible;
-  - 1: breaking changes or errors;
-  - 2: ref or repository not found, or an import cannot be opened.
+  - `0`: compatible;
+  - `1`: breaking changes reported on stdout;
+  - `2`: ref or repository not found, missing import, config, `--frozen`, or operational error;
+  - `130`: interrupted (`SIGINT`/`SIGTERM`).
 - **CI:** needs full history (`fetch-depth: 0`).
 
 ## get
@@ -179,7 +188,7 @@ easyp migrate                                                          # interac
 ## ls-files
 
 ```bash
-easyp ls-files                                  # JSON: files, roots, errors
+easyp ls-files                                  # JSON by default: files, roots, errors
 easyp ls-files --include-imports=false --format text
 ```
 
@@ -187,19 +196,19 @@ easyp ls-files --include-imports=false --format text
 - **Fields:**
   - each file has `import_path`, `source` (`workspace` / `dependency` / `wellknown`) and `abs_path`;
   - well-known types appear under `/wellknownimports`.
-- **Exit code:** 1 if parse/import errors were collected.
+- **Exit code:** `1` if parse/import diagnostics were collected; `2` on operational/config/`--frozen` errors.
 
 ## validate-config
 
 ```bash
-easyp validate-config                                   # whole tree below cwd, JSON
+easyp validate-config                                   # whole tree below cwd, JSON by default
 easyp validate-config --format text                     # VALID: true|false + table
 easyp validate-config --config ./services/api           # one file or directory
 ```
 
-- **Scope:** validates `easyp.yaml`, `easyp.gen.yaml`, `protobuf.mod`, `protobuf.lock` and named profiles (`*.easyp.yaml`, `*.easyp.gen.yaml`) under the selected path, **hidden directories included**. A template named `easyp.yaml` under `.agents/` or `docs/` counts as config.
+- **Scope:** validates `easyp.yaml`, `*.easyp.yaml`, `easyp.gen.yaml`, `*.easyp.gen.yaml`, `protobuf.mod`, and `protobuf.lock` under the selected path, **hidden directories included**. A template named `easyp.yaml` or `*.easyp.yaml` under `.agents/` or `docs/` counts as config.
 - **Checks:** structure and semantics only. It does not fetch dependencies or run plugins.
-- **Exit code:** 1 when invalid. Legacy files report `legacy EasyP configuration detected`.
+- **Exit code:** `1` when any discovered config is invalid; `2` on operational/usage/path errors. Legacy files report `legacy EasyP configuration detected`.
 
 ## schema-gen
 
@@ -226,22 +235,23 @@ easyp completion zsh  > "${fpath[1]}/_easyp"
 
 | Code | Meaning |
 |---|---|
-| 0 | Success (also: wizard confirmation declined) |
-| 1 | Lint/breaking findings; any returned error (invalid config, module/cache, usage, migration); ls-files collected errors; validate-config invalid |
-| 2 | lint/breaking only: missing import file; breaking: Git ref or repository not found |
+| `0` | Success without errors or findings (also: wizard confirmation declined) |
+| `1` | Operational success with findings (`lint`, `breaking`, `validate-config` invalid configs, `ls-files` collected diagnostics) |
+| `2` | Operational, configuration, usage, input, `--frozen`, missing import, missing Git ref/repo, proto syntax, migration, or plugin/network/I/O error across any command |
+| `130` | Interrupted by `SIGINT` or `SIGTERM` |
 
 ## v0 → v1 command changes
 
 | v0 | v1 |
 |---|---|
-| `easyp generate -p proto -r .` | `easyp generate` / `--project DIR` / `--all` |
+| `easyp --cfg path lint` / `EASYP_CFG` | removed; pass `--config <file>` after `lint`, `breaking`, `generate`, or `validate-config` |
+| `easyp generate -p proto -r .` | `easyp generate` / `--config FILE` / `--project DIR` / `--all` |
 | `EASYP_ROOT_GENERATE_PATH` | removed |
 | `easyp mod download` reads `deps` from `easyp.yaml` | reads `protobuf.mod` + `protobuf.lock` |
 | `easyp mod update` | same name, writes `protobuf.mod` + `protobuf.lock` |
 | — | `easyp get`, `easyp mod tidy`, `easyp migrate`, `--frozen` |
 | `easyp init` interactive rule-group wizard, buf import | writes 3 files with defaults; rejects `buf.yaml` |
 | `easyp schema-gen --out-versioned/--out-latest` | `easyp schema-gen --out-dir` |
-| `easyp validate-config` checks one `easyp.yaml` | recursive over all v1 files |
+| `easyp validate-config` checks one `easyp.yaml` | recursive over all v1 files and `*.easyp(.gen)?.yaml` profiles |
 | `breaking --against` defaults to `master` | `breaking.baseline`, then `master` |
 | `lint/breaking -p/-r` | unchanged |
-| `easyp --cfg strict.yaml lint` (global flag) | `easyp lint --config strict.easyp.yaml` (per command) |

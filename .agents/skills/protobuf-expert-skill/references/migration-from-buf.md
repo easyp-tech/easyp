@@ -81,6 +81,8 @@ lint:                                 version: v1
 
 `// buf:lint:ignore RULE` comments keep working. The native form is `// easyp:disable RULE` / `// easyp:enable RULE`.
 
+> **Important default difference:** Unlike `buf`'s `STANDARD` (which defaults `ENUM_ZERO_VALUE_SUFFIX` to `_UNSPECIFIED`), EasyP defaults `ENUM_ZERO_VALUE_SUFFIX` to `NONE` when `linters-settings` is omitted. Always set `linters-settings.ENUM_ZERO_VALUE_SUFFIX.suffix: _UNSPECIFIED` in `easyp.yaml` when migrating a `buf` repo.
+
 ## Breaking: buf.yaml → easyp.yaml
 
 ```yaml

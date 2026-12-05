@@ -1,6 +1,6 @@
 ---
 name: protobuf-expert-skill
-description: "Protocol Buffers expert with deep EasyP CLI v1 knowledge, including migration from EasyP v0. Use when: writing or reviewing .proto files; configuring easyp.yaml, easyp.gen.yaml, protobuf.mod or protobuf.lock; choosing lint rules or breaking profiles; setting up code generation plugins; managing proto dependencies (easyp get, mod tidy); detecting breaking API changes; debugging easyp errors; upgrading or migrating an EasyP v0 project (easyp.lock, deps:, lint.use, generate.inputs) to v1 with easyp migrate, or when easyp reports 'legacy EasyP configuration detected'; migrating from buf; protobuf style and API design."
+description: "Protocol Buffers expert with deep EasyP CLI v1 knowledge, including migration from EasyP v0 and buf. Use when: writing or reviewing .proto files; configuring easyp.yaml, easyp.gen.yaml, named *.easyp.yaml / *.easyp.gen.yaml profiles, protobuf.mod or protobuf.lock; choosing lint rules or breaking profiles; setting up code generation plugins; managing proto dependencies (easyp get, mod tidy); detecting breaking API changes; debugging easyp errors; upgrading or migrating an EasyP v0 project (easyp.lock, deps:, lint.use, generate.inputs) to v1 with easyp migrate, or when easyp reports 'legacy EasyP configuration detected'; migrating from buf; protobuf style and API design. Don't use for generating MCP servers with protoc-gen-mcp (use protoc-gen-mcp-skill instead)."
 argument-hint: "Describe your protobuf or easyp task (e.g. 'migrate this repo to easyp v1', 'set up linting', 'fix breaking change errors')"
 ---
 
@@ -20,7 +20,7 @@ EasyP v1 changed the file layout and refuses v0 configuration. Before giving any
 | `buf.yaml` / `buf.gen.yaml` | buf | [migration-from-buf.md](./references/migration-from-buf.md) |
 | Nothing | new project | `easyp init --module …` (v1) |
 
-Also check the binary: `easyp --version`. `brew`, `go install …@latest` and Docker `latest` install **v1**; v0 is `v0.17.0` by exact version ([installation.md](./references/installation.md)). The error `legacy EasyP configuration detected; run easyp migrate --module <identity>` means a v1 binary met v0 config.
+Also check the binary: `easyp --version`. Until the stable `v1.0.0` tag is cut, `install.sh` (unpinned), `brew`, and `go install …@latest` still install **v0.17.0**; install v1 from `@main` (for the full v1.0 contract) or pin a `v1.0.0-nightly.YYYYMMDD.N` tag (`curl -fsSL https://easyp.tech/install.sh | sh -s -- <tag>`) — once `v1.0.0` is tagged, `install.sh`, `brew`, `@latest`, and `:latest` select v1 ([installation.md](./references/installation.md)). The error `legacy EasyP configuration detected; run easyp migrate --module <identity>` means a v1 binary met v0 config.
 
 ## The v1 model
 
@@ -33,16 +33,16 @@ Also check the binary: `easyp --version`. `brew`, `go install …@latest` and Do
 
 | Command | Purpose |
 |---|---|
-| `easyp lint` / `easyp breaking [--against ref]` | Policy checks (keep `--path/-p`, `--root/-r`) |
-| `easyp generate` / `--project DIR` / `--all` | Run the nearest / selected / all `easyp.gen.yaml` (no `-p/-r` in v1) |
+| `easyp lint [--config FILE]` / `easyp breaking [--config FILE] [--against ref]` | Policy checks (keep `--path/-p`, `--root/-r`) |
+| `easyp generate` / `--config FILE` / `--project DIR` / `--all` | Run the nearest / named / selected / all `easyp.gen.yaml` (no `-p/-r` in v1) |
 | `easyp get repo[@v1.2.3\|@commit\|@tag]` | Add a dependency, update mod + lock |
 | `easyp mod tidy` / `download` / `update` / `vendor` | Resolve / install / upgrade / vendor dependencies |
 | `easyp init --module …` | Create the three config files |
 | `easyp migrate --module … [--resolve-lock] [--write]` | v0 → v1 conversion (preview by default) |
-| `easyp validate-config` | Validate all v1 files in the tree (hidden dirs too) |
+| `easyp validate-config [--config PATH]` | Validate all v1 files and `*.easyp(.gen)?.yaml` profiles in the tree (hidden dirs too) |
 | `easyp ls-files`, `easyp schema-gen --out-dir` | Inspect sources; JSON Schemas |
 
-Global flags: `--debug`, `--format text|json`, `--frozen` (use the committed lock exactly; always in CI). `--config <file>` is per command: a policy file for `lint`/`breaking`, a generation file for `generate`, a file or directory for `validate-config`.
+Global flags: `--debug` (`-d`), `--format text|json` (`-f`), `--frozen` (use the committed lock exactly; never inferred from `CI=true`). Global `--cfg` and `EASYP_CFG` were removed: pass `--config <file>` **after** `lint`, `breaking`, `generate`, or `validate-config`.
 
 ## Decision flow
 
@@ -80,7 +80,7 @@ User wants to...
 | v0 → v1 migration procedure, blockers, key mapping | [migration-v0-to-v1.md](./references/migration-v0-to-v1.md) |
 | All four config files, every field | [config-reference.md](./references/config-reference.md) |
 | Commands, flags, exit codes, v0→v1 command changes | [cli-commands.md](./references/cli-commands.md) |
-| Lint presets, groups, 41 rules, suppression | [lint-rules.md](./references/lint-rules.md) |
+| Lint presets, groups, 44 rules, suppression | [lint-rules.md](./references/lint-rules.md) |
 | Breaking profiles and rules | [breaking-checks.md](./references/breaking-checks.md) |
 | Proto style and API design | [protobuf-best-practices.md](./references/protobuf-best-practices.md) |
 | buf → EasyP | [migration-from-buf.md](./references/migration-from-buf.md) |
@@ -100,7 +100,7 @@ Follow [migration-v0-to-v1.md](./references/migration-v0-to-v1.md) in order; do 
 4. Preview with `easyp migrate --module …` (add `--resolve-lock` when there are deps). Show the candidates.
 5. Fix blockers in the v0 file, using the error → fix table. Pin **all** remote plugins at once.
 6. Apply with `--write`.
-7. Verify with `validate-config`, `--frozen mod download`, `lint` and `generate`, then diff against the baseline. v1 `breaking` against a v0 base branch fails when there are deps: rely on the Step 2 result for this PR.
+7. Verify with `validate-config`, `--frozen mod download`, `lint`, `generate`, and `breaking --against <default-branch>`, then diff against the baseline. v1 `breaking` reads a v0 baseline's committed `easyp.lock` (even under `--frozen`); only baselines missing `easyp.lock` pins or using legacy local replacements fall back to the Step 2 v0 result for this PR.
 8. Report the behaviour changes.
 9. Update CI, scripts and docs. Clean up `easyp.lock`, `*.v0.bak` and `*.v0.orig` only after the user confirms.
 
@@ -116,7 +116,7 @@ Never hand-convert when `easyp migrate` can do it. Never edit `protobuf.lock` by
 
 ### Starters (assets/)
 
-Copy and **rename** them on use. They carry suffixes on purpose: a file named exactly `easyp.yaml` inside a skill or docs folder would be picked up by `validate-config`.
+Copy and **rename** them on use. They avoid `easyp.yaml`, `*.easyp.yaml`, `easyp.gen.yaml`, and `*.easyp.gen.yaml` on purpose: `validate-config` scans all of those names recursively (including hidden folders).
 
 | Asset | Copy as | Content |
 |---|---|---|
@@ -136,7 +136,7 @@ Copy and **rename** them on use. They carry suffixes on purpose: a file named ex
 | Public / strict API | `default: COMMENTS`, `enable: [UNARY_RPC]` |
 | Package layout only | `default: MINIMAL` |
 
-- Presets are cumulative: MINIMAL 4 → BASIC 24 → STANDARD 32 → COMMENTS 39.
+- Presets are cumulative: MINIMAL 5 → BASIC 27 → STANDARD 35 → COMMENTS 42 (plus `UNARY_RPC` 2 = 44 rules total).
 - `allow_comment_ignores` defaults to `true` in v1.
 - Inline suppression is `// easyp:disable RULE` … `// easyp:enable RULE`. `// easyp:off` is an error.
 
@@ -170,21 +170,24 @@ See [protobuf-best-practices.md](./references/protobuf-best-practices.md).
 ### CI/CD
 
 Follow [ci-cd-integration.md](./references/ci-cd-integration.md):
-- Pin the exact EasyP version.
+- Pin the exact EasyP version (`v1.0.0` once GA, `@main`, or a published `v1.0.0-nightly.YYYYMMDD.N` tag).
 - Run `easyp --frozen mod download`, then `--frozen lint`, `--frozen breaking` (with `fetch-depth: 0`), and `--frozen generate && git diff --exit-code`.
 - Cache `~/.easyp/v1` keyed on `protobuf.lock`.
-- With `easyp-tech/actions`, always set `version`; do not rely on its default image.
+- With `easyp-tech/actions`, always set `version`; the default image is v0 until `v1.0.0` is tagged.
 
 ## Important constraints
 
 - v1 and v0 configurations are mutually incompatible; one repository must not mix them, nested projects included.
 - Dependency versions live only in `protobuf.mod` (`require repo v1.2.3`, a separate token) and `protobuf.lock`. `repo@v1.2.3` syntax is v0 and v1 rejects it.
-- Remote plugins: `remote` + pinned `version`. `version` is forbidden on `name`/`path`/`command` plugins.
+- Remote plugins: `remote` (`plugins.easyp.tech/…`) + pinned `version`. `version` is forbidden on `name`/`path`/`command` plugins.
 - `breaking.baseline` must be `git:<ref>`; the CLI `--against` takes a raw ref.
-- `PACKAGE_NO_IMPORT_CYCLE` no longer exists.
+- Global `--cfg` and `EASYP_CFG` do not exist: pass `--config <file>` after `lint`, `breaking`, `generate`, or `validate-config`.
+- When `protobuf.mod` uses a subdirectory root (e.g. `roots proto`) and `.proto` files import each other, pass `--root proto` to `easyp lint`.
+- `ENUM_ZERO_VALUE_SUFFIX` defaults to `NONE` (not `_UNSPECIFIED`): set `linters-settings.ENUM_ZERO_VALUE_SUFFIX.suffix: _UNSPECIFIED` explicitly in `easyp.yaml` for Google/buf style.
 - `--frozen` is explicit; it is never implied by `CI=true`.
 - Rule names are UPPER_SNAKE_CASE. JSON output (`--format json`) is JSONL for lint/breaking.
-- Exit codes:
-  - 0: success;
-  - 1: findings or errors;
-  - 2: missing import, or unknown Git ref (lint/breaking).
+- Exit codes (standardized across all commands):
+  - `0`: success without errors or findings;
+  - `1`: operational success with findings (`lint`, `breaking`, `validate-config` invalid configs, `ls-files` collected diagnostics);
+  - `2`: operational, configuration, usage, input, `--frozen`, missing import/ref, syntax, or plugin/network/I/O error;
+  - `130`: interrupted by `SIGINT` or `SIGTERM`.
