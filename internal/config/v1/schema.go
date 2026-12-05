@@ -71,10 +71,10 @@ func documents() map[string]*schema {
 	policy := fromType(reflect.TypeFor[Policy]())
 	policy.Properties["version"] = &schema{Type: "string", Const: "v1"}
 	for _, field := range []string{"enable", "disable"} {
-		policy.Properties["linters"].Properties[field].Items.Enum = rules.AllLintUseValues()
+		policy.Properties["linters"].Properties[field].Items.Enum = rules.AllV1LintUseValues()
 	}
-	policy.Properties["issues"].Properties["exclude_rules"].Items.Properties["linters"].Items.Enum = rules.AllLintUseValues()
-	policy.Properties["linters"].Properties["default"] = &schema{Type: "string", Enum: []string{"MINIMAL", "BASIC", "STANDARD", "COMMENTS"}}
+	policy.Properties["issues"].Properties["exclude_rules"].Items.Properties["linters"].Items.Enum = rules.AllV1LintUseValues()
+	policy.Properties["linters"].Properties["default"] = &schema{Type: "string", Enum: []string{"NONE", "MINIMAL", "BASIC", "STANDARD", "COMMENTS"}}
 	policy.Properties["linters_settings"] = &schema{
 		Type: "object",
 		Properties: map[string]*schema{

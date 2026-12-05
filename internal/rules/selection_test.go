@@ -61,3 +61,13 @@ func TestInvalidLintNamesAreRejectedBeforeFiltering(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateV1NamesAcceptsStandardAndRejectsDefault(t *testing.T) {
+	t.Parallel()
+
+	require.NoError(t, rules.ValidateV1Names([]string{"MINIMAL", "BASIC", "STANDARD", "COMMENTS", "UNARY_RPC", "SERVICE_SUFFIX"}))
+	err := rules.ValidateV1Names([]string{"DEFAULT"})
+	require.ErrorIs(t, err, core.ErrInvalidRule)
+	assert.Contains(t, err.Error(), "DEFAULT")
+	require.NoError(t, rules.ValidateNames([]string{"DEFAULT"}))
+}

@@ -220,7 +220,7 @@ Expected results:
 Tell the user explicitly:
 
 - **`allow_comment_ignores` now defaults to `true`.** migrate writes the old value explicitly (`false` when v0 did not set it), so behaviour is preserved. New v1 configs get `true`.
-- **Presets differ from v0 groups.** v1 `linters.default` is cumulative: `MINIMAL` (5) ⊂ `BASIC` (27) ⊂ `STANDARD` (35) ⊂ `COMMENTS` (42); `STANDARD` = MINIMAL+BASIC+DEFAULT (including `PACKAGE_NO_IMPORT_CYCLE`, `SYNTAX_SPECIFIED`, and `FIELD_NOT_REQUIRED`). A v0 `use: [DEFAULT]` alone did *not* include MINIMAL/BASIC rules, so migrate emits `default: MINIMAL` plus explicit `enable`/`disable` lists. Offer to simplify to `default: STANDARD`; it may surface new findings.
+- **Presets differ from v0 groups.** v1 `linters.default` is cumulative: `NONE` (0) ⊂ `MINIMAL` (5) ⊂ `BASIC` (27) ⊂ `STANDARD` (35) ⊂ `COMMENTS` (42); `STANDARD` = `MINIMAL` + `BASIC` + `STANDARD` (including `PACKAGE_NO_IMPORT_CYCLE`, `SYNTAX_SPECIFIED`, and `FIELD_NOT_REQUIRED`). The 8-rule group called `DEFAULT` in v0 is named `STANDARD` in v1. A v0 `use: [DEFAULT]` alone did *not* include MINIMAL/BASIC rules, so migrate emits `default: NONE` plus an explicit `enable` list. Offer to simplify to `default: STANDARD`; it may surface new findings.
 - **Breaking:** omitted or empty `breaking.categories` means `FILE`. The default baseline comes from `breaking.baseline: git:<ref>`; the CLI fallback is still `master`. migrate writes `breaking: {}` when v0 had no breaking section, so offer to set `baseline: git:<default-branch>`.
 - **Generation targets:** `generate.paths` limits targets to the old input directories. Dependencies are import-only unless listed in `generate.modules`.
 - **Remote plugins** need `version:`; `:latest` is rejected.
@@ -267,7 +267,7 @@ Use this table only when migrate cannot run, or to explain its output.
 |---|---|---|
 | — | `version: v1` | `easyp.yaml`, `easyp.gen.yaml` |
 | `version: v1alpha` | dropped | — |
-| `lint.use: [groups/rules]` | `linters.default` (MINIMAL/BASIC/STANDARD/COMMENTS) + `linters.enable` | `easyp.yaml` |
+| `lint.use: [groups/rules]` | `linters.default` (NONE/MINIMAL/BASIC/STANDARD/COMMENTS) + `linters.enable` | `easyp.yaml` |
 | `lint.except` | `linters.disable` | `easyp.yaml` |
 | `lint.allow_comment_ignores` | `linters.allow_comment_ignores` (default **true**) | `easyp.yaml` |
 | `lint.enum_zero_value_suffix: X` | `linters_settings.ENUM_ZERO_VALUE_SUFFIX.suffix: X` | `easyp.yaml` |
@@ -318,9 +318,8 @@ After `easyp migrate --module github.com/acme/contracts --resolve-lock --write` 
 # easyp.yaml
 version: v1
 linters:
-  default: MINIMAL
+  default: NONE
   enable: [ENUM_VALUE_PREFIX, …, COMMENT_ENUM, COMMENT_MESSAGE, …]
-  disable: [DIRECTORY_SAME_PACKAGE, …]
   allow_comment_ignores: false
 linters_settings:
   ENUM_ZERO_VALUE_SUFFIX:

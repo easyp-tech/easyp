@@ -39,7 +39,8 @@ func TestBuildAndApply(t *testing.T) {
 			assert.Len(t, entries, 1, "preview must not create backups or staging files")
 			var policy v1.Policy
 			require.NoError(t, yaml.Unmarshal(outputContent(t, plan, "easyp.yaml"), &policy))
-			assert.Equal(t, "MINIMAL", policy.Linters.Default)
+			assert.Equal(t, "NONE", policy.Linters.Default)
+			assert.Empty(t, policy.Linters.Disable)
 			require.NotNil(t, policy.Linters.AllowCommentIgnores)
 			assert.False(t, *policy.Linters.AllowCommentIgnores)
 			cfg, err := policy.LintConfig()

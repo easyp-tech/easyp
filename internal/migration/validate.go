@@ -17,7 +17,7 @@ func validatePolicy(raw []byte) error {
 		return fmt.Errorf("unsupported policy version %q", policy.Version)
 	}
 	switch policy.Linters.Default {
-	case "", "MINIMAL", "BASIC", "STANDARD", "COMMENTS":
+	case "", "NONE", "MINIMAL", "BASIC", "STANDARD", "COMMENTS":
 	default:
 		return fmt.Errorf("unknown v1 linter preset %q", policy.Linters.Default)
 	}

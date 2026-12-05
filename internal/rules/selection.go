@@ -9,10 +9,18 @@ import (
 	"slices"
 )
 
-// ValidateNames checks every rule/group, including names that will be disabled.
-// The executable registry is also the source for schemas and completion values.
+// ValidateNames checks every legacy v0 rule/group, including names that will be disabled.
 func ValidateNames(names []string) error {
-	allowed := AllLintUseValues()
+	return validateAllowedNames(names, AllLintUseValues())
+}
+
+// ValidateV1Names checks every v1 rule/group selector, including names that will be disabled.
+// The executable registry is also the source for v1 schemas and completion values.
+func ValidateV1Names(names []string) error {
+	return validateAllowedNames(names, AllV1LintUseValues())
+}
+
+func validateAllowedNames(names, allowed []string) error {
 	var issues []error
 	for _, name := range names {
 		if !slices.Contains(allowed, name) {

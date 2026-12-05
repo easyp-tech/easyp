@@ -187,7 +187,7 @@ func (s *linterSelections) resolve() (enabled, disabled []string) {
 // expandLinterSelections replaces group keys with their rules and removes
 // duplicates while preserving the written order.
 func expandLinterSelections(selections []string) []string {
-	groups := rules.AllGroups()
+	groups := rules.V1Groups()
 	var expanded []string
 	seen := make(map[string]bool, len(selections))
 	for _, selection := range selections {

@@ -15,7 +15,7 @@ func (p Policy) validateSemantics() error {
 		return fmt.Errorf("easyp.yaml version must be v1")
 	}
 	switch p.Linters.Default {
-	case "", "MINIMAL", "BASIC", "STANDARD", "COMMENTS":
+	case "", "NONE", "MINIMAL", "BASIC", "STANDARD", "COMMENTS":
 	default:
 		return fmt.Errorf("unknown v1 linter preset %q", p.Linters.Default)
 	}

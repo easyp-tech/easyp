@@ -70,6 +70,25 @@ func TestAllLintUseValues(t *testing.T) {
 	require.Equal(t, len(values), len(uniqueStrings(values)))
 }
 
+func TestV1GroupsAndUseValues(t *testing.T) {
+	t.Parallel()
+
+	groups := rules.V1Groups()
+	require.Len(t, groups, 5)
+	expectedKeys := []string{"MINIMAL", "BASIC", "STANDARD", "COMMENTS", "UNARY_RPC"}
+	expectedNames := []string{"Minimal", "Basic", "Standard", "Comments", "Unary RPC"}
+	for i, g := range groups {
+		require.Equal(t, expectedKeys[i], g.Key)
+		require.Equal(t, expectedNames[i], g.Name)
+		require.Equal(t, rules.AllGroups()[i].Rules, g.Rules)
+	}
+
+	values := rules.AllV1LintUseValues()
+	require.Contains(t, values, "STANDARD")
+	require.NotContains(t, values, "DEFAULT")
+	require.Equal(t, len(values), len(uniqueStrings(values)))
+}
+
 func uniqueStrings(values []string) []string {
 	set := make(map[string]struct{}, len(values))
 	for _, value := range values {

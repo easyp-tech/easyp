@@ -77,18 +77,9 @@ func convertPolicy(cfg legacyConfig) ([]byte, error) {
 		return nil, fmt.Errorf("expandRules: %w", err)
 	}
 	effective := slices.DeleteFunc(use, func(name string) bool { return slices.Contains(except, name) })
-	minimal, err := expandRules([]string{"MINIMAL"})
-	if err != nil {
-		return nil, fmt.Errorf("expandRules: %w", err)
-	}
 	output := policyOutput{Version: "v1", Linters: linterOutput{
-		Default: "MINIMAL", Enable: effective, AllowCommentIgnores: cfg.Lint.AllowCommentIgnores,
+		Default: "NONE", Enable: effective, AllowCommentIgnores: cfg.Lint.AllowCommentIgnores,
 	}}
-	for _, rule := range minimal {
-		if !slices.Contains(effective, rule) {
-			output.Linters.Disable = append(output.Linters.Disable, rule)
-		}
-	}
 	output.Settings = make(map[string]map[string]string)
 	if cfg.Lint.EnumZeroValueSuffix != "" {
 		output.Settings["ENUM_ZERO_VALUE_SUFFIX"] = map[string]string{"suffix": cfg.Lint.EnumZeroValueSuffix}

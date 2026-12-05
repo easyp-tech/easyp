@@ -8,10 +8,11 @@ EasyP v1 has 44 lint rules. Configure them in `easyp.yaml` under `linters` (see 
 
 | `linters.default` | Rules | Contains |
 |---|---|---|
+| `NONE` | 0 | Empty baseline (only `linters.enable` runs) |
 | `MINIMAL` | 5 | MINIMAL group |
 | `BASIC` | 27 | MINIMAL + BASIC groups |
-| `STANDARD` (default) | 35 | MINIMAL + BASIC + DEFAULT groups |
-| `COMMENTS` | 42 | STANDARD + COMMENTS group |
+| `STANDARD` (default) | 35 | MINIMAL + BASIC + STANDARD groups |
+| `COMMENTS` | 42 | STANDARD preset + COMMENTS group |
 
 `linters.enable` / `linters.disable` / `issues.exclude_rules[].linters` accept rule names **and group names**. Groups are disjoint sets:
 
@@ -19,7 +20,7 @@ EasyP v1 has 44 lint rules. Configure them in `easyp.yaml` under `linters` (see 
 |---|---|---|
 | `MINIMAL` | 5 | Package/directory consistency and package import cycles |
 | `BASIC` | 22 | Naming conventions, import hygiene, syntax/field hygiene, package option consistency |
-| `DEFAULT` | 8 | Enum/RPC/service/file API standards |
+| `STANDARD` | 8 | Enum/RPC/service/file API standards |
 | `COMMENTS` | 7 | Documentation on every entity |
 | `UNARY_RPC` | 2 | No streaming RPCs; never part of a preset |
 
@@ -31,7 +32,7 @@ linters:
   disable: [COMMENT_FIELD]
 ```
 
-> **v0 note:** v0 `lint.use` took the *disjoint* groups, so `use: [DEFAULT]` enabled only the 8 DEFAULT rules, not 35. `easyp migrate` keeps the exact v0 rule set, so the result usually reads `default: MINIMAL` plus long `enable`/`disable` lists. Switching to `default: STANDARD` turns on more rules: run lint before proposing it.
+> **v0 note:** v0 `lint.use` took the *disjoint* groups and called the 8-rule `STANDARD` group `DEFAULT`, so `use: [DEFAULT]` enabled only those 8 rules, not 35. `easyp migrate` keeps the exact v0 rule set by emitting `default: NONE` plus the exact `enable` list. Switching to `default: STANDARD` turns on more rules: run lint before proposing it.
 
 ---
 
@@ -98,7 +99,7 @@ linters:
 
 ---
 
-## DEFAULT Group (8 rules)
+## STANDARD Group (8 rules)
 
 | Rule | What it checks | Config |
 |------|----------------|--------|

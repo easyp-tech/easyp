@@ -294,8 +294,14 @@ func TestDescribeLintSelectionMatchesExecutableRules(t *testing.T) {
 			values, ok := items["enum"].([]any)
 			require.True(t, ok)
 			assert.Contains(t, values, "ENUM_VALUE_PREFIX")
+			assert.Contains(t, values, "STANDARD")
+			assert.NotContains(t, values, "DEFAULT")
 			assert.Contains(t, values, "UNARY_RPC")
 			assert.Contains(t, values, "PACKAGE_NO_IMPORT_CYCLE")
 		})
 	}
+	got, err := Describe(DescribeInput{File: v1.PolicyFile, Path: "linters.default"})
+	require.NoError(t, err)
+	require.Len(t, got.Fields, 1)
+	assert.Equal(t, []string{"NONE", "MINIMAL", "BASIC", "STANDARD", "COMMENTS"}, got.Fields[0].AllowedValues)
 }

@@ -24,7 +24,7 @@ var descriptions = map[string]map[string]string{
 	v1.PolicyFile: {
 		"version":                       "Configuration version; v1 is the only supported value.",
 		"linters":                       "Lint rule selection for this module.",
-		"linters.default":               "Preset used before enable and disable rules.",
+		"linters.default":               "Preset used before enable and disable rules: NONE (0 rules), MINIMAL, BASIC, STANDARD (default), or COMMENTS.",
 		"linters.enable":                "Implemented lint rules or groups to enable; repeated selections are idempotent.",
 		"linters.disable":               "Implemented lint rules or groups to disable; disabling takes precedence over enabling.",
 		"linters.allow_comment_ignores": "Allow scoped comment suppressions (default true). easyp:disable RULE annotates a declaration or a block; paired easyp:enable ends an explicit region. Legacy nolint:RULE and buf:lint:ignore RULE are also recognized.",

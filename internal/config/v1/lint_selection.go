@@ -16,13 +16,13 @@ func (p Policy) validateLintSelections() error {
 		{path: "linters.enable", names: p.Linters.Enable},
 		{path: "linters.disable", names: p.Linters.Disable},
 	} {
-		err := rules.ValidateNames(selection.names)
+		err := rules.ValidateV1Names(selection.names)
 		if err != nil {
 			issues = append(issues, fmt.Errorf("%s: %w", selection.path, err))
 		}
 	}
 	for i, exclusion := range p.Issues.ExcludeRules {
-		err := rules.ValidateNames(exclusion.Linters)
+		err := rules.ValidateV1Names(exclusion.Linters)
 		if err != nil {
 			issues = append(issues, fmt.Errorf("issues.exclude_rules[%d].linters: %w", i, err))
 		}
