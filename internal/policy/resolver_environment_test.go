@@ -29,7 +29,7 @@ func TestResolverEnvironmentIsolation(t *testing.T) {
 		writeResolverPolicy(t, base, `version: v1
 linters:
   default: MINIMAL
-linters-settings:
+linters_settings:
   SERVICE_SUFFIX:
     suffix: ${EASY_SECRET_PROBE}
 `)
@@ -44,7 +44,7 @@ linters-settings:
 		writeResolverPolicy(t, filepath.Join(workspace, "base.yaml"), `version: v1
 linters:
   default: MINIMAL
-linters-settings:
+linters_settings:
   SERVICE_SUFFIX:
     suffix: ${EASY_SECRET_PROBE}
 `)
@@ -63,7 +63,7 @@ linters:
 		writeResolverPolicy(t, filepath.Join(dependency, "nested.yaml"), `version: v1
 linters:
   default: MINIMAL
-linters-settings:
+linters_settings:
   SERVICE_SUFFIX:
     suffix: ${EASY_SECRET_PROBE}
 `)

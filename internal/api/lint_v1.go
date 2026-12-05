@@ -331,7 +331,7 @@ func resolveV1LintPolicyWith(
 			sources.linters = path
 			lintersPresence = file.presence
 		}
-		if file.has("linters-settings") && sources.settings == "" {
+		if file.has("linters_settings") && sources.settings == "" {
 			result.LinterSettings = file.policy.LinterSettings
 			sources.settings = path
 			settingsPresence = file.presence

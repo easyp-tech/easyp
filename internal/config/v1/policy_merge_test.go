@@ -24,7 +24,7 @@ func boolValue(t *testing.T, value *bool) bool {
 func TestParsePolicyPresence(t *testing.T) {
 	t.Parallel()
 
-	presence := presenceOf(t, "version: v1\nlinters:\n  enable: [FIELD_LOWER_SNAKE_CASE]\n  allow_comment_ignores: false\nlinters-settings:\n  SERVICE_SUFFIX:\n    suffix: Api\nbreaking:\n  categories: []\n  ignore_unstable: false\n")
+	presence := presenceOf(t, "version: v1\nlinters:\n  enable: [FIELD_LOWER_SNAKE_CASE]\n  allow_comment_ignores: false\nlinters_settings:\n  SERVICE_SUFFIX:\n    suffix: Api\nbreaking:\n  categories: []\n  ignore_unstable: false\n")
 	assert.True(t, presence.Has(PolicySectionLinters))
 	assert.True(t, presence.Has(PolicySectionLinterSettings))
 	assert.False(t, presence.Has(PolicySectionIssues))
@@ -38,7 +38,7 @@ func TestParsePolicyPresence(t *testing.T) {
 	assert.True(t, presence.Field(PolicySectionBreaking, "ignore_unstable"))
 	assert.False(t, presence.Field(PolicySectionBreaking, "baseline"))
 
-	empty := presenceOf(t, "linters: {}\nlinters-settings: {}\n")
+	empty := presenceOf(t, "linters: {}\nlinters_settings: {}\n")
 	assert.True(t, empty.Has(PolicySectionLinters))
 	assert.Empty(t, empty.Fields[PolicySectionLinters])
 	assert.True(t, empty.Has(PolicySectionLinterSettings))
@@ -196,7 +196,7 @@ func TestMergeLinterSettings(t *testing.T) {
 	t.Run("local wins per rule", func(t *testing.T) {
 		t.Parallel()
 		local := map[string]map[string]string{"SERVICE_SUFFIX": {"suffix": "Api"}}
-		merged := MergeLinterSettings(base, local, presenceOf(t, "linters-settings:\n  SERVICE_SUFFIX:\n    suffix: Api\n"), true)
+		merged := MergeLinterSettings(base, local, presenceOf(t, "linters_settings:\n  SERVICE_SUFFIX:\n    suffix: Api\n"), true)
 		assert.Equal(t, "NONE", merged["ENUM_ZERO_VALUE_SUFFIX"]["suffix"])
 		assert.Equal(t, "Api", merged["SERVICE_SUFFIX"]["suffix"])
 		merged["SERVICE_SUFFIX"]["suffix"] = "changed"
@@ -205,14 +205,14 @@ func TestMergeLinterSettings(t *testing.T) {
 
 	t.Run("explicit empty section clears", func(t *testing.T) {
 		t.Parallel()
-		merged := MergeLinterSettings(base, nil, presenceOf(t, "linters-settings: {}\n"), true)
+		merged := MergeLinterSettings(base, nil, presenceOf(t, "linters_settings: {}\n"), true)
 		assert.Empty(t, merged)
 	})
 
 	t.Run("empty rule clears that rule only", func(t *testing.T) {
 		t.Parallel()
 		local := map[string]map[string]string{"SERVICE_SUFFIX": {}}
-		merged := MergeLinterSettings(base, local, presenceOf(t, "linters-settings:\n  SERVICE_SUFFIX: {}\n"), true)
+		merged := MergeLinterSettings(base, local, presenceOf(t, "linters_settings:\n  SERVICE_SUFFIX: {}\n"), true)
 		assert.Empty(t, merged["SERVICE_SUFFIX"])
 		assert.Equal(t, "NONE", merged["ENUM_ZERO_VALUE_SUFFIX"]["suffix"])
 	})
@@ -226,7 +226,7 @@ func TestMergeLinterSettings(t *testing.T) {
 	t.Run("without base the local section is used", func(t *testing.T) {
 		t.Parallel()
 		local := map[string]map[string]string{"SERVICE_SUFFIX": {"suffix": "Api"}}
-		assert.Equal(t, local, MergeLinterSettings(base, local, presenceOf(t, "linters-settings: {}\n"), false))
+		assert.Equal(t, local, MergeLinterSettings(base, local, presenceOf(t, "linters_settings: {}\n"), false))
 	})
 }
 

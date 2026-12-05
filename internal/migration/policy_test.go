@@ -52,7 +52,7 @@ func TestPolicyBlocksImplicitInheritance(t *testing.T) {
 	require.NoError(t, err)
 	var mapping map[string]any
 	require.NoError(t, yaml.Unmarshal(raw, &mapping))
-	for _, key := range []string{"linters", "linters-settings", "issues", "breaking"} {
+	for _, key := range []string{"linters", "linters_settings", "issues", "breaking"} {
 		assert.Contains(t, mapping, key)
 	}
 }

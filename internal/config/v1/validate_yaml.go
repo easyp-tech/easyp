@@ -136,7 +136,7 @@ func validateExpandedV1YAML(expanded []byte, loadSchema func() (*yamlvalidator.F
 
 func isLintRuleValuePath(path string) bool {
 	return strings.HasPrefix(path, "linters.enable[") || strings.HasPrefix(path, "linters.disable[") ||
-		(strings.HasPrefix(path, "issues[\"exclude-rules\"][") && strings.Contains(path, "].linters["))
+		(strings.HasPrefix(path, "issues.exclude_rules[") && strings.Contains(path, "].linters["))
 }
 
 // scalarValuesByPosition supplements schema errors which omit the rejected

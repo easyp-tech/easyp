@@ -24,7 +24,7 @@ func (p Policy) validateLintSelections() error {
 	for i, exclusion := range p.Issues.ExcludeRules {
 		err := rules.ValidateNames(exclusion.Linters)
 		if err != nil {
-			issues = append(issues, fmt.Errorf("issues.exclude-rules[%d].linters: %w", i, err))
+			issues = append(issues, fmt.Errorf("issues.exclude_rules[%d].linters: %w", i, err))
 		}
 	}
 	return errors.Join(issues...)

@@ -19,7 +19,7 @@ import (
 type policyOutput struct {
 	Version  string                       `yaml:"version"`
 	Linters  linterOutput                 `yaml:"linters"`
-	Settings map[string]map[string]string `yaml:"linters-settings"`
+	Settings map[string]map[string]string `yaml:"linters_settings"`
 	Issues   issueOutput                  `yaml:"issues"`
 	Breaking breakingOutput               `yaml:"breaking"`
 }
@@ -32,7 +32,7 @@ type linterOutput struct {
 }
 
 type issueOutput struct {
-	ExcludeRules []exclusionOutput `yaml:"exclude-rules,omitempty"`
+	ExcludeRules []exclusionOutput `yaml:"exclude_rules,omitempty"`
 }
 type exclusionOutput struct {
 	Path    string   `yaml:"path"`

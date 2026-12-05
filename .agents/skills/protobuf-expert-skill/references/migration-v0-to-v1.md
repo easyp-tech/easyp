@@ -270,10 +270,10 @@ Use this table only when migrate cannot run, or to explain its output.
 | `lint.use: [groups/rules]` | `linters.default` (MINIMAL/BASIC/STANDARD/COMMENTS) + `linters.enable` | `easyp.yaml` |
 | `lint.except` | `linters.disable` | `easyp.yaml` |
 | `lint.allow_comment_ignores` | `linters.allow_comment_ignores` (default **true**) | `easyp.yaml` |
-| `lint.enum_zero_value_suffix: X` | `linters-settings.ENUM_ZERO_VALUE_SUFFIX.suffix: X` | `easyp.yaml` |
-| `lint.service_suffix: X` | `linters-settings.SERVICE_SUFFIX.suffix: X` | `easyp.yaml` |
-| `lint.ignore: [dir]` | `issues.exclude-rules: [{path: dir}]` | `easyp.yaml` |
-| `lint.ignore_only: {RULE: [dir]}` | `issues.exclude-rules: [{path: dir, linters: [RULE]}]` | `easyp.yaml` |
+| `lint.enum_zero_value_suffix: X` | `linters_settings.ENUM_ZERO_VALUE_SUFFIX.suffix: X` | `easyp.yaml` |
+| `lint.service_suffix: X` | `linters_settings.SERVICE_SUFFIX.suffix: X` | `easyp.yaml` |
+| `lint.ignore: [dir]` | `issues.exclude_rules: [{path: dir}]` | `easyp.yaml` |
+| `lint.ignore_only: {RULE: [dir]}` | `issues.exclude_rules: [{path: dir, linters: [RULE]}]` | `easyp.yaml` |
 | `breaking.against_git_ref: main` | `breaking.baseline: git:main` | `easyp.yaml` |
 | `breaking.ignore` | `breaking.ignore` | `easyp.yaml` |
 | `breaking.use: [FILE]` | `breaking.categories: [FILE]` (default) | `easyp.yaml` |
@@ -322,11 +322,11 @@ linters:
   enable: [ENUM_VALUE_PREFIX, …, COMMENT_ENUM, COMMENT_MESSAGE, …]
   disable: [DIRECTORY_SAME_PACKAGE, …]
   allow_comment_ignores: false
-linters-settings:
+linters_settings:
   ENUM_ZERO_VALUE_SUFFIX:
     suffix: _UNSPECIFIED
 issues:
-  exclude-rules:
+  exclude_rules:
     - path: proto/legacy
 breaking:
   baseline: git:main

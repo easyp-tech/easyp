@@ -296,7 +296,7 @@ func (p *Plan) proveGitSources(ctx context.Context, selection migrationSelection
 func nativePolicy(node *yaml.Node) bool {
 	for i := 0; i < len(node.Content); i += 2 {
 		key := node.Content[i].Value
-		if key == "linters" || key == "linters-settings" || key == "issues" || (key == "version" && node.Content[i+1].Value == "v1") {
+		if key == "linters" || key == "linters_settings" || key == "issues" || (key == "version" && node.Content[i+1].Value == "v1") {
 			return true
 		}
 	}

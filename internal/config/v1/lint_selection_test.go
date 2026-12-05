@@ -15,7 +15,7 @@ import (
 
 func TestLintSelectionValidationCollectsAllLocations(t *testing.T) {
 	t.Parallel()
-	const raw = "version: v1\nlinters:\n  enable: [NO_SUCH_RULE, ALSO_UNKNOWN_RULE]\n  disable: [NOT_A_RULE]\nissues:\n  exclude-rules:\n    - linters: [UNKNOWN_EXCLUSION]\n"
+	const raw = "version: v1\nlinters:\n  enable: [NO_SUCH_RULE, ALSO_UNKNOWN_RULE]\n  disable: [NOT_A_RULE]\nissues:\n  exclude_rules:\n    - linters: [UNKNOWN_EXCLUSION]\n"
 	issues := ValidatePolicyYAML([]byte(raw))
 	require.Len(t, issues, 4)
 	for _, issue := range issues {

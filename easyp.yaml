@@ -2,13 +2,13 @@ version: v1
 linters:
   default: STANDARD
   enable: [COMMENTS, UNARY_RPC]
-linters-settings:
+linters_settings:
   ENUM_ZERO_VALUE_SUFFIX:
     suffix: NONE
   SERVICE_SUFFIX:
     suffix: API
 issues:
-  exclude-rules:
+  exclude_rules:
     - path: testdata
     - path: wellknownimports
     - path: examples/generated
