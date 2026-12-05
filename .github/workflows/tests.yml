@@ -62,6 +62,9 @@ jobs:
       - name: Validate release configuration
         run: bash scripts/check-goreleaser.sh
 
+      - name: Validate install script
+        run: sh scripts/check-install.sh
+
       - name: Lint Dockerfile
         run: task lint:docker
 
@@ -84,6 +87,9 @@ jobs:
 
       - name: Build release binaries
         run: go build -o "${{ runner.temp }}" ./cmd/easyp ./cmd/easyp-mcp
+
+      - name: Validate install script
+        run: sh scripts/check-install.sh
 
       - name: Run Go race tests
         run: go test -race -count=1 -timeout 20m ./...
