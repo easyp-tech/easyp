@@ -1,10 +1,12 @@
 # Python MCP Server — Protobuf Handler Mode
 
-Set `python_handler: protobuf`. Implement against raw `*_pb2` message classes instead of generated dataclasses.
+Set `python_handler: protobuf` to implement handlers directly against raw `*_pb2` message classes instead of generated dataclasses.
 
-Use this when you already have server logic written against standard protobuf classes and don't want to introduce a dataclass layer.
+Use this when you already have server logic written against standard `google.protobuf` classes and do not want an extra dataclass layer.
 
 ## Proto Definition
+
+Save as `proto/myapi.proto`:
 
 ```proto
 syntax = "proto3";
@@ -12,7 +14,11 @@ syntax = "proto3";
 package myapi.v1;
 
 import "mcp/options/v1/options.proto";
-import "google/protobuf/empty.proto";
+
+option (mcp.options.v1.server) = {
+  name: "myapi-mcp"
+  version: "0.1.0"
+};
 
 service MyServiceAPI {
   option (mcp.options.v1.service) = {
@@ -24,15 +30,21 @@ service MyServiceAPI {
     option (mcp.options.v1.method) = {
       title: "Create item"
       description: "Create a new item with validation."
-      annotations: { read_only_hint: false }
+      annotations: {
+        read_only_hint: false
+        destructive_hint: false
+      }
     };
   }
 
-  rpc Health(google.protobuf.Empty) returns (HealthResponse) {
+  rpc Health(HealthRequest) returns (HealthResponse) {
     option (mcp.options.v1.method) = {
       title: "Health check"
       description: "Verify the server is alive."
-      annotations: { read_only_hint: true }
+      annotations: {
+        read_only_hint: true
+        idempotent_hint: true
+      }
     };
   }
 }
@@ -46,7 +58,7 @@ message CreateItemRequest {
   }];
 
   int32 count = 2 [(mcp.options.v1.field) = {
-    default_value: { integer_value: 1 }
+    default_value: { number_value: 1 }
     minimum: 1
     maximum: 1000
   }];
@@ -59,28 +71,22 @@ message CreateItemRequest {
   optional string note = 4;
 }
 
-message CreateItemResponse {
-  string id = 1;
-}
-
-message HealthResponse {
-  string status = 1;
-}
+message CreateItemResponse { string id = 1; }
+message HealthRequest {}
+message HealthResponse { string status = 1; }
 ```
 
-## EasyP configuration (v1)
+## EasyP Configuration (v1)
 
-EasyP v1 splits the configuration into three files. Coming from a v0 `easyp.yaml` with `deps:` / `generate.inputs`? Run `easyp migrate`. See the protobuf-expert-skill migration guide.
-
-`protobuf.mod`, with module identity and dependencies:
+`protobuf.mod`:
 
 ```text
 module github.com/you/myproject
 
-require github.com/easyp-tech/protoc-gen-mcp v0.7.1
+require github.com/easyp-tech/protoc-gen-mcp v1.1.0
 ```
 
-`easyp.yaml`, with the lint policy:
+`easyp.yaml`:
 
 ```yaml
 version: v1
@@ -91,7 +97,7 @@ linters:
   disable: [DIRECTORY_SAME_PACKAGE, PACKAGE_DIRECTORY_MATCH, PACKAGE_SAME_DIRECTORY]
 ```
 
-`easyp.gen.yaml`, with code generation:
+`easyp.gen.yaml`:
 
 ```yaml
 version: v1
@@ -103,7 +109,7 @@ plugins:
   - name: python
     with_imports: true
     out: .
-  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v0.7.1"]
+  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v1.1.0"]
     out: .
     opts:
       paths: source_relative
@@ -112,17 +118,23 @@ plugins:
       python_handler: protobuf
 ```
 
-Run `easyp mod tidy` once to write `protobuf.lock`, and commit it with the other files.
+Run `easyp mod tidy && easyp lint && easyp generate`, and install dependencies + the `v1.1.0` runtime wheel (not on PyPI yet):
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install "anyio>=4,<5" "jsonschema>=4,<5" "mcp>=1.30,<2" "protobuf>=6,<7" \
+  https://github.com/easyp-tech/protoc-gen-mcp/releases/download/v1.1.0/protoc_gen_mcp_runtime-1.1.0-py3-none-any.whl
+```
 
 ## Generated Files
 
 | File | Description |
 |---|---|
-| `myapi_pb2.py` | Standard protobuf Python types |
-| `myapi_mcp.py` | Raw protobuf handler sidecar — `MyServiceAPIToolHandler` typed with `*_pb2` messages |
+| `proto/myapi_pb2.py` | Standard protobuf Python types |
+| `proto/myapi_mcp.py` | Raw protobuf handler sidecar — `MyServiceAPIToolHandler`, `create_myapi_mcp_server()`, `register_my_service_api_tools()` typed with `*_pb2` messages |
 | `mcp/__init__.py` | Bridge so `mcp.options.*` coexists with the official `mcp` SDK package |
 
-## Handler Implementation
+## Handler Implementation (`server.py`)
 
 ```python
 from __future__ import annotations
@@ -151,19 +163,15 @@ class MyServiceAPI(myapi_mcp.MyServiceAPIToolHandler):
 
 
 def new_server() -> mcp.server.lowlevel.Server:
-    server = mcp.server.lowlevel.Server("myapi-mcp", version="0.1.0")
-    myapi_mcp.register_my_service_api_tools(server, MyServiceAPI())
-    return server
+    return myapi_mcp.create_myapi_mcp_server(
+        myapi_mcp.MyapiMCPHandlers(my_service_api=MyServiceAPI())
+    )
 
 
 async def run_stdio_server() -> None:
     server = new_server()
     async with mcp.server.stdio.stdio_server() as (read_stream, write_stream):
-        await server.run(
-            read_stream,
-            write_stream,
-            server.create_initialization_options(),
-        )
+        await server.run(read_stream, write_stream, server.create_initialization_options())
 
 
 def main() -> None:
@@ -176,15 +184,14 @@ if __name__ == "__main__":
 
 ## Key Notes
 
-- In protobuf mode, generated dataclasses, `UNSET`, and dataclass mapper helpers are omitted
-- Runtime validation, ProtoJSON parsing, output validation, structured content, tool names, annotations, icons, and execution metadata are still generator-owned
-- Handler types are raw `*_pb2` message classes from the standard protobuf Python generator
-- For protobuf-only projects, `python_handler: protobuf` writes the raw handler sidecar to the normal `*_mcp.py` path
+- In `protobuf` mode, generated dataclasses, `UNSET`, and dataclass mapper helpers are omitted; check optional presence via `req.HasField("note")`.
+- Input/output JSON Schema validation, ProtoJSON conversion, `structuredContent`, prompts, resources, server factory, and HTTP/OAuth remain identical.
+- `python_handler: protobuf` writes directly to `*_mcp.py`.
 
 ## Run
 
 ```bash
-python server.py
+.venv/bin/python server.py
 ```
 
 Generated tool names: `myapi_CreateItem`, `myapi_Health`.

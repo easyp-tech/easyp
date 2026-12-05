@@ -6,8 +6,8 @@ In v1 a project has four files, each with one job:
 |---|---|---|---|
 | `protobuf.mod` | Module identity, source roots, dependencies, local replacements | Text (Go-mod-like) | `easyp init`, `easyp get`, `easyp mod tidy/update`, by hand |
 | `protobuf.lock` | Exact commit + content hash of every Git dependency | YAML | `easyp get`, `easyp mod tidy/update`, `easyp migrate` — **never by hand** |
-| `easyp.yaml` | Producer policy: lint and breaking checks | YAML | `easyp init`, by hand |
-| `easyp.gen.yaml` | Consumer generation: targets, plugins, managed mode | YAML | `easyp init`, by hand |
+| `easyp.yaml` (or `*.easyp.yaml`) | Producer policy: lint and breaking checks (named profiles use `*.easyp.yaml`) | YAML | `easyp init`, by hand |
+| `easyp.gen.yaml` (or `*.easyp.gen.yaml`) | Consumer generation: targets, plugins, managed mode (named profiles use `*.easyp.gen.yaml`) | YAML | `easyp init`, by hand |
 
 Commit all four. Validate with `easyp validate-config`, which checks the whole tree recursively. JSON Schemas for the YAML files come from `easyp schema-gen --out-dir schemas`.
 
@@ -96,12 +96,12 @@ linters:
     - UNARY_RPC
   disable:                     # rules or groups to switch off
     - SERVICE_SUFFIX
-  allow_comment_ignores: true  # honour // easyp:off / // easyp:on (default: true)
+  allow_comment_ignores: true  # honour // easyp:disable / // easyp:enable (default: true)
   extends: ./.policies/lint.yaml   # optional base policy for this section
 
 linters-settings:
   ENUM_ZERO_VALUE_SUFFIX:
-    suffix: _UNSPECIFIED       # NONE = no suffix required
+    suffix: _UNSPECIFIED       # default is NONE; set _UNSPECIFIED explicitly for Google/buf style
   SERVICE_SUFFIX:
     suffix: Service
 
@@ -125,10 +125,10 @@ Presets (`linters.default`):
 
 | Preset | Rules |
 |---|---|
-| `MINIMAL` | 4 package-layout rules |
-| `BASIC` | MINIMAL + 20 naming/import rules |
-| `STANDARD` | BASIC + 8 API-shape rules: enum prefix and zero suffix, file names, RPC request/response names, package version suffix, service suffix |
-| `COMMENTS` | STANDARD + 7 comment rules |
+| `MINIMAL` | 5 package-layout and import-cycle rules (`PACKAGE_NO_IMPORT_CYCLE` included) |
+| `BASIC` | MINIMAL + 22 naming, import, syntax (`SYNTAX_SPECIFIED`), field (`FIELD_NOT_REQUIRED`), and package-option rules (27 total) |
+| `STANDARD` | BASIC + 8 API-shape rules: enum prefix and zero suffix, file names, RPC request/response names, package version suffix, service suffix (35 total) |
+| `COMMENTS` | STANDARD + 7 comment rules (42 total) |
 
 `UNARY_RPC` (no client or server streaming) is never in a preset; add it via `enable`. Rule details are in [lint-rules.md](./lint-rules.md).
 
@@ -142,7 +142,7 @@ Presets (`linters.default`):
 - `./path.yaml` or a directory, meaning the `easyp.yaml` inside it;
 - `module#path/in/module.yaml` for a policy shipped in a declared, locked dependency.
 
-**Policy discovery.** `lint`/`breaking` use the nearest ancestor `easyp.yaml`. Descendant `easyp.yaml` files apply to their own subtrees. Pass `easyp lint --config path/easyp.yaml` when several independent policies exist.
+**Policy discovery.** `lint`/`breaking` use the nearest ancestor `easyp.yaml`. Descendant `easyp.yaml` files apply to their own subtrees. Pass command-local `--config <file>` (e.g. `easyp lint --config strict.easyp.yaml`) when selecting a named profile or when several independent policies exist.
 
 ## easyp.gen.yaml — generation
 
@@ -200,7 +200,7 @@ Plugin rules:
 Generation rules:
 - Dependencies are available for imports, but are generated only when listed in `generate.modules`.
 - `managed` has the same shape as in v0: `enabled`, `disable[]` selectors (`module`, `package`, `path`, `file_option`, `field_option`, `field`), and `override[]` (`file_option` or `field_option` + `value`, optionally scoped).
-- `easyp generate` picks the nearest ancestor `easyp.gen.yaml`. `--project DIR` (repeatable) selects others; `--all` runs every one below the working directory.
+- `easyp generate` picks the nearest ancestor `easyp.gen.yaml`. `--config FILE` selects one named profile (such as `private.easyp.gen.yaml`, exclusive with `--project`/`--all`); `--project DIR` (repeatable) selects other project directories; `--all` runs every `easyp.gen.yaml` below the working directory.
 
 ## Layouts
 

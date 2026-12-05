@@ -2,7 +2,7 @@
 
 Principles for v1 pipelines:
 
-- **Pin the exact EasyP version** (`v1.0.0`), not `latest` or `@latest`: a release must not change CI results by itself.
+- **Pin the exact EasyP version.** Until `v1.0.0` is tagged, `latest` and `@latest` still mean `v0.17.0`; pin `v1.0.0` once published, a commit from `main`, or a nightly tag (`v1.0.0-nightly.20261014.1`).
 - **Use `--frozen`.** It is never enabled automatically, not even when `CI=true`. With it, CI uses the committed `protobuf.mod` + `protobuf.lock` exactly and fails if they are stale, instead of re-resolving.
 - **Commit `protobuf.mod` and `protobuf.lock`.** A module without dependencies needs an empty lock (`modules: []`).
 - **Breaking needs history.** Use `fetch-depth: 0`.
@@ -18,13 +18,9 @@ easyp --frozen generate && git diff --exit-code     # generated code is up to da
 
 ## GitHub Actions — official actions
 
-[easyp-tech/actions](https://github.com/easyp-tech/actions) run the Docker image `ghcr.io/easyp-tech/easyp:<version>`. They take these inputs:
-- `version`: the image tag;
-- `directory`: passed as `--path`;
-- `config`: passed as the global `--cfg`, which newer v1 nightlies removed; leave it unset with v1 images until the actions pass `--config` after the command;
-- `against`: breaking only, default `origin/main`.
+[easyp-tech/actions](https://github.com/easyp-tech/actions) install and cache SHA-256-verified native EasyP binaries across Linux, macOS, and Windows runners (`setup`, `validate-config`, `lint`, `breaking`, `generate`). Once `setup` runs, subsequent actions in the same job reuse the installed binary automatically; `--frozen` defaults to `auto` (enabled whenever `protobuf.lock` exists) and `mod download` is skipped cleanly when a v1 repository has no `protobuf.mod`.
 
-Each action runs `mod download`, then `lint` or `breaking`. **Always set `version`.** The default is `latest`, which is v0.
+**Always pin `version` explicitly** (`v1.0.0-nightly.20261014.1` pre-GA, or `v1.0.0` once tagged).
 
 ```yaml
 name: easyp
@@ -37,40 +33,45 @@ permissions:
   contents: read
 
 env:
-  EASYP_VERSION: v1.0.0
+  EASYP_VERSION: v1.0.0-nightly.20261014.1   # or v1.0.0 once GA
 
 jobs:
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: easyp-tech/actions/lint@v1
-        with:
-          version: ${{ env.EASYP_VERSION }}
-          directory: proto
-
-  breaking:
-    if: github.event_name == 'pull_request'
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: easyp-tech/actions/breaking@v1
+
+      - uses: easyp-tech/actions/setup@v1
         with:
           version: ${{ env.EASYP_VERSION }}
+
+      - uses: easyp-tech/actions/validate-config@v1
+
+      - uses: easyp-tech/actions/lint@v1
+        with:
+          directory: proto
+
+      - if: github.event_name == 'pull_request'
+        uses: easyp-tech/actions/breaking@v1
+        with:
           directory: proto
           against: origin/${{ github.base_ref }}
+
+      - uses: easyp-tech/actions/generate@v1
+        with:
+          check-path: gen
 ```
 
-## GitHub Actions — direct binary (with generation check and cache)
+## GitHub Actions — direct CLI via `install.sh` (no Go required)
 
 ```yaml
 name: proto
 on: [push, pull_request]
 
 env:
-  EASYP_VERSION: v1.0.0
+  EASYP_VERSION: v1.0.0-nightly.20261014.1   # or v1.0.0 once GA
 
 jobs:
   proto:
@@ -79,24 +80,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26'
       - uses: actions/cache@v4
         with:
           path: ~/.easyp/v1
           key: easyp-${{ env.EASYP_VERSION }}-${{ hashFiles('**/protobuf.lock') }}
       - name: Install EasyP
-        run: go install "github.com/easyp-tech/easyp/cmd/easyp@${EASYP_VERSION}"
+        run: curl -fsSL https://easyp.tech/install.sh | sudo sh -s -- -b /usr/local/bin "${EASYP_VERSION}"
       - run: easyp validate-config --format text
-      - run: easyp --frozen mod download
-      - run: easyp --frozen lint
+      - run: easyp mod download --frozen
+      - run: easyp lint --frozen
       - name: Breaking
         if: github.event_name == 'pull_request'
-        run: easyp --frozen breaking --against "origin/${{ github.base_ref }}"
+        run: easyp breaking --frozen --against "origin/${{ github.base_ref }}"
       - name: Generated code is up to date
         run: |
-          easyp --frozen generate        # add --all for multi-project repos
+          easyp generate --frozen        # add --all for multi-project repos
           git diff --exit-code
 ```
 
@@ -104,9 +102,43 @@ Local plugins (`name: go`, `name: go-grpc`) must be on `PATH` in the job. Instal
 
 ## GitLab CI
 
+Include the reusable EasyP v1 template from any GitLab CE/EE or GitLab.com instance (or mirror `easyp-tech/actions` for GitLab 16+ CI/CD Components in `templates/`):
+
+```yaml
+include:
+  - remote: 'https://easyp.tech/ci/gitlab.yml'
+
+variables:
+  EASYP_VERSION: "v1.0.0-nightly.20261014.1"   # or "v1.0.0" once GA
+  EASYP_PROTO_PATH: "proto"
+  EASYP_GEN_CHECK_PATH: "gen"
+
+stages: [validate]
+
+proto:validate-config:
+  stage: validate
+  extends: .easyp:validate-config
+
+proto:lint:
+  stage: validate
+  extends: .easyp:lint
+
+proto:breaking:
+  stage: validate
+  extends: .easyp:breaking
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+proto:generate:
+  stage: validate
+  extends: .easyp:generate
+```
+
+Or inline explicit jobs without remote includes (note: the official image installs the binary at `/easyp`, so add `/` to `PATH`):
+
 ```yaml
 variables:
-  EASYP_IMAGE: ghcr.io/easyp-tech/easyp:v1.0.0
+  EASYP_IMAGE: ghcr.io/easyp-tech/easyp:v1.0.0-nightly.20261014.1   # or :v1.0.0 once GA
   EASYPPATH: $CI_PROJECT_DIR/.easyp
 
 .easyp:
@@ -118,12 +150,13 @@ variables:
       files: [protobuf.lock]
     paths: [.easyp/v1]
   before_script:
-    - easyp --frozen mod download
+    - export PATH="/:$PATH"
+    - '[ -f protobuf.mod ] && easyp mod download --frozen || true'
 
 proto-lint:
   extends: .easyp
   script:
-    - easyp --frozen lint
+    - easyp lint --frozen
 
 proto-breaking:
   extends: .easyp
@@ -133,7 +166,7 @@ proto-breaking:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   script:
     - git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
-    - easyp --frozen breaking --against "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - easyp breaking --frozen --against "refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
 ```
 
 ## Makefile / Taskfile
@@ -178,14 +211,14 @@ fi
 ```bash
 docker run --rm -v "$PWD:/workspace" -w /workspace \
   -e EASYPPATH=/workspace/.easyp \
-  ghcr.io/easyp-tech/easyp:v1.0.0 --frozen lint
+  ghcr.io/easyp-tech/easyp:v1.0.0-nightly.20261014.1 --frozen lint
 ```
 
 ## Migrating a v0 pipeline
 
 | v0 | v1 |
 |---|---|
-| `version: v0.x` / image `:v0.x` / `@latest` | the exact v1 tag (`v1.0.0`) |
+| `version: v0.x` / image `:v0.x` / `@latest` | the exact nightly tag |
 | `easyp mod download` | `easyp --frozen mod download` |
 | `easyp generate -p proto -r .` | `easyp --frozen generate` (`--project` / `--all`) |
 | cache path `~/.easyp`, key `easyp.lock` | path `~/.easyp/v1`, key `protobuf.lock` |

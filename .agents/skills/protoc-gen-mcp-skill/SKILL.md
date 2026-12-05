@@ -1,41 +1,78 @@
 ---
 name: protoc-gen-mcp-skill
-description: "Build MCP servers from protobuf definitions using protoc-gen-mcp and easyp. Use when: creating an MCP server, generating MCP tools from proto files, building a proto-first MCP server in Go, Python, Java, Kotlin, TypeScript, or JavaScript, configuring easyp (v1: protobuf.mod, easyp.yaml, easyp.gen.yaml) for MCP generation, migrating an existing easyp v0 setup, adding MCP tool annotations to protobuf services, implementing MCP tool handlers, setting up ProtoJSON-based MCP tools, or any task involving protobuf-to-MCP code generation. Also use when the user mentions protoc-gen-mcp, mcp proto, proto mcp server, easyp mcp, or wants type-safe MCP bindings from .proto files."
+description: "Build proto-first Model Context Protocol (MCP) servers from .proto definitions using protoc-gen-mcp v1.1.0 and EasyP v1 across Go, Python, Java, Kotlin, TypeScript (and compiled JavaScript), and Swift. Use whenever creating or updating an MCP server from protobuf, defining MCP tools, prompts, or resources (static URI, RFC 6570 URI templates, raw text/markdown/blob content_field, embedded source_file), declaring a file-level MCP server factory (option (mcp.options.v1.server)), exposing stateless Streamable HTTP with OAuth 2.1 / RS256 JWKS and per-tool required_scopes, configuring MCP Apps UI resources (ui://, CSP), wiring EasyP v1 (protobuf.mod, easyp.yaml, easyp.gen.yaml) for protoc-gen-mcp, or debugging ProtoJSON schemas and runtime packages. Don't use for general non-MCP protobuf linting, breaking-change checks, or v0-to-v1 EasyP migration (use protobuf-expert-skill), or hand-written MCP servers that do not use .proto definitions."
 ---
 
 # protoc-gen-mcp — Proto-First MCP Server Generator
 
-Generate type-safe MCP tool bindings from annotated protobuf services for **Go, Python, Java, Kotlin, and TypeScript**. JavaScript projects consume compiled TypeScript output. Protobuf is the source of truth: define your service once in `.proto`, generate language-specific protobuf types and MCP sidecars, implement the handler interface, and serve.
+Generate type-safe **Tools**, **Prompts**, **Resources**, file-scoped **Server Factories**, **MCP Apps UI** metadata, and **Stateless Streamable HTTP + OAuth 2.1 / JWKS** handlers from `proto3` definitions for **Go, Python, Java, Kotlin, TypeScript, and Swift** (JavaScript consumes compiled TypeScript `.js` + `.d.ts`).
 
-## When to Use
-
-- Building a new MCP server and want type-safe, schema-validated tools
-- Already have protobuf services and want to expose them as MCP tools
-- Need JSON Schema validation on MCP tool inputs derived from proto definitions
-- Want ProtoJSON as the wire format for MCP tool requests and responses
-- Targeting Go, Python, Java, Kotlin, TypeScript, or JavaScript runtimes
+Protobuf is the single source of truth: the generated code validates incoming arguments and outgoing payloads against ProtoJSON JSON Schema before invoking your typed handlers, returning both `structuredContent` and text content (and mapping handler errors to `isError: true`).
 
 ## Prerequisites
 
-Install [easyp](https://easyp.tech) **v1**, the recommended way to lint and generate. `brew install easyp-tech/tap/easyp` installs it, or with Go:
+### 1. EasyP v1 CLI
+
+Check your installed `easyp` version first:
 
 ```bash
-EASYP_VERSION=v1.0.0   # or the newest from github.com/easyp-tech/easyp/releases
-go install "github.com/easyp-tech/easyp/cmd/easyp@$EASYP_VERSION"
 easyp --version
 ```
 
-EasyP v1 uses three config files plus a lock: `protobuf.mod` (module and dependencies), `easyp.yaml` (lint policy), `easyp.gen.yaml` (plugins) and `protobuf.lock`.
+This workflow targets **EasyP v1** (`protobuf.mod`, `protobuf.lock`, `easyp.yaml`, `easyp.gen.yaml`). While `install.sh` (unpinned) / `brew` / `go install …@latest` still point to v0.17.0, install the latest v1 release or nightly (`v1.0.0` once GA, or `v1.0.0-nightly.20261014.1` — check `github.com/easyp-tech/easyp/releases`):
 
-**Existing project with a v0 `easyp.yaml`** (top-level `deps:`, `lint.use`, `generate.inputs`), or easyp failing with `legacy EasyP configuration detected`? Migrate first with `easyp migrate`. Follow the step-by-step procedure in the [protobuf-expert-skill](https://github.com/easyp-tech/protobuf-expert-skill) (`references/migration-v0-to-v1.md`).
+```bash
+EASYP_VERSION=v1.0.0-nightly.20261014.1
+curl -fsSL https://easyp.tech/install.sh | sh -s -- "$EASYP_VERSION"
+# or from source with Go 1.26.6+:
+go install "github.com/easyp-tech/easyp/cmd/easyp@$EASYP_VERSION"
+```
 
-See https://easyp.tech/docs for full documentation.
+If the project already has a legacy v0 `easyp.yaml` (top-level `deps:`, `lint.use`, `generate.inputs`) and `easyp` exits with `legacy EasyP configuration detected`, migrate first with `easyp migrate` using [protobuf-expert-skill](https://github.com/easyp-tech/protobuf-expert-skill).
+
+### 2. Pin `protoc-gen-mcp v1.1.0` Consistently
+
+Keep the `require` version in `protobuf.mod` identical to the `@v1.1.0` plugin version in `easyp.gen.yaml` (or preinstall via `curl -fsSL https://easyp.tech/install-mcp.sh | sh -s -- v1.1.0` / `go install github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v1.1.0` and use `name: mcp` in `easyp.gen.yaml`) so `mcp/options/v1/options.proto` and the generated runtime calls never drift.
+
+Protos used only for Python, Java, Kotlin, TypeScript, or Swift do **not** require `option go_package` — the generator synthesizes internal protogen metadata automatically.
+
+## Target Languages & Runtime Packages (`v1.1.0`)
+
+Generated code imports a companion runtime versioned with the plugin (`v1.1.0`) alongside each language's official MCP SDK.
+
+> **Registry availability note:** The Python, TypeScript, and JVM runtimes are **not published to PyPI, npm, or Maven Central yet**. Install Python and npm runtimes straight from the GitHub Release assets, build JVM runtimes to `mavenLocal()` from the `v1.1.0` tag, and resolve Go and Swift runtimes directly from GitHub by tag.
+
+| Language | Example | Runtime (`v1.1.0`) & Official MCP SDK |
+|---|---|---|
+| **Go** (`lang=go`, default) | [examples/go](examples/go/README.md) | `github.com/easyp-tech/protoc-gen-mcp v1.1.0` (`mcpruntime`), `github.com/modelcontextprotocol/go-sdk v1.8.0` (Go 1.26+) |
+| **Python** (`dataclass` default) | [examples/python/dataclass](examples/python/dataclass/README.md) | `mcp>=1.30,<2`, `protobuf>=6,<7`, `jsonschema>=4,<5`, `uvicorn` (for HTTP), plus release wheel `protoc_gen_mcp_runtime-1.1.0-py3-none-any.whl` |
+| **Python** (`protobuf`) | [examples/python/protobuf](examples/python/protobuf/README.md) | Same runtime; handlers take raw `*_pb2` classes (no dataclass layer) |
+| **Python** (`dataclass+protobuf`) | [examples/python/dataclass-protobuf](examples/python/dataclass-protobuf/README.md) | Same runtime; emits both `*_mcp.py` (dataclass) and `*_mcp_pb.py` (raw `*_pb2`) |
+| **Java** (`lang=java`) | [examples/java](examples/java/README.md) | `tech.easyp:protoc-gen-mcp-runtime:1.1.0` (+ `-oauth:1.1.0` via `gradle -p runtime/jvm publishToMavenLocal`), `io.modelcontextprotocol.sdk:mcp:1.1.1`, `protobuf-java:4.34.1`, `protobuf-java-util:4.34.1` (JDK 17+) |
+| **Kotlin** (`lang=kotlin`) | [examples/kotlin](examples/kotlin/README.md) | `tech.easyp:protoc-gen-mcp-runtime-kotlin:1.1.0`, `io.modelcontextprotocol:kotlin-sdk-server:0.11.1`, `protobuf-java` + `protobuf-kotlin` + `protobuf-java-util` `4.34.1`, `json-schema-validator:1.5.9`, Ktor (for HTTP) |
+| **TypeScript** (`lang=typescript`) | [examples/typescript](examples/typescript/README.md) | `@easyp-tech/protoc-gen-mcp-runtime` (release tarball `easyp-tech-protoc-gen-mcp-runtime-1.1.0.tgz`), peer deps `@modelcontextprotocol/sdk@1.29.0`, `@bufbuild/protobuf@2.12.0`, `ajv@8.20.0`, `@bufbuild/protoc-gen-es@2.12.0` |
+| **JavaScript** (compiled TS) | [examples/javascript](examples/javascript/README.md) | Consumes compiled TypeScript `.js` + `.d.ts` output (no `lang=javascript`) |
+| **Swift** (`lang=swift`) | [examples/swift](examples/swift/README.md) | SwiftPM `.package(url: "https://github.com/easyp-tech/protoc-gen-mcp.git", from: "1.1.0")` products `ProtocGenMCPRuntime` + `ProtocGenMCPHTTP`, `modelcontextprotocol/swift-sdk` `0.12.1+`, `apple/swift-protobuf` `1.39.0+` (Swift 6.2+) |
+
+Direct release runtime install commands (`v1.1.0`):
+
+```bash
+# Python runtime wheel
+pip install https://github.com/easyp-tech/protoc-gen-mcp/releases/download/v1.1.0/protoc_gen_mcp_runtime-1.1.0-py3-none-any.whl
+
+# TypeScript / Node runtime tarball
+npm install https://github.com/easyp-tech/protoc-gen-mcp/releases/download/v1.1.0/easyp-tech-protoc-gen-mcp-runtime-1.1.0.tgz
+
+# JVM runtimes (from a v1.1.0 checkout, then add mavenLocal() in build.gradle.kts)
+git clone --branch v1.1.0 --depth 1 https://github.com/easyp-tech/protoc-gen-mcp.git /tmp/protoc-gen-mcp
+gradle -p /tmp/protoc-gen-mcp/runtime/jvm publishToMavenLocal
+```
 
 ## Step-by-Step Workflow
 
-### Step 1: Define Your Proto Service
+### Step 1: Model Your Server, Tools, Prompts, and Resources in `.proto`
 
-Create a `.proto` file with service, methods, and MCP annotations using `mcp/options/v1/options.proto`:
+Import `mcp/options/v1/options.proto`. Use `option (mcp.options.v1.server)` on the file whenever you want a generated server factory (wiring tools, prompts, resources, MCP Apps capabilities, and optional OAuth/HTTP in one call):
 
 ```proto
 syntax = "proto3";
@@ -45,27 +82,39 @@ package myapi.v1;
 option go_package = "github.com/you/myproject/myapi/v1;myapiv1";
 
 import "mcp/options/v1/options.proto";
-import "google/protobuf/empty.proto";
+
+option (mcp.options.v1.server) = {
+  name: "myapi-mcp"
+  version: "v1.0.0"
+  // Optional: add oauth: { ... } for Stateless Streamable HTTP protection.
+};
 
 service MyServiceAPI {
   option (mcp.options.v1.service) = {
     namespace: "myapi"
-    description: "My tools exposed as MCP tools."
+    description: "Manage items."
   };
 
   rpc CreateItem(CreateItemRequest) returns (CreateItemResponse) {
     option (mcp.options.v1.method) = {
       title: "Create item"
-      description: "Create a new item with validation."
-      annotations: { read_only_hint: false }
+      description: "Create a new item."
+      annotations: {
+        read_only_hint: false
+        destructive_hint: false
+      }
+      required_scopes: ["items:write"]
     };
   }
 
-  rpc Health(google.protobuf.Empty) returns (HealthResponse) {
+  rpc Health(HealthRequest) returns (HealthResponse) {
     option (mcp.options.v1.method) = {
       title: "Health check"
       description: "Verify the server is alive."
-      annotations: { read_only_hint: true }
+      annotations: {
+        read_only_hint: true
+        idempotent_hint: true
+      }
     };
   }
 }
@@ -79,7 +128,7 @@ message CreateItemRequest {
   }];
 
   int32 count = 2 [(mcp.options.v1.field) = {
-    default_value: { integer_value: 1 }
+    default_value: { number_value: 1 }
     minimum: 1
     maximum: 1000
   }];
@@ -92,165 +141,104 @@ message CreateItemRequest {
   optional string note = 4;
 }
 
-message CreateItemResponse {
+message CreateItemResponse { string id = 1; }
+message HealthRequest {}
+message HealthResponse { string status = 1; }
+
+// MCP Resource (RFC 6570 template; use `uri` instead of `uri_template` for static resources)
+message ItemResource {
+  option (mcp.options.v1.resource) = {
+    uri_template: "myapi://items/{id}"
+    name: "item"
+    description: "Read a stored item by ID."
+  };
   string id = 1;
+  string name = 2;
 }
 
-message HealthResponse {
-  string status = 1;
+// MCP Prompt (flat scalar / optional fields only — no nested messages, repeated, map, or oneof)
+message ReviewItemPrompt {
+  option (mcp.options.v1.prompt) = {
+    name: "review_item"
+    title: "Review item"
+    description: "Review an item and suggest improvements."
+  };
+  string item_id = 1;
+  optional string focus = 2;
 }
 ```
 
-### Step 2: Choose Your Language
+### Step 2: Configure EasyP v1 and Generate
 
-Each language has its own EasyP configuration (`protobuf.mod`, `easyp.yaml`, `easyp.gen.yaml`) and handler pattern. See the examples:
-
-| Language | Example | Handler Style |
-|---|---|---|
-| Go | [examples/go](examples/go/README.md) | `<Service>ToolHandler` interface |
-| Python (dataclass) | [examples/python/dataclass](examples/python/dataclass/README.md) | Dataclasses from `*_mcp.py` |
-| Python (protobuf) | [examples/python/protobuf](examples/python/protobuf/README.md) | Raw `*_pb2` classes |
-| Python (dataclass+protobuf) | [examples/python/dataclass-protobuf](examples/python/dataclass-protobuf/README.md) | Both surfaces side by side |
-| Java | [examples/java](examples/java/README.md) | Nested `<Service>ToolHandler` in `*Mcp.java` |
-| Kotlin | [examples/kotlin](examples/kotlin/README.md) | `<Service>ToolHandler` interface |
-| TypeScript | [examples/typescript](examples/typescript/README.md) | `<Service>ToolHandler` interface |
-| JavaScript | [examples/javascript](examples/javascript/README.md) | Compiled TS output + JSDoc types |
-
-### Step 3: Generate Code
+Create `protobuf.mod`, `easyp.yaml`, and `easyp.gen.yaml` following your target language example linked above, then run:
 
 ```bash
-easyp mod tidy           # first run / after editing protobuf.mod: resolve protoc-gen-mcp and write protobuf.lock
+easyp mod tidy           # resolves github.com/easyp-tech/protoc-gen-mcp v1.1.0 and writes protobuf.lock
 easyp validate-config
 easyp lint
 easyp generate           # targets come from easyp.gen.yaml (generate.paths); v1 has no -p/-r flags
 ```
 
-In CI use the committed lock exactly: `easyp --frozen mod download && easyp --frozen generate && git diff --exit-code`.
+In CI, enforce lock reproducibility with:
 
-The `mcp/options/v1/options.proto` import comes from the `require github.com/easyp-tech/protoc-gen-mcp vX.Y.Z` line in `protobuf.mod`. Keep that version equal to the `protoc-gen-mcp@vX.Y.Z` used in the plugin `command`.
+```bash
+easyp --frozen mod download && easyp --frozen generate && git diff --exit-code
+```
 
-### Step 4: Implement the Handler and Serve
+### Step 3: Implement Handlers & Serve (Stdio or Stateless HTTP)
 
-Follow the language-specific example linked above.
+Every target generates file-scoped registration helpers and (when `option (mcp.options.v1.server)` or MCP Apps is present) a typed server factory `<File>MCPHandlers` + HTTP handler factory (`<File>` is the CamelCase proto basename, e.g., `myapi.proto` → `Myapi`):
 
-## Key Concepts
+| Target | Tools | Prompts / Resources | Server Factory | Stateless HTTP (+ OAuth) |
+|---|---|---|---|---|
+| **Go** | `Register<Svc>Tools(s, impl, opts...)` | `Register<File>Prompts` / `Register<File>Resources(ctx, ...)` | `New<File>MCPServer(ctx, handlers)` | `New<File>MCPHTTPHandler(server, verifier)` (`net/http`) |
+| **Python** | `register_<svc>_tools(s, impl, *, namespace=None)` | `register_<file>_prompts` / `register_<file>_resources` | `create_<file>_mcp_server(handlers)` | `create_<file>_mcp_http_app(server, verifier=None)` (ASGI / `uvicorn`) |
+| **Java** | `<File>Mcp.register<Svc>Tools(tp, impl, ns)` | `<File>Mcp.register<File>Prompts` / `Resources` | `<File>Mcp.install<File>MCPServer(tp, handlers)` | `<File>Mcp.new<File>MCPHttpServlet(httpServer, verifier)` (Jakarta Servlet 6) |
+| **Kotlin** | `register<Svc>Tools(s, impl, ns)` | `register<File>Prompts` / `suspend register<File>Resources` | `suspend new<File>MCPServer(handlers)` | `Application.install<File>MCPHttp(handlers, verifier)` (Ktor) |
+| **TypeScript** | `register<Svc>Tools(s, impl, ns?)` | `register<File>Prompts` / `register<File>Resources` | `create<File>MCPServer(handlers)` | `create<File>MCPHttpHandler(handlers, verifier?)` (`node:http` / Express) |
+| **Swift** | `register<Svc>Tools(s, impl, namespace:) async throws` | `register<File>Prompts` / `Resources` (`async throws`) | `new<File>MCPServer(handlers) async throws` | `new<File>MCPHTTPHandler(handlers, verifier:)` (Hummingbird / Vapor / NIO) |
 
-### Tool Naming
+Open the matching [examples/\<lang\>/README.md](examples/go/README.md) for copy-paste build configs, exact context parameter types, and runnable stdio + HTTP server code.
 
-Generated tool names follow the pattern `{namespace}_{MethodName}`. Dots in the namespace are normalized to underscores. Override the method segment with `mcp.options.v1.method.name`.
+## Core Design Rules & Gotchas
 
-### Requiredness Policy
+### Tool Naming & Requiredness
+- Tool names join `{namespace}_{MethodName}` with dots normalized to underscores. Override the method segment with `mcp.options.v1.method.name`.
+- **Requiredness comes strictly from `proto3` syntax** — `FieldOptions` has **no** `optional` or `required` override:
+  - Singular field without `optional` → **required**.
+  - `proto3 optional`, `repeated`, `map`, and `oneof` → **not required**, nullable (accepts explicit JSON `null`).
+  - Set `option (mcp.options.v1.oneof) = { required: true };` to require exactly one `oneof` variant.
+- **Tool annotations:** `destructive_hint` and `open_world_hint` are `optional bool`; omitted hints stay omitted, and MCP clients default them to `true`. Explicitly set `destructive_hint: false` on non-destructive mutations.
 
-Requiredness in generated MCP JSON Schema is determined by proto3 syntax:
+### Resources: ProtoJSON vs Raw `content_field` vs Embedded `source_file`
+- Set **exactly one** of `uri` (static → `Read<Msg>` handler) or `uri_template` (RFC 6570 `{param}` → `List<Msg>s` + `Read<Msg>` handler receiving percent-decoded parameters).
+- Default `mime_type` is `application/json` (whole message serialized as ProtoJSON).
+- For non-JSON MIME types (`text/plain`, `text/markdown`, `text/html;profile=mcp-app`, `application/octet-stream`), set `content_field: "<proto_field_name>"` pointing to a singular `string` (MCP text) or `bytes` (MCP blob) field.
+- For static files on disk, set `source_file: "relative/path"` (mutually exclusive with `content_field`, static `uri` only). **Go** embeds it via `go:embed` with no handler method required; **Python, Java, Kotlin, TypeScript, and Swift** read it through a generated handler method returning the file body.
 
-| Proto Pattern | Required? |
-|---|---|
-| `string name = 1` (singular, no `optional`) | YES |
-| `optional string name = 1` | NO |
-| `repeated string names = 1` | NO |
-| `map<string, string> m = 1` | NO |
-| `oneof choice { ... }` | NO (unless `mcp.options.v1.oneof.required = true`) |
+### OAuth 2.1 / JWKS & Security Invariants
+- Declaring `option (mcp.options.v1.server).oauth` enables RFC 9728 protected-resource metadata (`/.well-known/oauth-protected-resource[...path]`), `401` bearer challenges, per-tool `required_scopes` HTTP `403 insufficient_scope` step-up before dispatch, in-call scope guards on stdio, and built-in RS256 JWKS verification (passing `verifier == nil/None/null/undefined` uses the JWKS verifier; pass a custom verifier for opaque or loopback dev tokens).
+- **Never put bearer tokens, client secrets, or private keys in `.proto` options.**
+- `resource_url`, `issuer`, `jwks_uri`, and `authorization_servers` must be **HTTPS** URLs; `mcp_path` cannot be `/` or under `/.well-known/`.
 
-Fields that are not required accept explicit JSON `null`.
+### MCP Apps UI
+- Link a tool via `method.app_ui: { resource_uri: "ui://...", visibility: ["model", "app"] }` and declare a matching `ui://` resource with `mime_type: "text/html;profile=mcp-app"` and optional `app_ui` (`csp`, `permissions`, `domain`, `prefers_border`).
+- Apps capability is auto-enabled when `app_ui` or `text/html;profile=mcp-app` is present (opt out via `server.apps: { enabled: false }`). Kotlin SDK 0.11 and Java stdio advertise Apps under `capabilities.experimental`; Go, Python, TypeScript, Swift, and Java HTTP use `capabilities.extensions`.
 
-### ProtoJSON Contract
-
-MCP tool I/O uses ProtoJSON encoding. Key differences from plain JSON:
-
-- `int64`/`uint64` are JSON **strings**, not numbers
-- `float`/`double` accept `"NaN"`, `"Infinity"`, `"-Infinity"` as strings
-- `bytes` use base64 encoding
-- Enums use string names (e.g., `"FORECAST_MODE_DAILY"`)
-- `Timestamp` → RFC 3339 string, `Duration` → `"3.5s"`, `FieldMask` → `"field1,field2"`
-
-### Supported Protobuf Features
-
-- Scalars, enums, nested messages, repeated, maps, `oneof`, `optional`
-- Recursive messages via `$defs`/`$ref`
-- Well-known types: `Any`, `Empty`, `Timestamp`, `Duration`, `FieldMask`,
-  `Struct`, `Value`, `ListValue`, and all scalar wrapper types
-
-### Fail-Fast Rules
-
+### Fail-Fast Generation Errors
 The generator rejects at generation time (not runtime):
-- Proto2 syntax
+- `proto2` syntax
 - Streaming RPCs (client, server, or bidirectional)
-- Unsupported `google.protobuf.*` types
+- Unsupported `google.protobuf.*` types (only the 17 supported WKTs work; see `references/schema-mapping.md`)
+- Nested messages, `repeated`, `map`, or `oneof` fields inside a `prompt` message
+- `TASK_SUPPORT_REQUIRED` on **Go** and **Swift** targets (their SDKs lack Tasks lifecycle support)
+- Repeated template parameters in `uri_template`, non-HTTPS OAuth URLs, root/reserved `mcp_path`, or icon `theme` values other than `"light"` / `"dark"`
 
-## Quick Proto Options Reference
-
-```proto
-import "mcp/options/v1/options.proto";
-
-// Service: namespace prefix, description, icons
-option (mcp.options.v1.service) = {
-  namespace: "myapi"
-  description: "My API tools."
-};
-
-// Method: tool name, title, description, visibility, agent hints
-option (mcp.options.v1.method) = {
-  name: "CustomName"
-  title: "Human Title"
-  description: "What this tool does."
-  hidden: true
-  annotations: {
-    read_only_hint: true
-    destructive_hint: false
-    idempotent_hint: true
-  }
-};
-
-// Field: description, examples, defaults, validation constraints
-[(mcp.options.v1.field) = {
-  description: "Field purpose."
-  examples: [{ string_value: "example" }]
-  default_value: { integer_value: 42 }
-  pattern: "^[A-Z]"
-  min_length: 1
-  max_length: 255
-  minimum: 0
-  maximum: 100
-  min_items: 1
-  max_items: 50
-  unique_items: true
-}];
-
-// Oneof: make a oneof group required in the MCP schema
-option (mcp.options.v1.oneof) = { required: true };
-
-// Enum: title and description
-option (mcp.options.v1.enum) = { title: "Status" };
-
-// Enum value: hide sentinel zero-value
-UNSPECIFIED = 0 [(mcp.options.v1.enum_value) = { hidden: true }];
-```
-
-For full options details, read `references/options-reference.md` in this skill.
-
-## Common Patterns
-
-### Hide Internal RPCs
-
-```proto
-rpc InternalDebug(DebugRequest) returns (DebugResponse) {
-  option (mcp.options.v1.method) = { hidden: true };
-};
-```
-
-### Read-Only vs Destructive Tools
-
-```proto
-// Read-only query
-option (mcp.options.v1.method) = {
-  annotations: { read_only_hint: true }
-};
-
-// Destructive mutation
-option (mcp.options.v1.method) = {
-  annotations: { destructive_hint: true }
-};
-```
+### `v1.1.0` Practical Gotchas
+- **Use `number_value` (not `integer_value`) for integer `default_value` and `examples`:** `options.proto` defines `integer_value`, but `v1.1.0`'s schema materializer omits it and silently drops the default/example from JSON Schema. `{ number_value: 20 }` emits `"default": 20` cleanly.
+- **`ExampleObject.properties` proto syntax:** protobuf text-format maps use repeated entries `properties: [{ key: "name" value: { string_value: "Widget" } }]`, **not** JSON braces `properties: { "name": ... }`.
+- **Python `python_handler=dataclass` resources:** every `mcp.options.v1.resource` message must also be referenced by at least one RPC request/response message in the file (otherwise `v1.1.0` fails codegen with `public python type ... not found during render`).
+- **Swift post-build config validation:** after `swift build`, SwiftPM checks out `protoc-gen-mcp` under `.build/checkouts/` (which contains legacy v0 `easyp.yaml` files). Validate with `easyp validate-config --config easyp.yaml` and `--config easyp.gen.yaml` rather than bare `easyp validate-config`.
 
 ## Testing With MCP Inspector
 
@@ -258,19 +246,22 @@ option (mcp.options.v1.method) = {
 # Go
 npx -y @modelcontextprotocol/inspector go run ./cmd/myserver
 
-# Python
-npx -y @modelcontextprotocol/inspector python server.py
+# Python (inside project venv)
+npx -y @modelcontextprotocol/inspector .venv/bin/python server.py
 
 # TypeScript (build first)
 npx -y @modelcontextprotocol/inspector node dist/server.js
 
-# Java/Kotlin (after installDist)
+# Java / Kotlin (after gradle installDist)
 npx -y @modelcontextprotocol/inspector ./build/install/myserver/bin/myserver
+
+# Swift
+npx -y @modelcontextprotocol/inspector swift run
 ```
 
 ## Reference Files
 
-For detailed lookup tables, read these files from this skill directory:
+Read these files in this skill directory for complete schemas and field-by-field option tables:
 
-- `references/options-reference.md` — full MCP proto options with all fields and examples
-- `references/schema-mapping.md` — proto type → JSON Schema mapping, well-known types, nullability rules
+- [references/options-reference.md](references/options-reference.md) — every `mcp.options.v1` extension (`91001`–`91010`): service, method, field, message, enum, oneof, prompt, resource, server, OAuth, MCP Apps
+- [references/schema-mapping.md](references/schema-mapping.md) — Proto3 → JSON Schema mapping, 17 Well-Known Types, ProtoJSON wire encodings, map key patterns, nullability rules

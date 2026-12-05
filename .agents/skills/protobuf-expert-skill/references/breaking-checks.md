@@ -6,6 +6,7 @@
 
 ```bash
 easyp breaking                              # baseline from easyp.yaml (breaking.baseline), else master
+easyp breaking --config strict.easyp.yaml --against main
 easyp breaking --against main               # raw ref on the CLI — no git: prefix
 easyp breaking --path proto --against origin/main
 easyp --format json breaking --against v1.4.0
@@ -13,10 +14,11 @@ easyp --format json breaking --against v1.4.0
 
 - **CI:** needs the baseline in history (`fetch-depth: 0` on GitHub Actions).
 - **Exit codes:**
-  - 0: compatible;
-  - 1: breaking changes, or any error;
-  - 2: ref or repository not found, or missing import.
-- **Baseline still on v0 config** (right after migrating): this works only when the project has no dependencies. Otherwise the baseline compile cannot resolve dependency imports, because the v0 revision has no `protobuf.lock`. Use a v0 `easyp breaking` for that one PR, see [migration-v0-to-v1.md](./migration-v0-to-v1.md#step-7--verify-on-v1).
+  - `0`: compatible;
+  - `1`: breaking changes reported on stdout;
+  - `2`: ref or repository not found, missing import, config, `--frozen`, or operational error;
+  - `130`: interrupted (`SIGINT`/`SIGTERM`).
+- **Baseline still on v0 config** (right after migrating): v1 `breaking` reads and verifies the v0 baseline's committed `easyp.lock` (even under `--frozen`). It fails only when the v0 baseline has missing `easyp.lock` pins or unverifiable legacy local replacements — in that case, rely on the Step 2 v0 `breaking` check for that PR, see [migration-v0-to-v1.md](./migration-v0-to-v1.md#step-7--verify-on-v1).
 
 ## Configuration
 

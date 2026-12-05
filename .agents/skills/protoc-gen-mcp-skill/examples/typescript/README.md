@@ -2,13 +2,19 @@
 
 ## Proto Definition
 
+Save as `proto/myapi.proto`:
+
 ```proto
 syntax = "proto3";
 
 package myapi.v1;
 
 import "mcp/options/v1/options.proto";
-import "google/protobuf/empty.proto";
+
+option (mcp.options.v1.server) = {
+  name: "myapi-mcp"
+  version: "0.1.0"
+};
 
 service MyServiceAPI {
   option (mcp.options.v1.service) = {
@@ -20,15 +26,21 @@ service MyServiceAPI {
     option (mcp.options.v1.method) = {
       title: "Create item"
       description: "Create a new item with validation."
-      annotations: { read_only_hint: false }
+      annotations: {
+        read_only_hint: false
+        destructive_hint: false
+      }
     };
   }
 
-  rpc Health(google.protobuf.Empty) returns (HealthResponse) {
+  rpc Health(HealthRequest) returns (HealthResponse) {
     option (mcp.options.v1.method) = {
       title: "Health check"
       description: "Verify the server is alive."
-      annotations: { read_only_hint: true }
+      annotations: {
+        read_only_hint: true
+        idempotent_hint: true
+      }
     };
   }
 }
@@ -42,7 +54,7 @@ message CreateItemRequest {
   }];
 
   int32 count = 2 [(mcp.options.v1.field) = {
-    default_value: { integer_value: 1 }
+    default_value: { number_value: 1 }
     minimum: 1
     maximum: 1000
   }];
@@ -55,30 +67,44 @@ message CreateItemRequest {
   optional string note = 4;
 }
 
-message CreateItemResponse {
+message CreateItemResponse { string id = 1; }
+message HealthRequest {}
+message HealthResponse { string status = 1; }
+
+message Item {
+  option (mcp.options.v1.resource) = {
+    uri_template: "myapi://items/{id}"
+    name: "item"
+    description: "Read a stored item by ID."
+  };
   string id = 1;
+  string name = 2;
 }
 
-message HealthResponse {
-  string status = 1;
+message ReviewItem {
+  option (mcp.options.v1.prompt) = {
+    name: "review_item"
+    title: "Review item"
+    description: "Review an item by ID."
+  };
+  string item_id = 1;
+  optional string focus = 2;
 }
 ```
 
-## EasyP configuration (v1)
+## EasyP Configuration (v1)
 
-TypeScript requires Protobuf-ES `_pb.ts` files first, then `lang=typescript` MCP sidecar.
+TypeScript generates Protobuf-ES `*_pb.ts` files alongside the `lang=typescript` MCP sidecar.
 
-EasyP v1 splits the configuration into three files. Coming from a v0 `easyp.yaml` with `deps:` / `generate.inputs`? Run `easyp migrate`. See the protobuf-expert-skill migration guide.
-
-`protobuf.mod`, with module identity and dependencies:
+`protobuf.mod`:
 
 ```text
 module github.com/you/myproject
 
-require github.com/easyp-tech/protoc-gen-mcp v0.7.1
+require github.com/easyp-tech/protoc-gen-mcp v1.1.0
 ```
 
-`easyp.yaml`, with the lint policy:
+`easyp.yaml`:
 
 ```yaml
 version: v1
@@ -89,7 +115,7 @@ linters:
   disable: [DIRECTORY_SAME_PACKAGE, PACKAGE_DIRECTORY_MATCH, PACKAGE_SAME_DIRECTORY]
 ```
 
-`easyp.gen.yaml`, with code generation:
+`easyp.gen.yaml`:
 
 ```yaml
 version: v1
@@ -104,23 +130,16 @@ plugins:
     opts:
       target: ts
       import_extension: js
-  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v0.7.1"]
+  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v1.1.0"]
     out: src/generated
     opts:
       paths: source_relative
       lang: typescript
 ```
 
-Run `easyp mod tidy` once to write `protobuf.lock`, and commit it with the other files.
+## `package.json` & Runtime Tarball
 
-## Generated Files
-
-| File | Description |
-|---|---|
-| `src/generated/proto/myapi_pb.ts` | Protobuf-ES message types and schemas |
-| `src/generated/proto/myapi_mcp.ts` | MCP sidecar with `<Service>ToolHandler` interface and `register<Service>Tools()` |
-
-## package.json
+`@easyp-tech/protoc-gen-mcp-runtime` is **not published to npm yet** — install the `1.1.0` tarball directly from the GitHub Release:
 
 ```json
 {
@@ -131,18 +150,20 @@ Run `easyp mod tidy` once to write `protobuf.lock`, and commit it with the other
     "start": "node dist/server.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.29.0",
     "@bufbuild/protobuf": "2.12.0",
+    "@easyp-tech/protoc-gen-mcp-runtime": "https://github.com/easyp-tech/protoc-gen-mcp/releases/download/v1.1.0/easyp-tech-protoc-gen-mcp-runtime-1.1.0.tgz",
+    "@modelcontextprotocol/sdk": "1.29.0",
     "ajv": "8.20.0"
   },
   "devDependencies": {
-    "typescript": "5.7.0",
-    "@bufbuild/protoc-gen-es": "2.12.0"
+    "@bufbuild/protoc-gen-es": "2.12.0",
+    "@types/node": "24.12.2",
+    "typescript": "6.0.3"
   }
 }
 ```
 
-## tsconfig.json
+## `tsconfig.json`
 
 ```json
 {
@@ -160,52 +181,97 @@ Run `easyp mod tidy` once to write `protobuf.lock`, and commit it with the other
 }
 ```
 
-## Handler Implementation
+## Generated Files
+
+| File | Description |
+|---|---|
+| `src/generated/proto/myapi_pb.ts` | Protobuf-ES message types and schemas |
+| `src/generated/proto/myapi_mcp.ts` | Sidecar with `<Service>ToolHandler`, `<File>PromptHandler`, `<File>ResourceHandler`, `<File>MCPHandlers`, `create<File>MCPServer()`, `create<File>MCPHttpHandler()`, and `register*()` |
+
+## Server Implementation (`src/server.ts`)
 
 ```typescript
-import { create } from "@bufbuild/protobuf";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { createServer } from "node:http";
 
+import { create } from "@bufbuild/protobuf";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { ErrorCode, McpError, type GetPromptResult, type Resource } from "@modelcontextprotocol/sdk/types.js";
+
+import {
+  createMyapiMCPHttpHandler,
+  createMyapiMCPServer,
+  type MyServiceAPIToolHandler,
+  type MyapiMCPHandlers,
+  type MyapiPromptHandler,
+  type MyapiResourceHandler,
+  type ToolRequestContext,
+} from "./generated/proto/myapi_mcp.js";
 import {
   CreateItemResponseSchema,
   HealthResponseSchema,
+  ItemSchema,
+  type CreateItemRequest,
+  type CreateItemResponse,
+  type HealthRequest,
+  type HealthResponse,
+  type Item,
 } from "./generated/proto/myapi_pb.js";
-import {
-  type MyServiceAPIToolHandler,
-  type ToolRequestContext,
-  registerMyServiceAPITools,
-} from "./generated/proto/myapi_mcp.js";
 
-class MyServiceAPI implements MyServiceAPIToolHandler {
-  createItem(_ctx: ToolRequestContext, req: CreateItemRequest): CreateItemResponse {
+class MyServiceAPI implements MyServiceAPIToolHandler, MyapiPromptHandler, MyapiResourceHandler {
+  createItem(_ctx: ToolRequestContext, _req: CreateItemRequest): CreateItemResponse {
     return create(CreateItemResponseSchema, { id: "item-1" });
   }
 
   health(_ctx: ToolRequestContext, _req: HealthRequest): HealthResponse {
     return create(HealthResponseSchema, { status: "ok" });
   }
+
+  listItems(): Resource[] {
+    return [{ name: "item", uri: "myapi://items/item-1", title: "Widget" }];
+  }
+
+  readItem(id: string): Item {
+    if (id !== "item-1") {
+      throw new McpError(ErrorCode.InvalidParams, `unknown item '${id}'`);
+    }
+    return create(ItemSchema, { id, name: "Widget" });
+  }
+
+  reviewItem(args: Record<string, string>): GetPromptResult {
+    return {
+      messages: [
+        {
+          role: "user",
+          content: { type: "text", text: `Review item ${args.itemId ?? ""}` },
+        },
+      ],
+    };
+  }
 }
 
-const server = new Server(
-  { name: "myapi-mcp", version: "0.1.0" },
-  { capabilities: { tools: {} } },
-);
-registerMyServiceAPITools(server, new MyServiceAPI(), "myapi");
-await server.connect(new StdioServerTransport());
+const impl = new MyServiceAPI();
+const handlers: MyapiMCPHandlers = { myServiceAPI: impl, prompts: impl, resources: impl };
+
+if (process.argv.includes("--http")) {
+  // Pass verifier = undefined to use the built-in RS256 JWKS verifier (jose), or supply a custom verifier.
+  const handler = createMyapiMCPHttpHandler(handlers);
+  createServer(handler).listen(8080, "127.0.0.1");
+} else {
+  await createMyapiMCPServer(handlers).connect(new StdioServerTransport());
+}
 ```
 
 ## Key Notes
 
-- Uses Protobuf-ES (`_pb.ts` files) with NodeNext-compatible `.js` import specifiers
-- Generated MCP sidecar imports the official `@modelcontextprotocol/sdk` low-level `Server`
-- Preserves raw JSON Schemas, validates through Ajv, maps payloads through Protobuf-ES ProtoJSON
-- Use `import_extension: js` so emitted imports work under Node ESM and `moduleResolution: NodeNext`
+- Keep `import_extension: js` on `protoc-gen-es` so imports resolve cleanly under Node ESM (`moduleResolution: NodeNext`).
+- `@modelcontextprotocol/sdk`, `@bufbuild/protobuf`, and `ajv` are peer dependencies of `@easyp-tech/protoc-gen-mcp-runtime` so server and runtime share a single SDK instance.
+- Protos used only for TypeScript do not need `option go_package`.
 
 ## Build and Run
 
 ```bash
 npm install
+easyp mod tidy && easyp lint && easyp generate
 npm run build
 npm start
 ```
