@@ -37,8 +37,8 @@ var descriptions = map[string]map[string]string{
 		"linters.exclude_rules[].path":            "Policy-source-relative path or glob; literal directories include descendants, ** matches directory segments.",
 		"linters.exclude_rules[].linters":         "Implemented lint rules or groups suppressed by this exclusion; unknown or unimplemented names are rejected.",
 		"breaking":                                "Compatibility checks against a Git baseline.",
-		"breaking.baseline":                       "Empty or git:<ref> baseline; an explicit --against overrides it, while the CLI default does not. Runtime and config validation enforce the same syntax.",
-		"breaking.ignore":                         "Paths ignored by breaking checks.",
+		"breaking.baseline":                       "Empty, Git ref (e.g. main, refs/tags/v1.2.0), or git:<ref> baseline; an explicit --against overrides it, while the CLI default does not. Runtime and config validation enforce the same syntax.",
+		"breaking.ignore":                         "Policy-source-relative paths, directories, or globs excluded from breaking checks.",
 		"breaking.categories":                     "Compatibility profiles: FILE, PACKAGE, WIRE_JSON and WIRE. Omitted or empty defaults to FILE for v1 policies; profiles use compiled descriptors.",
 		"breaking.extends":                        "Base breaking policy from a local file or declared, locked module; evaluated separately for every checked module.",
 		"breaking.ignore_unstable":                "Ignore only declarations in packages with unstable version suffixes; stable package checks remain active.",
@@ -94,7 +94,7 @@ func examplesFor(file string) []Example {
 		return []Example{
 			{Title: "shared_lint", Description: "Create .policies/lint.yaml with a linters section in this workspace before execution.", YAML: "version: v1\nlinters:\n  extends: ./.policies/lint.yaml\n  disable: [PACKAGE_VERSION_SUFFIX]\n", Paths: []string{"linters.extends"}},
 			{Title: "lint_policy", YAML: "version: v1\nlinters:\n  default: STANDARD\n  enable: [FILE_LOWER_SNAKE_CASE]\n", Paths: []string{"linters", "linters.default", "linters.enable"}},
-			{Title: "breaking_policy", YAML: "version: v1\nbreaking:\n  baseline: git:main\n  categories: [FILE]\n", Paths: []string{"breaking", "breaking.baseline", "breaking.categories"}},
+			{Title: "breaking_policy", YAML: "version: v1\nbreaking:\n  baseline: main\n  categories: [FILE]\n", Paths: []string{"breaking", "breaking.baseline", "breaking.categories"}},
 		}
 	case v1.GenerateFile:
 		return []Example{
@@ -146,6 +146,8 @@ func notesFor(file, path string) []string {
 		return []string{"Use ./ or ../ for local files, or declared-module#policy-path. Versions belong only in protobuf.mod/protobuf.lock. Local adjustments override the base; ignore and exclude_rules are not inherited. validate-config requires verified cached content and never downloads it."}
 	case file == v1.PolicyFile && (path == "linters.ignore" || path == "linters.exclude_rules[].path"):
 		return []string{"Paths are relative to the easyp.yaml providing the effective linters section, not the invocation directory. Supports *, ?, character classes and whole-segment **. linters.ignore skips matching files completely; a linters.exclude_rules entry without linters also suppresses every rule for that file."}
+	case file == v1.PolicyFile && path == "breaking.ignore":
+		return []string{"Paths are relative to the easyp.yaml providing the effective breaking section, not the Git root or --root. Supports *, ?, character classes and whole-segment **; a literal directory covers its subtree. Ignored files are skipped in both revisions while remaining importable."}
 	case file == v1.PolicyFile && path == "breaking.categories":
 		return []string{"FILE checks generated-source and file identity; PACKAGE permits moves within a package; WIRE_JSON protects binary and JSON; WIRE protects binary encoding. Multiple profiles select their union without duplicate findings. Omitted or empty categories default to FILE for v1 policies. Profile catalog and limits are documented in .spec/config/breaking-profiles.md."}
 	case file == v1.PolicyFile && path == "breaking.ignore_unstable":

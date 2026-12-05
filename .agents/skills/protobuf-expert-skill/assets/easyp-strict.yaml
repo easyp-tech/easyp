@@ -14,5 +14,5 @@ linters:
       suffix: Service
 
 breaking:
-  baseline: git:main
+  baseline: main
   categories: [FILE, WIRE_JSON]

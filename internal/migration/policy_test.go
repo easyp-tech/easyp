@@ -9,7 +9,32 @@ import (
 	"gopkg.in/yaml.v3"
 
 	v1 "github.com/easyp-tech/easyp/internal/config/v1"
+	"github.com/easyp-tech/easyp/internal/core/path_helpers"
 )
+
+func TestBreakingIgnorePreservesLegacyLiteralSemantics(t *testing.T) {
+	t.Parallel()
+	legacy, _, err := parseLegacy([]byte("breaking: {ignore: [generated, '*']}\n"))
+	require.NoError(t, err)
+	raw, err := convertPolicy(legacy)
+	require.NoError(t, err)
+	var p v1.Policy
+	require.NoError(t, yaml.Unmarshal(raw, &p))
+	matchesAny := func(file string) bool {
+		for _, pattern := range p.Breaking.Ignore {
+			matcher, err := path_helpers.NewPathMatcher(pattern)
+			require.NoError(t, err)
+			if matcher.Matches(file) {
+				return true
+			}
+		}
+		return false
+	}
+	assert.True(t, matchesAny("generated/a.proto"))
+	assert.False(t, matchesAny("generated_other/a.proto"))
+	assert.True(t, matchesAny("*/a.proto"))
+	assert.False(t, matchesAny("other/a.proto"))
+}
 
 func TestExclusionsPreserveLegacyLiteralAndPrefixSemantics(t *testing.T) {
 	t.Parallel()

@@ -9,8 +9,9 @@
       "type": "object",
       "properties": {
         "baseline": {
+          "description": "Git branch, tag, commit SHA, or revision (optionally prefixed with git:); an explicit --against overrides it.",
           "type": "string",
-          "pattern": "^(git:.+)?$"
+          "pattern": "^(|[^ \\t\\r\\n:]+|git:[^ \\t\\r\\n]+)$"
         },
         "categories": {
           "description": "Selects FILE, PACKAGE, WIRE_JSON, and/or WIRE compatibility profiles. Multiple profiles apply their union; omitted or empty defaults to FILE.",
@@ -31,9 +32,11 @@
           "pattern": "^(|\\.\\.?|\\.\\.?/[^\\r\\n\\\\@]+|[^\\s@#]+/[^\\s@#]*(#[^\\s@#]*)?)$"
         },
         "ignore": {
+          "description": "Relative to the policy providing this breaking section. Files, directories, or globs excluded from breaking comparison; supports *, ?, character classes and ** directory segments, and a literal directory includes its subtree.",
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           }
         },
         "ignore_unstable": {

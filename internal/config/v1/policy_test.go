@@ -74,19 +74,24 @@ linters:
 }
 
 func TestBreakingConfigUsesV1Baseline(t *testing.T) {
-	policy, err := ParsePolicy(strings.NewReader("version: v1\nbreaking:\n  baseline: git:main\n  ignore: [generated]\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	legacy, err := policy.BreakingConfig("master")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if legacy.AgainstGitRef != "main" || len(legacy.Ignore) != 1 || legacy.Ignore[0] != "generated" {
-		t.Fatalf("unexpected breaking config: %#v", legacy)
-	}
-	policy.Breaking.Categories = []string{"UNKNOWN"}
-	if _, err := policy.BreakingConfig("master"); err == nil {
-		t.Fatal("category selection was silently accepted")
+	for _, raw := range []string{
+		"version: v1\nbreaking:\n  baseline: main\n  ignore: [generated]\n",
+		"version: v1\nbreaking:\n  baseline: git:main\n  ignore: [generated]\n",
+	} {
+		policy, err := ParsePolicy(strings.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		legacy, err := policy.BreakingConfig("master")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if legacy.AgainstGitRef != "main" || len(legacy.Ignore) != 1 || legacy.Ignore[0] != "generated" {
+			t.Fatalf("unexpected breaking config: %#v", legacy)
+		}
+		policy.Breaking.Categories = []string{"UNKNOWN"}
+		if _, err := policy.BreakingConfig("master"); err == nil {
+			t.Fatal("category selection was silently accepted")
+		}
 	}
 }

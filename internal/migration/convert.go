@@ -122,19 +122,21 @@ func convertPolicy(cfg legacyConfig) ([]byte, error) {
 			}
 		}
 	}
-	output.Breaking = breakingOutput{Categories: cfg.Breaking.Use, Ignore: cfg.Breaking.Ignore}
+	output.Breaking = breakingOutput{Categories: cfg.Breaking.Use}
 	for _, category := range cfg.Breaking.Use {
 		if category != "FILE" {
 			return nil, fmt.Errorf("unsupported legacy breaking.use %q; migrate breaking policy manually", category)
 		}
 	}
 	for _, ignore := range cfg.Breaking.Ignore {
-		if err := literalPolicyPath(ignore); err != nil {
-			return nil, fmt.Errorf("literalPolicyPath: %w", err)
+		paths, err := literalExclusionPaths(ignore)
+		if err != nil {
+			return nil, fmt.Errorf("literalExclusionPaths: %w", err)
 		}
+		output.Breaking.Ignore = append(output.Breaking.Ignore, paths...)
 	}
 	if cfg.Breaking.AgainstGitRef != "" {
-		output.Breaking.Baseline = "git:" + cfg.Breaking.AgainstGitRef
+		output.Breaking.Baseline = cfg.Breaking.AgainstGitRef
 	}
 	raw, err := yaml.Marshal(output)
 	if err != nil {

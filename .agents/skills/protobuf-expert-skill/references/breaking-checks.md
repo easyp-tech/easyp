@@ -7,7 +7,7 @@
 ```bash
 easyp breaking                              # baseline from easyp.yaml (breaking.baseline), else master
 easyp breaking --config strict.easyp.yaml --against main
-easyp breaking --against main               # raw ref on the CLI — no git: prefix
+easyp breaking --against main               # overrides breaking.baseline for this run
 easyp breaking --path proto --against origin/main
 easyp --format json breaking --against v1.4.0
 ```
@@ -25,11 +25,11 @@ easyp --format json breaking --against v1.4.0
 ```yaml
 version: v1
 breaking:
-  baseline: git:main          # default ref; must be empty or git:<ref>
+  baseline: main              # Git ref (or optional git:<ref>); empty falls back to --against / master
   categories: [FILE]          # FILE (default) | PACKAGE | WIRE_JSON | WIRE — several = union
   ignore_unstable: true       # skip packages whose last component is unstable (v1alpha1, v1beta1, v1test)
   ignore:
-    - proto/internal          # paths relative to this easyp.yaml
+    - proto/internal          # policy-relative paths, directories, or globs (*, ?, [], **)
   extends: ./.policies/breaking.yaml   # optional shared base for this section
 ```
 
@@ -99,7 +99,7 @@ Findings name the rule, e.g. `FIELD_SAME_TYPE`, `FIELD_NO_DELETE_UNLESS_NUMBER_R
 ## Handling intentional breaks
 
 - Pre-release packages: put them in `v1alpha1`/`v1beta1` and set `breaking.ignore_unstable: true`.
-- Internal or experimental paths: `breaking.ignore: [proto/internal]`.
+- Internal or experimental paths: `breaking.ignore: [proto/internal, "**/*_internal.proto"]` (same glob syntax as `linters.ignore`).
 - A new major version: create a new package (`acme.orders.v2`) instead of breaking `v1`.
 - A one-off accepted break: run against a newer baseline, e.g. `easyp breaking --against v2.0.0`.
 
@@ -107,7 +107,7 @@ Findings name the rule, e.g. `FIELD_SAME_TYPE`, `FIELD_NO_DELETE_UNLESS_NUMBER_R
 
 | v0 | v1 |
 |---|---|
-| `breaking.against_git_ref: main` | `breaking.baseline: git:main` |
+| `breaking.against_git_ref: main` | `breaking.baseline: main` (optional `git:main` also accepted) |
 | `breaking.use: [FILE]` | `breaking.categories: [FILE]` (also the default) |
 | AST checker with a few categories (import, service, message, oneof, enum) | Descriptor profiles FILE / PACKAGE / WIRE_JSON / WIRE with the rule catalog above |
 | — | `ignore_unstable`, `extends`, union of several categories |

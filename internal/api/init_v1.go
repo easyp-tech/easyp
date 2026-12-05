@@ -43,7 +43,7 @@ func initializeV1(ctx context.Context, root, identity string, prompt initializat
 	}
 	files := []initialConfigFile{
 		{name: v1.ModuleFile, contents: manifest},
-		{name: v1.PolicyFile, contents: []byte("version: v1\nlinters:\n  default: STANDARD\nbreaking:\n  baseline: git:main\n")},
+		{name: v1.PolicyFile, contents: []byte("version: v1\nlinters:\n  default: STANDARD\nbreaking:\n  baseline: main\n")},
 		{name: v1.GenerateFile, contents: []byte("version: v1\nplugins: []\n")},
 	}
 	selected, err := confirmInitialConfigFiles(ctx, root, files, prompt)

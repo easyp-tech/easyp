@@ -22,7 +22,7 @@ func TestValidateFileAcceptsValidConfig(t *testing.T) {
 		{
 			name:     "versionless policy",
 			filename: PolicyFile,
-			contents: "linters:\n  default: MINIMAL\nbreaking:\n  baseline: git:main\n",
+			contents: "linters:\n  default: MINIMAL\nbreaking:\n  baseline: main\n  ignore: ['**/*_internal.proto']\n",
 		},
 		{
 			name:     "custom policy filename",
@@ -199,7 +199,7 @@ func TestValidateFileUsesGeneratedSchema(t *testing.T) {
 		{
 			name:     "invalid baseline",
 			filename: PolicyFile,
-			contents: "breaking:\n  baseline: main\n",
+			contents: "breaking:\n  baseline: 'git:'\n",
 			path:     "breaking.baseline",
 		},
 		{

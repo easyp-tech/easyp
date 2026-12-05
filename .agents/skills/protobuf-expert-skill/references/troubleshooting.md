@@ -26,7 +26,7 @@ easyp --debug <command>                 # verbose logs on stderr
 | `invalid rule: DEFAULT` | The v0 `DEFAULT` group was renamed to `STANDARD` in v1 (`enable`/`disable`/`exclude_rules`). |
 | `flag provided but not defined: -cfg` / `--cfg` rejected | Global `--cfg` and `EASYP_CFG` were removed in v1 | Pass command-local `--config <file>` **after** `lint`, `breaking`, `generate`, or `validate-config` |
 | `unsupported linters.settings rule` | Only `ENUM_ZERO_VALUE_SUFFIX.suffix` and `SERVICE_SUFFIX.suffix` exist |
-| `breaking.baseline must be empty or git:<ref>` | `baseline: git:main`; the CLI flag `--against main` takes a raw ref |
+| `breaking.baseline must be empty, a Git ref, or git:<ref>` | Use a valid Git ref without whitespace (e.g. `baseline: main` or `baseline: git:main`); unknown schemes like `image:...` or empty `git:` are rejected |
 | `breaking.categories: unknown profile` | `FILE`, `PACKAGE`, `WIRE_JSON`, `WIRE` |
 | `exactly one of name, path, command or remote is required` | One plugin source per entry |
 | `specify the remote plugin version only in version: split remote into …` | `remote: host/org/plugin` + `version: vX.Y.Z` |

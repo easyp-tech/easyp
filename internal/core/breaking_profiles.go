@@ -86,7 +86,8 @@ func (c *Core) compileBreakingGraph(ctx context.Context, walker DirWalker) (*bre
 		if walkErr != nil {
 			return walkErr
 		}
-		if filepath.Ext(path) != ".proto" || path_helpers.IsIgnoredPath(path, ignoreDirs) {
+		if filepath.Ext(path) != ".proto" || path_helpers.IsIgnoredPath(path, ignoreDirs) ||
+			(c.breakingCheckConfig.IgnorePath != nil && c.breakingCheckConfig.IgnorePath(path)) {
 			return nil
 		}
 		canonicalPath, err := canonicalBreakingPath(root, path, importRoots)

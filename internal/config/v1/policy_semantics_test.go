@@ -19,12 +19,17 @@ func TestPolicySemanticValidationParity(t *testing.T) {
 		raw  string
 		path string
 	}{
-		{name: "unprefixed_baseline", raw: "breaking:\n  baseline: main\n", path: "breaking.baseline"},
 		{name: "empty_git_ref", raw: "breaking:\n  baseline: 'git:'\n", path: "breaking.baseline"},
+		{name: "whitespace_baseline", raw: "breaking:\n  baseline: '   '\n", path: "breaking.baseline"},
+		{name: "whitespace_git_ref", raw: "breaking:\n  baseline: 'git:   '\n", path: "breaking.baseline"},
+		{name: "space_in_bare_baseline", raw: "breaking:\n  baseline: 'main extra'\n", path: "breaking.baseline"},
+		{name: "bare_trailing_newline_ref", raw: "breaking:\n  baseline: \"main\\n\"\n", path: "breaking.baseline"},
+		{name: "bare_carriage_return_ref", raw: "breaking:\n  baseline: \"main\\r\"\n", path: "breaking.baseline"},
 		{name: "trailing_newline_ref", raw: "breaking:\n  baseline: \"git:main\\n\"\n", path: "breaking.baseline"},
 		{name: "multiline_ref", raw: "breaking:\n  baseline: \"git:main\\nrelease\"\n", path: "breaking.baseline"},
 		{name: "carriage_return_ref", raw: "breaking:\n  baseline: \"git:main\\r\"\n", path: "breaking.baseline"},
 		{name: "unsupported_baseline", raw: "breaking:\n  baseline: image:baseline.bin\n", path: "breaking.baseline"},
+		{name: "empty_breaking_ignore_entry", raw: "breaking:\n  ignore:\n    - ''\n", path: "breaking.ignore[0]"},
 		{name: "unknown_breaking_category", raw: "breaking:\n  categories: [UNKNOWN]\n", path: "breaking.categories"},
 		{name: "linter_extends", raw: "linters:\n  extends: policy.yaml\n", path: "linters.extends"},
 		{name: "breaking_extends", raw: "breaking:\n  extends: policy.yaml\n", path: "breaking.extends"},
@@ -68,6 +73,8 @@ func TestPolicySemanticValidationAcceptsEmptyAndGitBaselines(t *testing.T) {
 	}{
 		{name: "omitted", raw: "version: v1\n", want: "fallback"},
 		{name: "empty", raw: "breaking:\n  baseline: ''\n", want: "fallback"},
+		{name: "bare_ref", raw: "breaking:\n  baseline: main\n", want: "main"},
+		{name: "bare_slash_ref", raw: "breaking:\n  baseline: refs/tags/v1.2.0\n", want: "refs/tags/v1.2.0"},
 		{name: "git_ref", raw: "breaking:\n  baseline: git:release/v1\n", want: "release/v1"},
 		{name: "empty_reserved_and_settings", raw: "linters:\n  extends: ''\n  settings:\n    SERVICE_SUFFIX: {}\n    ENUM_ZERO_VALUE_SUFFIX:\n      suffix: ''\nbreaking:\n  extends: ''\n", want: "fallback"},
 	}
@@ -93,7 +100,8 @@ func TestPolicyConsumersValidateUnrelatedSections(t *testing.T) {
 		policy Policy
 		want   string
 	}{
-		{name: "baseline", policy: Policy{Breaking: BreakingPolicy{Baseline: "main"}}, want: "breaking.baseline"},
+		{name: "baseline", policy: Policy{Breaking: BreakingPolicy{Baseline: "image:bad"}}, want: "breaking.baseline"},
+		{name: "breaking_ignore", policy: Policy{Breaking: BreakingPolicy{Ignore: []string{"../bad"}}}, want: "breaking.ignore[0]"},
 		{name: "invalid_breaking_extends", policy: Policy{Breaking: BreakingPolicy{Extends: "parent.yaml"}}, want: "breaking.extends"},
 		{name: "invalid_linter_extends", policy: Policy{Linters: LinterPolicy{Extends: "parent.yaml"}}, want: "linters.extends"},
 		{name: "category", policy: Policy{Breaking: BreakingPolicy{Categories: []string{"UNKNOWN"}}}, want: "breaking.categories: unknown profile"},

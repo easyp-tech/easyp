@@ -27,9 +27,6 @@ func validatePolicy(raw []byte) error {
 	if _, err := policy.BreakingConfig(""); err != nil {
 		return fmt.Errorf("BreakingConfig: %w", err)
 	}
-	if policy.Breaking.Baseline != "" && (!strings.HasPrefix(policy.Breaking.Baseline, "git:") || policy.Breaking.Baseline == "git:") {
-		return fmt.Errorf("breaking.baseline requires git:<ref>")
-	}
 	for _, settings := range policy.Linters.Settings {
 		for key := range settings {
 			if key != "suffix" {

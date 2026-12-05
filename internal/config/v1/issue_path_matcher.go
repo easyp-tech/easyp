@@ -2,99 +2,39 @@ package v1
 
 import (
 	"fmt"
-	"io/fs"
-	"path"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/easyp-tech/easyp/internal/core/path_helpers"
 )
 
-// issuePathMatcher is deliberately limited to linters.ignore and linters.exclude_rules[].path.
-// Other config paths retain their existing semantics.
-type issuePathMatcher struct {
-	pattern  string
-	segments []string
-	literal  bool
-}
-
-func newIssuePathMatcher(pattern string) (issuePathMatcher, error) {
-	if !utf8.ValidString(pattern) || strings.ContainsAny(pattern, "\\:\x00") || strings.HasPrefix(pattern, "/") {
-		return issuePathMatcher{}, fmt.Errorf("expected a portable relative path pattern: %q", pattern)
-	}
-	if strings.Contains(pattern, "//") {
-		return issuePathMatcher{}, fmt.Errorf("empty path segment in %q", pattern)
-	}
-	pattern = strings.TrimPrefix(pattern, "./")
-	pattern = strings.TrimSuffix(pattern, "/")
-	if pattern == "." || pattern == "" {
-		pattern = "**"
-	}
-	segments := strings.Split(pattern, "/")
-	for _, segment := range segments {
-		if segment == "" || segment == "." || segment == ".." {
-			return issuePathMatcher{}, fmt.Errorf("empty, dot, or traversing path segment in %q", pattern)
+func validateIgnorePaths(field string, paths []string) error {
+	for i, pattern := range paths {
+		if strings.TrimSpace(pattern) == "" {
+			return fmt.Errorf("%s[%d]: path must not be empty", field, i)
 		}
-		if segment == "**" {
-			continue
-		}
-		if strings.Contains(segment, "**") {
-			return issuePathMatcher{}, fmt.Errorf("** must be a complete path segment in %q", pattern)
-		}
-		_, err := path.Match(segment, "")
+		_, err := path_helpers.NewPathMatcher(pattern)
 		if err != nil {
-			return issuePathMatcher{}, fmt.Errorf("Match: %w", err)
+			return fmt.Errorf("%s[%d]: %w", field, i, err)
 		}
 	}
-	return issuePathMatcher{pattern: pattern, segments: segments, literal: !strings.ContainsAny(pattern, "*?[")}, nil
-}
-
-func (m issuePathMatcher) matches(relativePath string) bool {
-	if !fs.ValidPath(relativePath) || strings.ContainsAny(relativePath, "\\:\x00") {
-		return false
-	}
-	if m.literal {
-		return relativePath == m.pattern || (!strings.HasSuffix(m.pattern, ".proto") && strings.HasPrefix(relativePath, m.pattern+"/"))
-	}
-	// Match complete segments. Dynamic programming bounds the work even when
-	// several globstars can consume the same directories.
-	segments := strings.Split(relativePath, "/")
-	matched := make([]bool, len(segments)+1)
-	matched[0] = true
-	for _, pattern := range m.segments {
-		next := make([]bool, len(matched))
-		if pattern == "**" {
-			next[0] = matched[0]
-			for i := range segments {
-				next[i+1] = matched[i+1] || next[i]
-			}
-		} else {
-			for i, segment := range segments {
-				// Syntax was validated at construction.
-				ok, _ := path.Match(pattern, segment)
-				next[i+1] = matched[i] && ok
-			}
-		}
-		matched = next
-	}
-	return matched[len(segments)]
+	return nil
 }
 
 func (p LinterPolicy) validatePaths() error {
-	for i, pattern := range p.Ignore {
-		if strings.TrimSpace(pattern) == "" {
-			return fmt.Errorf("linters.ignore[%d]: path must not be empty", i)
-		}
-		_, err := newIssuePathMatcher(pattern)
-		if err != nil {
-			return fmt.Errorf("linters.ignore[%d]: %w", i, err)
-		}
+	if err := validateIgnorePaths("linters.ignore", p.Ignore); err != nil {
+		return err
 	}
 	for i, rule := range p.ExcludeRules {
-		_, err := newIssuePathMatcher(rule.Path)
+		_, err := path_helpers.NewPathMatcher(rule.Path)
 		if err != nil {
 			return fmt.Errorf("linters.exclude_rules[%d].path: %w", i, err)
 		}
 	}
 	return nil
+}
+
+func (p BreakingPolicy) validatePaths() error {
+	return validateIgnorePaths("breaking.ignore", p.Ignore)
 }
 
 // ExclusionsForPath selects exclusions for a slash-separated path relative to
@@ -106,22 +46,22 @@ func (p LinterPolicy) ExclusionsForPath(relativePath string) ([]string, bool, er
 		if strings.TrimSpace(pattern) == "" {
 			return nil, false, fmt.Errorf("linters.ignore[%d]: path must not be empty", i)
 		}
-		matcher, err := newIssuePathMatcher(pattern)
+		matcher, err := path_helpers.NewPathMatcher(pattern)
 		if err != nil {
 			return nil, false, fmt.Errorf("linters.ignore[%d]: %w", i, err)
 		}
-		if matcher.matches(relativePath) {
+		if matcher.Matches(relativePath) {
 			return nil, true, nil
 		}
 	}
 	var linters []string
 	var all bool
 	for i, rule := range p.ExcludeRules {
-		matcher, err := newIssuePathMatcher(rule.Path)
+		matcher, err := path_helpers.NewPathMatcher(rule.Path)
 		if err != nil {
 			return nil, false, fmt.Errorf("linters.exclude_rules[%d].path: %w", i, err)
 		}
-		if rule.Path != "" && !matcher.matches(relativePath) {
+		if rule.Path != "" && !matcher.Matches(relativePath) {
 			continue
 		}
 		if len(rule.Linters) == 0 {

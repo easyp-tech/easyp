@@ -11,7 +11,7 @@ No existing managed transformation or selector precedence is removed.
 The policy and generation parsers validate their expanded YAML using the same
 schema as validate-config. Environment expansion happens once per input path;
 escaped placeholders remain literal. Policy conversion also validates settings
-constructed directly in Go. A nonempty baseline must use git:<ref>. Unsupported
+constructed directly in Go. A nonempty baseline must be a Git ref or git:<ref>. Unsupported
 extends, categories and misspelled linter settings are not accepted by lint just
 because it does not execute a breaking check.
 

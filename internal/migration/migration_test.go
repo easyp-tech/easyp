@@ -117,7 +117,7 @@ generate:
 	assert.Equal(t, "ZERO", policy.Linters.Settings["ENUM_ZERO_VALUE_SUFFIX"]["suffix"])
 	assert.Equal(t, "API", policy.Linters.Settings["SERVICE_SUFFIX"]["suffix"])
 	assert.True(t, *policy.Linters.AllowCommentIgnores)
-	assert.Equal(t, "git:release", policy.Breaking.Baseline)
+	assert.Equal(t, "release", policy.Breaking.Baseline)
 	assert.Equal(t, []string{"FILE"}, policy.Breaking.Categories)
 	assert.Equal(t, []string{"old"}, policy.Breaking.Ignore)
 	assert.Contains(t, policy.Linters.Ignore, "generated")

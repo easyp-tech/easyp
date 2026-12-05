@@ -183,7 +183,7 @@ repeated during that schema pass. <code>yamlValidationError</code> in
 file/location context for runtime callers. Policy parsing and both
 <code>LintConfig</code>/<code>BreakingConfig</code> invoke the shared semantics check,
 including unsupported extensions/categories, settings and baseline syntax.
-A nonempty baseline must be <code>git:&lt;ref&gt;</code>; an empty value permits fallback.
+A nonempty baseline must be a Git ref (without whitespace) or <code>git:&lt;ref&gt;</code>; an empty value permits fallback.
 Recursive validation still returns structured diagnostics through its own entry
 point; field presence alone is insufficient to assert feature support.
 
