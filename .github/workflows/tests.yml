@@ -72,6 +72,8 @@ jobs:
         run: |
           docker build --build-arg RELEASE_VERSION=v1.0.0-ci-smoke -t easyp:ci-smoke .
           docker run --rm easyp:ci-smoke --version | grep -Fx "easyp version v1.0.0-ci-smoke"
+          docker run --rm --entrypoint /bin/sh easyp:ci-smoke -c 'easyp --version' | grep -Fx "easyp version v1.0.0-ci-smoke"
+          docker run --rm --entrypoint /easyp easyp:ci-smoke --version | grep -Fx "easyp version v1.0.0-ci-smoke"
 
   macos:
     runs-on: macos-latest
