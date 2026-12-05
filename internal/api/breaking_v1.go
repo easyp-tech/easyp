@@ -111,9 +111,9 @@ func (b BreakingCheck) checkV1Policies(ctx *cli.Context, log logger.Logger, conf
 			}
 			snapshots[cfg.AgainstGitRef] = snapshot
 		}
-		ignorePaths, err := breakingIgnorePaths(repositoryRoot, filepath.Dir(source), cfg.Ignore)
+		ignoreMatcher, err := breakingIgnoreMatcher(repositoryRoot, filepath.Dir(source), cfg.Ignore)
 		if err != nil {
-			return nil, fmt.Errorf("breakingIgnorePaths: %w", err)
+			return nil, fmt.Errorf("breakingIgnoreMatcher: %w", err)
 		}
 		current, err := selectedPolicyScopes(currentReplacements, relative, flags.IsFrozen(ctx))
 		if err != nil {
@@ -171,7 +171,8 @@ func (b BreakingCheck) checkV1Policies(ctx *cli.Context, log logger.Logger, conf
 			currentAllowed, currentOpen := breakingRevisionSources(currentImports, session)
 			baselineAllowed, baselineOpen := breakingRevisionSources(baselineImports, session)
 			app := core.New(core.Options{Logger: log, ImportRoots: currentImports.Paths(), ImportFileAllowed: currentAllowed, OpenSourceFile: currentOpen, SourceSession: session, BreakingCheckConfig: core.BreakingCheckConfig{
-				IgnoreDirs:     append(append([]string(nil), ignorePaths...), defaultVendorDir),
+				IgnoreDirs:     []string{defaultVendorDir},
+				IgnorePath:     ignoreMatcher,
 				Categories:     cfg.Categories,
 				IgnoreUnstable: cfg.IgnoreUnstable,
 			}})
@@ -508,9 +509,9 @@ func (b BreakingCheck) checkV1ExtendedBreakingSource(
 		}
 		currentFiles, baselineFiles := current[module].files, baseline[module].files
 		ownFiles := append(append([]string(nil), currentFiles...), baselineFiles...)
-		ignorePaths, err := breakingIgnorePaths(repositoryRoot, filepath.Dir(source), cfg.Ignore)
+		ignoreMatcher, err := breakingIgnoreMatcher(repositoryRoot, filepath.Dir(source), cfg.Ignore)
 		if err != nil {
-			return nil, fmt.Errorf("breakingIgnorePaths: %w", err)
+			return nil, fmt.Errorf("breakingIgnoreMatcher: %w", err)
 		}
 		currentImports, err := breakingImportRootsMode(ctx.Context, cache, repositoryRoot, module, currentFiles, nil, flags.IsFrozen(ctx))
 		if err != nil {
@@ -530,7 +531,7 @@ func (b BreakingCheck) checkV1ExtendedBreakingSource(
 		currentAllowed, currentOpen := breakingRevisionSources(currentImports, session)
 		baselineAllowed, baselineOpen := breakingRevisionSources(baselineImports, session)
 		app := core.New(core.Options{Logger: log, ImportRoots: currentImports.Paths(), ImportFileAllowed: currentAllowed, OpenSourceFile: currentOpen, SourceSession: session, BreakingCheckConfig: core.BreakingCheckConfig{
-			IgnoreDirs: append(append([]string(nil), ignorePaths...), defaultVendorDir), Categories: cfg.Categories, IgnoreUnstable: cfg.IgnoreUnstable,
+			IgnoreDirs: []string{defaultVendorDir}, IgnorePath: ignoreMatcher, Categories: cfg.Categories, IgnoreUnstable: cfg.IgnoreUnstable,
 		}})
 		findings, err := app.CompareBreakingWithImports(ctx.Context, newBreakingWalker(repositoryRoot, currentFiles), newBreakingWalker(snapshot.Root, baselineFiles), core.BreakingImports{Paths: baselineImports.Paths(), FileAllowed: baselineAllowed, Open: baselineOpen})
 		if checkErr := collisionChecks.wait(); checkErr != nil {

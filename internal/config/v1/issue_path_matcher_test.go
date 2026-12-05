@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/easyp-tech/easyp/internal/core/path_helpers"
 )
 
 func TestIssuePathMatcher(t *testing.T) {
@@ -37,9 +39,9 @@ func TestIssuePathMatcher(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			matcher, err := newIssuePathMatcher(tt.pattern)
+			matcher, err := path_helpers.NewPathMatcher(tt.pattern)
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, matcher.matches(tt.file))
+			assert.Equal(t, tt.want, matcher.Matches(tt.file))
 		})
 	}
 }
@@ -73,6 +75,10 @@ func TestIssuePathValidation(t *testing.T) {
 			require.ErrorContains(t, err, "linters.ignore[0]")
 			_, err = (Policy{Linters: LinterPolicy{Ignore: []string{tt.pattern}}}).LintConfig()
 			require.ErrorContains(t, err, "linters.ignore[0]")
+			_, err = ParsePolicy(strings.NewReader(fmt.Sprintf("version: v1\nbreaking:\n  ignore:\n    - %q\n", tt.pattern)))
+			require.ErrorContains(t, err, "breaking.ignore[0]")
+			_, err = (Policy{Breaking: BreakingPolicy{Ignore: []string{tt.pattern}}}).BreakingConfig("master")
+			require.ErrorContains(t, err, "breaking.ignore[0]")
 		})
 	}
 	t.Run("empty_ignore_entry", func(t *testing.T) {
@@ -81,6 +87,10 @@ func TestIssuePathValidation(t *testing.T) {
 		require.ErrorContains(t, err, "linters.ignore[0]")
 		_, err = (Policy{Linters: LinterPolicy{Ignore: []string{""}}}).LintConfig()
 		require.ErrorContains(t, err, "linters.ignore[0]")
+		_, err = ParsePolicy(strings.NewReader("version: v1\nbreaking:\n  ignore:\n    - ''\n"))
+		require.ErrorContains(t, err, "breaking.ignore[0]")
+		_, err = (Policy{Breaking: BreakingPolicy{Ignore: []string{""}}}).BreakingConfig("master")
+		require.ErrorContains(t, err, "breaking.ignore[0]")
 	})
 }
 

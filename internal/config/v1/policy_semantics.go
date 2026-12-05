@@ -25,6 +25,9 @@ func (p Policy) validateSemantics() error {
 	if err := p.Linters.validatePaths(); err != nil {
 		return fmt.Errorf("validatePaths: %w", err)
 	}
+	if err := p.Breaking.validatePaths(); err != nil {
+		return fmt.Errorf("validatePaths: %w", err)
+	}
 	if _, err := ParsePolicyReference(p.Linters.Extends); err != nil {
 		return fmt.Errorf("linters.extends: %w", err)
 	}
@@ -34,9 +37,8 @@ func (p Policy) validateSemantics() error {
 	if err := config.ValidateBreakingCategories(p.Breaking.Categories); err != nil {
 		return err
 	}
-	baseline := p.Breaking.Baseline
-	if baseline != "" && (!strings.HasPrefix(baseline, "git:") || len(baseline) == len("git:") || strings.ContainsAny(baseline, "\r\n")) {
-		return fmt.Errorf("breaking.baseline must be empty or git:<ref>")
+	if err := validateBreakingBaseline(p.Breaking.Baseline); err != nil {
+		return err
 	}
 	// Sort map keys so multiple invalid settings produce a deterministic error.
 	rules := make([]string, 0, len(p.Linters.Settings))
@@ -59,6 +61,21 @@ func (p Policy) validateSemantics() error {
 			if field != "suffix" {
 				return fmt.Errorf("linters.settings.%s: unsupported setting %q", rule, field)
 			}
+		}
+	}
+	return nil
+}
+
+func validateBreakingBaseline(baseline string) error {
+	if baseline == "" {
+		return nil
+	}
+	if strings.ContainsAny(baseline, " \t\r\n") {
+		return fmt.Errorf("breaking.baseline must be empty, a Git ref, or git:<ref>")
+	}
+	if scheme, rest, hasColon := strings.Cut(baseline, ":"); hasColon {
+		if scheme != "git" || rest == "" {
+			return fmt.Errorf("breaking.baseline must be empty, a Git ref, or git:<ref>")
 		}
 	}
 	return nil

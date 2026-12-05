@@ -14,6 +14,6 @@ linters:
       suffix: Service
 
 breaking:
-  baseline: git:main
+  baseline: main
   categories: [FILE]
   ignore_unstable: true       # v1alpha1 / v1beta1 packages may change freely

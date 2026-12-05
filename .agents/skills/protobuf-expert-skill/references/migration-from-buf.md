@@ -91,7 +91,7 @@ breaking:                             breaking:
   use: [FILE]                           categories: [FILE]     # FILE | PACKAGE | WIRE_JSON | WIRE
   ignore: [proto/internal]              ignore: [proto/internal]
   ignore_unstable_packages: true        ignore_unstable: true
-                                        baseline: git:main     # buf has no equivalent; --against overrides
+                                        baseline: main         # buf has no equivalent; --against overrides
 ```
 
 ## Generation: buf.gen.yaml → easyp.gen.yaml

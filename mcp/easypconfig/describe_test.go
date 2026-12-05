@@ -94,6 +94,7 @@ func TestDescribeNotesForReservedFields(t *testing.T) {
 		{name: "linter inheritance", file: v1.PolicyFile, path: "linters.extends", want: "declared-module#policy-path"},
 		{name: "lint ignore matching", file: v1.PolicyFile, path: "linters.ignore", want: "relative to the easyp.yaml"},
 		{name: "issue path matching", file: v1.PolicyFile, path: "linters.exclude_rules[0].path", want: "relative to the easyp.yaml"},
+		{name: "breaking ignore matching", file: v1.PolicyFile, path: "breaking.ignore", want: "relative to the easyp.yaml"},
 		{name: "breaking unstable", file: v1.PolicyFile, path: "breaking.ignore_unstable", want: "both comparison revisions"},
 		{name: "breaking inheritance", file: v1.PolicyFile, path: "breaking.extends", want: "declared-module#policy-path"},
 	}

@@ -109,7 +109,7 @@ Never hand-convert when `easyp migrate` can do it. Never edit `protobuf.lock` by
 ### New project
 
 1. Install v1 ([installation.md](./references/installation.md)).
-2. `easyp init --module github.com/org/repo` creates `protobuf.mod`, `easyp.yaml` (`default: STANDARD`, `baseline: git:main`) and `easyp.gen.yaml`.
+2. `easyp init --module github.com/org/repo` creates `protobuf.mod`, `easyp.yaml` (`default: STANDARD`, `baseline: main`) and `easyp.gen.yaml`.
 3. Set `roots` in `protobuf.mod`, e.g. `roots proto`. Add dependencies with `easyp get …`; to add several at once, put them all in `require ( … )` and run `easyp mod tidy`.
 4. Add plugins to `easyp.gen.yaml`.
 5. Run `easyp validate-config`, then `easyp lint` and `easyp generate`. Commit all four files.
@@ -121,7 +121,7 @@ Copy and **rename** them on use. They avoid `easyp.yaml`, `*.easyp.yaml`, `easyp
 | Asset | Copy as | Content |
 |---|---|---|
 | `easyp-minimal.yaml` | `easyp.yaml` | `default: BASIC`, comment ignores on |
-| `easyp-go-grpc.yaml` | `easyp.yaml` | `STANDARD` + `COMMENTS`, FILE breaking vs `git:main` |
+| `easyp-go-grpc.yaml` | `easyp.yaml` | `STANDARD` + `COMMENTS`, FILE breaking vs `main` |
 | `easyp-strict.yaml` | `easyp.yaml` | `COMMENTS` + `UNARY_RPC`, FILE + WIRE_JSON |
 | `easyp.gen-go-grpc.yaml` | `easyp.gen.yaml` | local `protoc-gen-go` + `protoc-gen-go-grpc` |
 | `easyp.gen-remote.yaml` | `easyp.gen.yaml` | remote go / grpc / gateway / openapiv2, managed `go_package_prefix` |
@@ -180,7 +180,7 @@ Follow [ci-cd-integration.md](./references/ci-cd-integration.md):
 - v1 and v0 configurations are mutually incompatible; one repository must not mix them, nested projects included.
 - Dependency versions live only in `protobuf.mod` (`require repo v1.2.3`, a separate token) and `protobuf.lock`. `repo@v1.2.3` syntax is v0 and v1 rejects it.
 - Remote plugins: `remote` (`plugins.easyp.tech/…`) + pinned `version`. `version` is forbidden on `name`/`path`/`command` plugins.
-- `breaking.baseline` must be `git:<ref>`; the CLI `--against` takes a raw ref.
+- `breaking.baseline` takes a Git ref (e.g. `main`, `refs/tags/v1.2.0`; optional `git:<ref>` prefix is also accepted), matching `--against <ref>`.
 - Global `--cfg` and `EASYP_CFG` do not exist: pass `--config <file>` after `lint`, `breaking`, `generate`, or `validate-config`.
 - When `protobuf.mod` uses a subdirectory root (e.g. `roots proto`) and `.proto` files import each other, pass `--root proto` to `easyp lint`.
 - `ENUM_ZERO_VALUE_SUFFIX` defaults to `NONE` (not `_UNSPECIFIED`): set `linters.settings.ENUM_ZERO_VALUE_SUFFIX.suffix: _UNSPECIFIED` explicitly in `easyp.yaml` for Google/buf style.

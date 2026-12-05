@@ -11,6 +11,8 @@ var ErrRootOutsideProject = fmt.Errorf("breaking check root must be inside the g
 type BreakingCheckConfig struct {
 	// IgnoreDirs lists directories excluded from breaking comparison.
 	IgnoreDirs []string
+	// IgnorePath excludes repository-relative proto paths matching policy globs.
+	IgnorePath func(string) bool
 	// Categories selects descriptor-backed compatibility profiles. Empty defaults to FILE.
 	Categories []string
 	// IgnoreUnstable skips packages whose final component is an unstable version.

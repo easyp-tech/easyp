@@ -26,7 +26,7 @@ The precise implemented rule catalog is <code>internal/config/breaking_profiles.
 ~~~yaml
 version: v1
 breaking:
-  baseline: git:main
+  baseline: main
   categories: [WIRE_JSON]
   ignore_unstable: true
 ~~~

@@ -19,7 +19,7 @@ func TestInitializeV1WritesSelectedConfigs(t *testing.T) {
 
 	const (
 		module          = "module example.com/service\n"
-		policy          = "version: v1\nlinters:\n  default: STANDARD\nbreaking:\n  baseline: git:main\n"
+		policy          = "version: v1\nlinters:\n  default: STANDARD\nbreaking:\n  baseline: main\n"
 		generator       = "version: v1\nplugins: []\n"
 		customPolicy    = "version: v1\nlinters:\n  default: MINIMAL\n"
 		customGenerator = "version: v1\nplugins:\n  - name: go\n    out: gen\n"

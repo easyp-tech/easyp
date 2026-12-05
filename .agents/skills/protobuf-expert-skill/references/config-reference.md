@@ -111,11 +111,11 @@ linters:
     - linters: [PACKAGE_VERSION_SUFFIX]  # no path = disable these rules everywhere
 
 breaking:
-  baseline: git:main           # default ref for `easyp breaking`; must start with git:
+  baseline: main               # default Git ref for `easyp breaking` (optional git:<ref> also accepted)
   categories: [FILE]           # FILE (default) | PACKAGE | WIRE_JSON | WIRE
   ignore_unstable: false       # skip packages whose last component is unstable (v1alpha1, v1beta2, v1test)
   ignore:
-    - proto/internal
+    - proto/internal           # same policy-relative path/glob syntax as linters.ignore
   extends: example.com/policies#breaking/base.yaml
 ```
 
@@ -133,9 +133,9 @@ Presets (`linters.default`):
 
 `linters.settings` accepts only `ENUM_ZERO_VALUE_SUFFIX.suffix` and `SERVICE_SUFFIX.suffix`.
 
-`linters.ignore` and `linters.exclude_rules[].path` are relative to this file:
-- it supports `*`, `?`, `[...]` and whole-segment `**`;
-- a literal directory covers its descendants.
+`linters.ignore`, `linters.exclude_rules[].path`, and `breaking.ignore` are relative to this file:
+- they support `*`, `?`, `[...]` and whole-segment `**`;
+- a literal directory covers its descendants, and a literal `.proto` path matches that file only.
 
 `extends` (in `linters` or `breaking`) loads a base for that section only:
 - `./path.yaml` or a directory, meaning the `easyp.yaml` inside it;

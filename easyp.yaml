@@ -12,6 +12,6 @@ linters:
     - wellknownimports
     - examples/generated
 breaking:
-  baseline: git:main
+  baseline: main
   categories: [FILE]
   ignore: [testdata, wellknownimports, examples/generated]

@@ -18,8 +18,10 @@ func TestBreakingBaselinePrecedence(t *testing.T) {
 		want           string
 		wantErr        bool
 	}{
-		{name: "policy before default", baseline: "git:release", want: "release"},
-		{name: "explicit before policy", baseline: "git:release", args: []string{"--against", "main"}, want: "main"},
+		{name: "bare policy before default", baseline: "release", want: "release"},
+		{name: "prefixed policy before default", baseline: "git:release", want: "release"},
+		{name: "explicit before bare policy", baseline: "release", args: []string{"--against", "main"}, want: "main"},
+		{name: "explicit before prefixed policy", baseline: "git:release", args: []string{"--against", "main"}, want: "main"},
 		{name: "explicit value equals default", baseline: "git:release", args: []string{"--against", "master"}, want: "master"},
 		{name: "default without policy", want: "master"},
 		{name: "explicit without policy", args: []string{"--against", "main"}, want: "main"},

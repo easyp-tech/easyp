@@ -152,7 +152,7 @@ easyp breaking --path proto --against main
 easyp --format json breaking --against HEAD~1
 ~~~
 
-Without an explicit <code>--against</code>, the effective policy's <code>breaking.baseline</code> wins, with its required <code>git:</code> prefix removed; only an empty baseline falls back to <code>master</code>. Nonempty policy baselines must use <code>git:&lt;ref&gt;</code>, while the CLI flag accepts the raw ref. The v0 <code>breaking_check.against_git_ref</code> YAML key is obsolete. Findings use lint's text/JSON formats.
+Without an explicit <code>--against</code>, the effective policy's <code>breaking.baseline</code> wins, with an optional <code>git:</code> prefix removed; only an empty baseline falls back to <code>master</code>. Nonempty policy baselines accept a raw Git ref or <code>git:&lt;ref&gt;</code>, matching the CLI flag. The v0 <code>breaking_check.against_git_ref</code> YAML key is obsolete. Findings use lint's text/JSON formats.
 
 Current and baseline sources use their own module manifests and locks. Descendant policies and <code>breaking.ignore</code> are evaluated with policy ownership; ignore paths are relative to the policy file. Explicit FILE/PACKAGE/WIRE_JSON/WIRE profiles compare linked descriptors; omitted or empty categories default to FILE for v1 policies. See [breaking-profiles.md](config/breaking-profiles.md). <code>breaking.ignore_unstable</code> is supported. Section-scoped <code>extends</code> uses bounded local policies or verified consumer dependencies. See [internal/api/breaking_v1.go](../internal/api/breaking_v1.go), [breaking_scope.go](../internal/api/breaking_scope.go), and [breaking_ignore.go](../internal/api/breaking_ignore.go).
 
@@ -217,7 +217,7 @@ Outside frozen mode, with local replacements, <code>tidy</code> validates the ep
 
 ### <code>easyp init [flags]</code>
 
-Initializes <code>protobuf.mod</code>, <code>easyp.yaml</code>, and <code>easyp.gen.yaml</code>. The policy starts with <code>linters.default: STANDARD</code> and <code>breaking.baseline: git:main</code>; generation starts with <code>plugins: []</code>. It does not create a lock or prompt for lint rule groups.
+Initializes <code>protobuf.mod</code>, <code>easyp.yaml</code>, and <code>easyp.gen.yaml</code>. The policy starts with <code>linters.default: STANDARD</code> and <code>breaking.baseline: main</code>; generation starts with <code>plugins: []</code>. It does not create a lock or prompt for lint rule groups.
 
 | Flag | Type | Default | Meaning |
 |---|---|---|---|

@@ -102,7 +102,7 @@ easyp --format json breaking --against HEAD~1
 | Flag | Default | Meaning |
 |---|---|---|
 | `--config` | policy discovery | Select a policy file (`easyp.yaml` or `*.easyp.yaml`) instead of discovering one |
-| `--against` | `breaking.baseline`, then `master` | Raw Git ref (no `git:` prefix on the CLI) |
+| `--against` | `breaking.baseline`, then `master` | Git ref overriding `breaking.baseline` |
 | `--path`, `-p` / `--root`, `-r` | `.` / policy dir | Same as lint |
 
 - **How revisions are compared:** each revision is compiled with its *own* manifest and lock. A v0 baseline with a committed `easyp.lock` works directly (even under `--frozen`); only v0 baselines missing `easyp.lock` pins or using unverifiable legacy local replacements fail.
@@ -154,7 +154,7 @@ easyp init --module github.com/acme/contracts           # in the repo root
 easyp init --dir proto/billing --module github.com/acme/contracts/proto/billing
 ```
 
-- Creates `protobuf.mod` (`module …`), `easyp.yaml` (`linters.default: STANDARD`, `breaking.baseline: git:main`) and `easyp.gen.yaml` (`plugins: []`).
+- Creates `protobuf.mod` (`module …`), `easyp.yaml` (`linters.default: STANDARD`, `breaking.baseline: main`) and `easyp.gen.yaml` (`plugins: []`).
 - No lock: run `easyp mod tidy` (or `get`) to create one.
 - **Identity order:**
   1. `--module`;

@@ -85,7 +85,12 @@ func documents() map[string]*schema {
 	}
 	policy.Properties["linters"].Properties["ignore"].Items.MinLength = 1
 	policy.Properties["linters"].Properties["ignore"].Description = "Relative to the policy providing this linters section. Files, directories, or globs completely ignored by all linters; supports *, ?, character classes and ** directory segments, and a literal directory includes its subtree."
-	policy.Properties["breaking"].Properties["baseline"].Pattern = "^(git:.+)?$"
+	baseline := policy.Properties["breaking"].Properties["baseline"]
+	baseline.Pattern = "^(|[^ \\t\\r\\n:]+|git:[^ \\t\\r\\n]+)$"
+	baseline.Description = "Git branch, tag, commit SHA, or revision (optionally prefixed with git:); an explicit --against overrides it."
+	breakingIgnore := policy.Properties["breaking"].Properties["ignore"]
+	breakingIgnore.Items.MinLength = 1
+	breakingIgnore.Description = "Relative to the policy providing this breaking section. Files, directories, or globs excluded from breaking comparison; supports *, ?, character classes and ** directory segments, and a literal directory includes its subtree."
 	policy.Properties["breaking"].Properties["categories"].Items.Enum = config.BreakingProfileNames()
 	policy.Properties["breaking"].Properties["categories"].Description = "Selects FILE, PACKAGE, WIRE_JSON, and/or WIRE compatibility profiles. Multiple profiles apply their union; omitted or empty defaults to FILE."
 

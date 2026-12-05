@@ -221,7 +221,7 @@ Tell the user explicitly:
 
 - **`allow_comment_ignores` now defaults to `true`.** migrate writes the old value explicitly (`false` when v0 did not set it), so behaviour is preserved. New v1 configs get `true`.
 - **Presets differ from v0 groups.** v1 `linters.default` is cumulative: `NONE` (0) ⊂ `MINIMAL` (5) ⊂ `BASIC` (27) ⊂ `STANDARD` (35) ⊂ `COMMENTS` (42); `STANDARD` = `MINIMAL` + `BASIC` + `STANDARD` (including `PACKAGE_NO_IMPORT_CYCLE`, `SYNTAX_SPECIFIED`, and `FIELD_NOT_REQUIRED`). The 8-rule group called `DEFAULT` in v0 is named `STANDARD` in v1. A v0 `use: [DEFAULT]` alone did *not* include MINIMAL/BASIC rules, so migrate emits `default: NONE` plus an explicit `enable` list. Offer to simplify to `default: STANDARD`; it may surface new findings.
-- **Breaking:** omitted or empty `breaking.categories` means `FILE`. The default baseline comes from `breaking.baseline: git:<ref>`; the CLI fallback is still `master`. migrate writes `breaking: {}` when v0 had no breaking section, so offer to set `baseline: git:<default-branch>`.
+- **Breaking:** omitted or empty `breaking.categories` means `FILE`. The default baseline comes from `breaking.baseline` (e.g. `main`; optional `git:<ref>` is also accepted); the CLI fallback is still `master`. migrate writes `breaking: {}` when v0 had no breaking section, so offer to set `baseline: <default-branch>`.
 - **Generation targets:** `generate.paths` limits targets to the old input directories. Dependencies are import-only unless listed in `generate.modules`.
 - **Remote plugins** need `version:`; `:latest` is rejected.
 
@@ -274,7 +274,7 @@ Use this table only when migrate cannot run, or to explain its output.
 | `lint.service_suffix: X` | `linters.settings.SERVICE_SUFFIX.suffix: X` | `easyp.yaml` |
 | `lint.ignore: [dir]` | `linters.ignore: [dir]` | `easyp.yaml` |
 | `lint.ignore_only: {RULE: [dir]}` | `linters.exclude_rules: [{path: dir, linters: [RULE]}]` | `easyp.yaml` |
-| `breaking.against_git_ref: main` | `breaking.baseline: git:main` | `easyp.yaml` |
+| `breaking.against_git_ref: main` | `breaking.baseline: main` | `easyp.yaml` |
 | `breaking.ignore` | `breaking.ignore` | `easyp.yaml` |
 | `breaking.use: [FILE]` | `breaking.categories: [FILE]` (default) | `easyp.yaml` |
 | `deps: [repo]` | `require repo` | `protobuf.mod` |
@@ -327,7 +327,7 @@ linters:
   ignore:
     - proto/legacy
 breaking:
-  baseline: git:main
+  baseline: main
 ```
 
 ```yaml
