@@ -27,13 +27,18 @@ You can install `easyp` and `easyp-mcp` using [Homebrew](https://brew.sh) (macOS
 brew install easyp-tech/tap/easyp
 ```
 
-### Go Install
+### Install Script (Linux, macOS & CI/CD)
 
-Building v1 requires Go 1.26.6 or later.
+Install the latest release (`easyp` and `easyp-mcp`) into `~/.local/bin` with SHA-256 checksum verification:
 
 ```sh
-go install github.com/easyp-tech/easyp/cmd/easyp@latest
-go install github.com/easyp-tech/easyp/cmd/easyp-mcp@latest
+curl -fsSL https://easyp.tech/install.sh | sh
+```
+
+Pin a specific release and destination directory in CI/CD:
+
+```sh
+curl -fsSL https://easyp.tech/install.sh | sh -s -- -b /usr/local/bin v1.0.0
 ```
 
 ### Docker
@@ -46,6 +51,9 @@ docker run --rm -v "$PWD:/workspace" -w /workspace ghcr.io/easyp-tech/easyp:late
 
 Release archives contain both `easyp` and `easyp-mcp`, with a checksums file in
 the same [GitHub Release](https://github.com/easyp-tech/easyp/releases/latest).
+To build from source with Go 1.26.6 or later, run
+`go install github.com/easyp-tech/easyp/cmd/easyp@latest` and
+`go install github.com/easyp-tech/easyp/cmd/easyp-mcp@latest`.
 See the [installation guide](https://easyp.tech/docs/introduction/install).
 
 ### Staying on v0
