@@ -28,12 +28,15 @@ func TestPolicySemanticValidationParity(t *testing.T) {
 		{name: "unknown_breaking_category", raw: "breaking:\n  categories: [UNKNOWN]\n", path: "breaking.categories"},
 		{name: "linter_extends", raw: "linters:\n  extends: policy.yaml\n", path: "linters.extends"},
 		{name: "breaking_extends", raw: "breaking:\n  extends: policy.yaml\n", path: "breaking.extends"},
-		{name: "unsupported_setting_rule", raw: "linters_settings:\n  UNKNOWN:\n    suffix: Foo\n", path: "linters_settings.UNKNOWN"},
-		{name: "unsupported_setting_field", raw: "linters_settings:\n  SERVICE_SUFFIX:\n    bogus: Foo\n", path: "linters_settings.SERVICE_SUFFIX.bogus"},
-		{name: "unsupported_enum_setting_field", raw: "linters_settings:\n  ENUM_ZERO_VALUE_SUFFIX:\n    suffix: UNSPECIFIED\n    bogus: true\n", path: "linters_settings.ENUM_ZERO_VALUE_SUFFIX.bogus"},
-		{name: "setting_wrong_type", raw: "linters_settings:\n  SERVICE_SUFFIX:\n    suffix: true\n", path: "linters_settings.SERVICE_SUFFIX.suffix"},
+		{name: "unsupported_setting_rule", raw: "linters:\n  settings:\n    UNKNOWN:\n      suffix: Foo\n", path: "linters.settings.UNKNOWN"},
+		{name: "unsupported_setting_field", raw: "linters:\n  settings:\n    SERVICE_SUFFIX:\n      bogus: Foo\n", path: "linters.settings.SERVICE_SUFFIX.bogus"},
+		{name: "unsupported_enum_setting_field", raw: "linters:\n  settings:\n    ENUM_ZERO_VALUE_SUFFIX:\n      suffix: UNSPECIFIED\n      bogus: true\n", path: "linters.settings.ENUM_ZERO_VALUE_SUFFIX.bogus"},
+		{name: "setting_wrong_type", raw: "linters:\n  settings:\n    SERVICE_SUFFIX:\n      suffix: true\n", path: "linters.settings.SERVICE_SUFFIX.suffix"},
+		{name: "top_level_linters_settings_rejected", raw: "linters_settings:\n  SERVICE_SUFFIX:\n    suffix: Foo\n", path: "linters_settings"},
 		{name: "hyphenated_linters_settings_rejected", raw: "linters-settings:\n  SERVICE_SUFFIX:\n    suffix: Foo\n", path: `["linters-settings"]`},
-		{name: "hyphenated_exclude_rules_rejected", raw: "issues:\n  exclude-rules:\n    - path: legacy/**\n", path: `issues["exclude-rules"]`},
+		{name: "top_level_issues_rejected", raw: "issues:\n  exclude_rules:\n    - path: legacy/**\n", path: "issues"},
+		{name: "hyphenated_exclude_rules_rejected", raw: "linters:\n  exclude-rules:\n    - path: legacy/**\n", path: `linters["exclude-rules"]`},
+		{name: "empty_ignore_entry", raw: "linters:\n  ignore:\n    - ''\n", path: "linters.ignore[0]"},
 		{name: "numeric_baseline", raw: "breaking:\n  baseline: 123\n", path: "breaking.baseline"},
 	}
 	for _, tt := range tests {
@@ -66,7 +69,7 @@ func TestPolicySemanticValidationAcceptsEmptyAndGitBaselines(t *testing.T) {
 		{name: "omitted", raw: "version: v1\n", want: "fallback"},
 		{name: "empty", raw: "breaking:\n  baseline: ''\n", want: "fallback"},
 		{name: "git_ref", raw: "breaking:\n  baseline: git:release/v1\n", want: "release/v1"},
-		{name: "empty_reserved_and_settings", raw: "linters:\n  extends: ''\nbreaking:\n  extends: ''\nlinters_settings:\n  SERVICE_SUFFIX: {}\n  ENUM_ZERO_VALUE_SUFFIX:\n    suffix: ''\n", want: "fallback"},
+		{name: "empty_reserved_and_settings", raw: "linters:\n  extends: ''\n  settings:\n    SERVICE_SUFFIX: {}\n    ENUM_ZERO_VALUE_SUFFIX:\n      suffix: ''\nbreaking:\n  extends: ''\n", want: "fallback"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -94,8 +97,8 @@ func TestPolicyConsumersValidateUnrelatedSections(t *testing.T) {
 		{name: "invalid_breaking_extends", policy: Policy{Breaking: BreakingPolicy{Extends: "parent.yaml"}}, want: "breaking.extends"},
 		{name: "invalid_linter_extends", policy: Policy{Linters: LinterPolicy{Extends: "parent.yaml"}}, want: "linters.extends"},
 		{name: "category", policy: Policy{Breaking: BreakingPolicy{Categories: []string{"UNKNOWN"}}}, want: "breaking.categories: unknown profile"},
-		{name: "setting_rule", policy: Policy{LinterSettings: map[string]map[string]string{"UNKNOWN": {"suffix": "Foo"}}}, want: "unsupported linters_settings rule"},
-		{name: "setting_field", policy: Policy{LinterSettings: map[string]map[string]string{"SERVICE_SUFFIX": {"bogus": "Foo"}}}, want: "bogus"},
+		{name: "setting_rule", policy: Policy{Linters: LinterPolicy{Settings: map[string]map[string]string{"UNKNOWN": {"suffix": "Foo"}}}}, want: "unsupported linters.settings rule"},
+		{name: "setting_field", policy: Policy{Linters: LinterPolicy{Settings: map[string]map[string]string{"SERVICE_SUFFIX": {"bogus": "Foo"}}}}, want: "bogus"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

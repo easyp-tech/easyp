@@ -28,7 +28,7 @@ func TestParsePolicyRejectsLegacyLint(t *testing.T) {
 
 func TestPathlessIssueExclusion(t *testing.T) {
 	policy, err := ParsePolicy(strings.NewReader(`version: v1
-issues:
+linters:
   exclude_rules:
     - linters: [FILE_LOWER_SNAKE_CASE]
 `))
@@ -42,23 +42,34 @@ issues:
 	if len(cfg.Except) != 1 || cfg.Except[0] != "FILE_LOWER_SNAKE_CASE" || policy.ExcludesAllIssues() {
 		t.Fatalf("unexpected exclusion: %#v", cfg.Except)
 	}
-	all, err := ParsePolicy(strings.NewReader("version: v1\nissues:\n  exclude_rules:\n    - {}\n"))
+	all, err := ParsePolicy(strings.NewReader("version: v1\nlinters:\n  exclude_rules:\n    - {}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !all.ExcludesAllIssues() {
 		t.Fatal("pathless empty rule did not suppress all issues")
 	}
-	withPath, err := ParsePolicy(strings.NewReader("version: v1\nissues:\n  exclude_rules:\n    - path: 'legacy/**'\n"))
+	withPath, err := ParsePolicy(strings.NewReader("version: v1\nlinters:\n  exclude_rules:\n    - path: 'legacy/**'\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := withPath.LintConfig(); err != nil {
 		t.Fatal(err)
 	}
-	_, allPaths, err := withPath.Issues.ExclusionsForPath("legacy/item.proto")
+	_, allPaths, err := withPath.Linters.ExclusionsForPath("legacy/item.proto")
 	if err != nil || !allPaths {
 		t.Fatalf("path exclusion did not match: %v, %v", allPaths, err)
+	}
+	withIgnore, err := ParsePolicy(strings.NewReader("version: v1\nlinters:\n  ignore: ['vendor/**']\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := withIgnore.LintConfig(); err != nil {
+		t.Fatal(err)
+	}
+	_, allIgnored, err := withIgnore.Linters.ExclusionsForPath("vendor/a.proto")
+	if err != nil || !allIgnored {
+		t.Fatalf("ignore pattern did not match: %v, %v", allIgnored, err)
 	}
 }
 

@@ -43,7 +43,7 @@ func TestLintV1UsesSelectedConfigFile(t *testing.T) {
 
 			root := t.TempDir()
 			configPath := filepath.Join(root, "strict.yaml")
-			err := os.WriteFile(configPath, []byte(tc.header+"issues:\n  exclude_rules:\n    - {}\n"), 0o644)
+			err := os.WriteFile(configPath, []byte(tc.header+"linters:\n  exclude_rules:\n    - {}\n"), 0o644)
 			require.NoError(t, err)
 			// An unrelated default config must not override the explicitly selected one.
 			err = os.WriteFile(filepath.Join(root, "easyp.yaml"), []byte("lint:\n  use: [FILE_LOWER_SNAKE_CASE]\n"), 0o644)

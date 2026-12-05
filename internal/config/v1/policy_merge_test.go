@@ -24,24 +24,26 @@ func boolValue(t *testing.T, value *bool) bool {
 func TestParsePolicyPresence(t *testing.T) {
 	t.Parallel()
 
-	presence := presenceOf(t, "version: v1\nlinters:\n  enable: [FIELD_LOWER_SNAKE_CASE]\n  allow_comment_ignores: false\nlinters_settings:\n  SERVICE_SUFFIX:\n    suffix: Api\nbreaking:\n  categories: []\n  ignore_unstable: false\n")
+	presence := presenceOf(t, "version: v1\nlinters:\n  enable: [FIELD_LOWER_SNAKE_CASE]\n  allow_comment_ignores: false\n  settings:\n    SERVICE_SUFFIX:\n      suffix: Api\nbreaking:\n  categories: []\n  ignore_unstable: false\n")
 	assert.True(t, presence.Has(PolicySectionLinters))
-	assert.True(t, presence.Has(PolicySectionLinterSettings))
-	assert.False(t, presence.Has(PolicySectionIssues))
+	assert.True(t, presence.Has(PolicySectionBreaking))
 	assert.False(t, presence.Has(PolicySectionBreaking+" "))
 	assert.True(t, presence.Field(PolicySectionLinters, "enable"))
 	assert.False(t, presence.Field(PolicySectionLinters, "default"))
 	assert.False(t, presence.Field(PolicySectionLinters, "disable"))
 	assert.True(t, presence.Field(PolicySectionLinters, "allow_comment_ignores"))
-	assert.True(t, presence.Field(PolicySectionLinterSettings, "SERVICE_SUFFIX"))
+	assert.True(t, presence.Field(PolicySectionLinters, "settings"))
 	assert.True(t, presence.Field(PolicySectionBreaking, "categories"))
 	assert.True(t, presence.Field(PolicySectionBreaking, "ignore_unstable"))
 	assert.False(t, presence.Field(PolicySectionBreaking, "baseline"))
 
-	empty := presenceOf(t, "linters: {}\nlinters_settings: {}\n")
+	empty := presenceOf(t, "linters:\n  settings: {}\n")
 	assert.True(t, empty.Has(PolicySectionLinters))
-	assert.Empty(t, empty.Fields[PolicySectionLinters])
-	assert.True(t, empty.Has(PolicySectionLinterSettings))
+	assert.True(t, empty.Field(PolicySectionLinters, "settings"))
+
+	emptyLinters := presenceOf(t, "linters: {}\n")
+	assert.True(t, emptyLinters.Has(PolicySectionLinters))
+	assert.Empty(t, emptyLinters.Fields[PolicySectionLinters])
 
 	scalar, err := ParsePolicyPresence([]byte(""))
 	require.NoError(t, err)
@@ -209,7 +211,7 @@ func TestMergeLinterSettings(t *testing.T) {
 	t.Run("local wins per rule", func(t *testing.T) {
 		t.Parallel()
 		local := map[string]map[string]string{"SERVICE_SUFFIX": {"suffix": "Api"}}
-		merged := MergeLinterSettings(base, local, presenceOf(t, "linters_settings:\n  SERVICE_SUFFIX:\n    suffix: Api\n"), true)
+		merged := MergeLinterSettings(base, local, presenceOf(t, "linters:\n  settings:\n    SERVICE_SUFFIX:\n      suffix: Api\n"), true)
 		assert.Equal(t, "NONE", merged["ENUM_ZERO_VALUE_SUFFIX"]["suffix"])
 		assert.Equal(t, "Api", merged["SERVICE_SUFFIX"]["suffix"])
 		merged["SERVICE_SUFFIX"]["suffix"] = "changed"
@@ -218,14 +220,14 @@ func TestMergeLinterSettings(t *testing.T) {
 
 	t.Run("explicit empty section clears", func(t *testing.T) {
 		t.Parallel()
-		merged := MergeLinterSettings(base, nil, presenceOf(t, "linters_settings: {}\n"), true)
+		merged := MergeLinterSettings(base, nil, presenceOf(t, "linters:\n  settings: {}\n"), true)
 		assert.Empty(t, merged)
 	})
 
 	t.Run("empty rule clears that rule only", func(t *testing.T) {
 		t.Parallel()
 		local := map[string]map[string]string{"SERVICE_SUFFIX": {}}
-		merged := MergeLinterSettings(base, local, presenceOf(t, "linters_settings:\n  SERVICE_SUFFIX: {}\n"), true)
+		merged := MergeLinterSettings(base, local, presenceOf(t, "linters:\n  settings:\n    SERVICE_SUFFIX: {}\n"), true)
 		assert.Empty(t, merged["SERVICE_SUFFIX"])
 		assert.Equal(t, "NONE", merged["ENUM_ZERO_VALUE_SUFFIX"]["suffix"])
 	})
@@ -239,8 +241,24 @@ func TestMergeLinterSettings(t *testing.T) {
 	t.Run("without base the local section is used", func(t *testing.T) {
 		t.Parallel()
 		local := map[string]map[string]string{"SERVICE_SUFFIX": {"suffix": "Api"}}
-		assert.Equal(t, local, MergeLinterSettings(base, local, presenceOf(t, "linters_settings: {}\n"), false))
+		assert.Equal(t, local, MergeLinterSettings(base, local, presenceOf(t, "linters:\n  settings: {}\n"), false))
 	})
+}
+
+func TestMergeLinterSectionInheritsSettingsButNotSuppressions(t *testing.T) {
+	t.Parallel()
+
+	baseRaw := "linters:\n  default: STANDARD\n  settings:\n    ENUM_ZERO_VALUE_SUFFIX:\n      suffix: _UNSPECIFIED\n  ignore: [base_ignored]\n  exclude_rules:\n    - path: base_legacy\n      linters: [SERVICE_SUFFIX]\n"
+	base := BaseLinterSection(mustPolicy(t, baseRaw).Linters, presenceOf(t, baseRaw))
+	assert.Equal(t, "_UNSPECIFIED", base.Settings["ENUM_ZERO_VALUE_SUFFIX"]["suffix"])
+	assert.Empty(t, base.Ignore)
+	assert.Empty(t, base.ExcludeRules)
+
+	localRaw := "linters:\n  extends: ./base.yaml\n  ignore: [local_ignored]\n  exclude_rules:\n    - path: local_legacy\n      linters: [PACKAGE_VERSION_SUFFIX]\n"
+	merged := MergeLinterSection(base, mustPolicy(t, localRaw).Linters, presenceOf(t, localRaw), true)
+	assert.Equal(t, "_UNSPECIFIED", merged.Settings["ENUM_ZERO_VALUE_SUFFIX"]["suffix"])
+	assert.Equal(t, []string{"local_ignored"}, merged.Ignore)
+	assert.Equal(t, []IssueExcludeRule{{Path: "local_legacy", Linters: []string{"PACKAGE_VERSION_SUFFIX"}}}, merged.ExcludeRules)
 }
 
 func TestMergeBreakingSectionOnlyOverridesPresentValues(t *testing.T) {

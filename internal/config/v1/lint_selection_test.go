@@ -15,7 +15,7 @@ import (
 
 func TestLintSelectionValidationCollectsAllLocations(t *testing.T) {
 	t.Parallel()
-	const raw = "version: v1\nlinters:\n  enable: [NO_SUCH_RULE, ALSO_UNKNOWN_RULE]\n  disable: [NOT_A_RULE]\nissues:\n  exclude_rules:\n    - linters: [UNKNOWN_EXCLUSION]\n"
+	const raw = "version: v1\nlinters:\n  enable: [NO_SUCH_RULE, ALSO_UNKNOWN_RULE]\n  disable: [NOT_A_RULE]\n  exclude_rules:\n    - linters: [UNKNOWN_EXCLUSION]\n"
 	issues := ValidatePolicyYAML([]byte(raw))
 	require.Len(t, issues, 4)
 	for _, issue := range issues {
@@ -71,7 +71,7 @@ func TestNonePresetAndStandardGroupSelection(t *testing.T) {
 		{name: "none_whitelist", raw: "version: v1\nlinters:\n  default: NONE\n  enable: [IMPORT_USED, SYNTAX_SPECIFIED]\n", wantCount: 2},
 		{name: "none_standard_group", raw: "version: v1\nlinters:\n  default: NONE\n  enable: [STANDARD]\n", wantCount: 8},
 		{name: "standard_preset_disable_standard_group", raw: "version: v1\nlinters:\n  default: STANDARD\n  disable: [STANDARD]\n", wantCount: 27},
-		{name: "standard_preset_pathless_exclude_standard_group", raw: "version: v1\nlinters:\n  default: STANDARD\nissues:\n  exclude_rules:\n    - linters: [STANDARD]\n", wantCount: 27},
+		{name: "standard_preset_pathless_exclude_standard_group", raw: "version: v1\nlinters:\n  default: STANDARD\n  exclude_rules:\n    - linters: [STANDARD]\n", wantCount: 27},
 	}
 
 	for _, tt := range tests {
@@ -99,7 +99,7 @@ func TestLegacyDefaultGroupRejectedInV1Policy(t *testing.T) {
 		{name: "default_preset", raw: "version: v1\nlinters:\n  default: DEFAULT\n"},
 		{name: "enable", raw: "version: v1\nlinters:\n  enable: [DEFAULT]\n"},
 		{name: "disable", raw: "version: v1\nlinters:\n  disable: [DEFAULT]\n"},
-		{name: "exclude_rules", raw: "version: v1\nissues:\n  exclude_rules:\n    - path: legacy/**\n      linters: [DEFAULT]\n"},
+		{name: "exclude_rules", raw: "version: v1\nlinters:\n  exclude_rules:\n    - path: legacy/**\n      linters: [DEFAULT]\n"},
 	}
 
 	for _, tt := range tests {
@@ -121,7 +121,7 @@ func TestProgrammaticLintPolicyRejectsInvalidNames(t *testing.T) {
 	}{
 		{name: "enable", policy: Policy{Linters: LinterPolicy{Enable: []string{"NO_SUCH_RULE"}}}},
 		{name: "disable", policy: Policy{Linters: LinterPolicy{Disable: []string{"NO_SUCH_RULE"}}}},
-		{name: "exclusion", policy: Policy{Issues: IssuePolicy{ExcludeRules: []IssueExcludeRule{{Linters: []string{"NO_SUCH_RULE"}}}}}},
+		{name: "exclusion", policy: Policy{Linters: LinterPolicy{ExcludeRules: []IssueExcludeRule{{Linters: []string{"NO_SUCH_RULE"}}}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

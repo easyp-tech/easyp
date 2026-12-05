@@ -14,7 +14,7 @@ EasyP v1 has 44 lint rules. Configure them in `easyp.yaml` under `linters` (see 
 | `STANDARD` (default) | 35 | MINIMAL + BASIC + STANDARD groups |
 | `COMMENTS` | 42 | STANDARD preset + COMMENTS group |
 
-`linters.enable` / `linters.disable` / `issues.exclude_rules[].linters` accept rule names **and group names**. Groups are disjoint sets:
+`linters.enable` / `linters.disable` / `linters.exclude_rules[].linters` accept rule names **and group names**. Groups are disjoint sets:
 
 | Group | Rules | Topic |
 |---|---|---|
@@ -104,13 +104,13 @@ linters:
 | Rule | What it checks | Config |
 |------|----------------|--------|
 | `ENUM_VALUE_PREFIX` | Enum values must be prefixed with the enum type name in UPPER_SNAKE_CASE | — |
-| `ENUM_ZERO_VALUE_SUFFIX` | Zero-value enum entry must end with a specific suffix | `linters_settings.ENUM_ZERO_VALUE_SUFFIX.suffix` (default: `NONE`; set `_UNSPECIFIED` for Google/buf style) |
+| `ENUM_ZERO_VALUE_SUFFIX` | Zero-value enum entry must end with a specific suffix | `linters.settings.ENUM_ZERO_VALUE_SUFFIX.suffix` (default: `NONE`; set `_UNSPECIFIED` for Google/buf style) |
 | `FILE_LOWER_SNAKE_CASE` | `.proto` file names must be lower_snake_case | — |
 | `RPC_REQUEST_RESPONSE_UNIQUE` | Each RPC request/response type must be used by only one RPC | — |
 | `RPC_REQUEST_STANDARD_NAME` | RPC request type must be named `<MethodName>Request` | — |
 | `RPC_RESPONSE_STANDARD_NAME` | RPC response type must be named `<MethodName>Response` | — |
 | `PACKAGE_VERSION_SUFFIX` | Package must end with a version (e.g., `.v1`, `.v2beta1`) | — |
-| `SERVICE_SUFFIX` | Service names must end with a configurable suffix | `linters_settings.SERVICE_SUFFIX.suffix` (default: `Service`) |
+| `SERVICE_SUFFIX` | Service names must end with a configurable suffix | `linters.settings.SERVICE_SUFFIX.suffix` (default: `Service`) |
 
 ---
 
@@ -142,9 +142,10 @@ linters:
 ### Excluding paths and rules
 
 ```yaml
-issues:
+linters:
+  ignore:
+    - proto/vendor                        # all rules, whole subtree
   exclude_rules:
-    - path: proto/vendor                  # all rules, whole subtree
     - path: proto/legacy/**
       linters: [FIELD_LOWER_SNAKE_CASE]   # one rule, one subtree
     - linters: [PACKAGE_VERSION_SUFFIX]   # no path: disable everywhere

@@ -17,7 +17,7 @@ Mandatory rules for AI agents. Prefer these over generic Go guides when they con
 
 - Files: colocated tests as <code>&lt;file&gt;_test.go</code>; lint rules as <code>internal/rules/&lt;rule&gt;.go</code>.
 - Types: exported domain/entities and adapter implementations; keep config structs unexported when local.
-- Struct tags: follow existing public config spellings in <code>snake_case</code> (for example <code>with_imports</code>, <code>linters_settings</code>, <code>exclude_rules</code>, <code>allow_comment_ignores</code>, <code>ignore_unstable</code>).
+- Struct tags: follow existing public config spellings in <code>snake_case</code> (for example <code>with_imports</code>, <code>exclude_rules</code>, <code>allow_comment_ignores</code>, <code>ignore_unstable</code>).
 - Do not invent parallel agent instruction files (<code>.cursor/rules/</code>, <code>CLAUDE.md</code>); root <code>AGENTS.md</code> + <code>.spec/</code> are the source of truth.
 
 ## Error Handling

@@ -73,25 +73,21 @@ type resolveKey struct {
 
 type resolvedSection struct {
 	linters  v1.LinterPolicy
-	settings map[string]map[string]string
 	breaking v1.BreakingPolicy
 	chain    []string
 }
 
 // LintInput describes the nearest-section lint cascade selected by the CLI.
-// Linters and settings may come from different policy files.
 type LintInput struct {
-	PolicyPath     string
-	Policy         v1.Policy
-	Presence       v1.PolicyPresence
-	SettingsPath   string
-	Settings       map[string]map[string]string
-	SettingsSource v1.PolicyPresence
-	ModuleDir      string
+	PolicyPath string
+	Policy     v1.Policy
+	Presence   v1.PolicyPresence
+	ModuleDir  string
 }
 
-// LintResult contains the resolved lint section and its linter settings. Issues
-// stay owned by the consuming nearest-section cascade and are never inherited.
+// LintResult contains the resolved lint section and its linter settings. Path
+// suppressions (ignore and exclude_rules) stay owned by the consuming policy
+// and are never inherited.
 type LintResult struct {
 	Policy v1.Policy
 	Chain  []string
@@ -102,7 +98,6 @@ type LintResult struct {
 // moduleDir; local references stay inside the workspace or verified module.
 func (r *Resolver) ResolveLint(ctx context.Context, input LintInput) (LintResult, error) {
 	local := input.Policy
-	local.LinterSettings = input.Settings
 	if local.Linters.Extends == "" {
 		return LintResult{Policy: local}, nil
 	}
@@ -124,7 +119,6 @@ func (r *Resolver) ResolveLint(ctx context.Context, input LintInput) (LintResult
 	}
 	local.Linters = v1.MergeLinterSection(base.linters, local.Linters, input.Presence, true)
 	local.Linters.Extends = ""
-	local.LinterSettings = v1.MergeLinterSettings(base.settings, input.Settings, input.SettingsSource, true)
 	return LintResult{Policy: local, Chain: append(base.chain, input.PolicyPath)}, nil
 }
 
@@ -205,11 +199,9 @@ func (r *Resolver) resolveLintFile(ctx context.Context, path, boundary string, g
 			return resolvedSection{}, fmt.Errorf("%s: linters.extends %q resolved to %s: %w", loaded.path, loaded.policy.Linters.Extends, basePath, err)
 		}
 		result.linters = v1.MergeLinterSection(base.linters, loaded.policy.Linters, loaded.presence, true)
-		result.settings = v1.MergeLinterSettings(base.settings, loaded.policy.LinterSettings, loaded.presence, true)
 		result.chain = append(slices.Clone(base.chain), loaded.canonical)
 	} else {
 		result.linters = v1.BaseLinterSection(loaded.policy.Linters, loaded.presence)
-		result.settings = cloneSettings(loaded.policy.LinterSettings)
 		result.chain = []string{loaded.canonical}
 	}
 	r.resolved[key] = result
@@ -464,19 +456,4 @@ func within(path, root string) bool {
 	}
 	relative, err := filepath.Rel(root, path)
 	return err == nil && filepath.IsLocal(relative)
-}
-
-func cloneSettings(settings map[string]map[string]string) map[string]map[string]string {
-	if settings == nil {
-		return nil
-	}
-	result := make(map[string]map[string]string, len(settings))
-	for rule, values := range settings {
-		copyValues := make(map[string]string, len(values))
-		for key, value := range values {
-			copyValues[key] = value
-		}
-		result[rule] = copyValues
-	}
-	return result
 }

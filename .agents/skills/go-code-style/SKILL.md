@@ -95,7 +95,7 @@ Reserve zero for new enum types with <code>_ = iota</code> so an unset value is 
 
 ## Struct Tags
 
-Follow the existing model's tags. v1 configuration types live in <code>internal/config/v1</code>, shared engine configuration in <code>internal/config</code>. Use the established YAML/JSON keys uniformly in <code>snake_case</code> (including <code>linters_settings</code> and <code>exclude_rules</code>). Avoid adding serialization tags to internal-only types without a consumer. Never hand-edit generated protobuf code or schema JSON.
+Follow the existing model's tags. v1 configuration types live in <code>internal/config/v1</code>, shared engine configuration in <code>internal/config</code>. Use the established YAML/JSON keys uniformly in <code>snake_case</code> (including <code>exclude_rules</code>, <code>allow_comment_ignores</code>, and <code>ignore_unstable</code>). Avoid adding serialization tags to internal-only types without a consumer. Never hand-edit generated protobuf code or schema JSON.
 
 ## Quick Checklist
 

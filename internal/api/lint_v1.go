@@ -136,18 +136,18 @@ func (l Lint) actionV1(ctx *cli.Context, log logger.Logger, configPath, projectR
 		if err != nil {
 			return fmt.Errorf("findV1PolicyModuleDir: %w", err)
 		}
-		policy, policyKey, lintersPresence, settingsPresence, err := dirs.lintPolicy(filepath.Dir(file))
+		policy, policyPath, lintersPresence, err := dirs.lintPolicy(filepath.Dir(file))
 		if err != nil {
 			return fmt.Errorf("resolveV1LintPolicy: %w", err)
 		}
 		var issuePath string
-		if policyKey.issues != "" {
-			issuePath, err = filepath.Rel(filepath.Dir(policyKey.issues), file)
+		if policyPath != "" {
+			issuePath, err = filepath.Rel(filepath.Dir(policyPath), file)
 			if err != nil {
 				return fmt.Errorf("Rel: %w", err)
 			}
 		}
-		excludedLinters, excludeFile, err := policy.Issues.ExclusionsForPath(filepath.ToSlash(issuePath))
+		excludedLinters, excludeFile, err := policy.Linters.ExclusionsForPath(filepath.ToSlash(issuePath))
 		if err != nil {
 			return fmt.Errorf("ExclusionsForPath: %w", err)
 		}
@@ -157,16 +157,13 @@ func (l Lint) actionV1(ctx *cli.Context, log logger.Logger, configPath, projectR
 		if flags.IsFrozen(ctx) && moduleDir == "" {
 			return fmt.Errorf("frozen lint requires protobuf.mod for %s", file)
 		}
-		appKey := v1LintAppKey{policy: policyKey, moduleDir: moduleDir}
+		appKey := v1LintAppKey{policy: policyPath, moduleDir: moduleDir}
 		if _, ok := apps[appKey]; !ok {
 			resolved, err := resolver.ResolveLint(ctx.Context, policyresolver.LintInput{
-				PolicyPath:     policyKey.linters,
-				Policy:         policy,
-				Presence:       lintersPresence,
-				SettingsPath:   policyKey.settings,
-				Settings:       policy.LinterSettings,
-				SettingsSource: settingsPresence,
-				ModuleDir:      moduleDir,
+				PolicyPath: policyPath,
+				Policy:     policy,
+				Presence:   lintersPresence,
+				ModuleDir:  moduleDir,
 			})
 			if err != nil {
 				return fmt.Errorf("resolve policy for consuming file %s: %w", file, err)
@@ -260,14 +257,8 @@ func (l Lint) actionV1(ctx *cli.Context, log logger.Logger, configPath, projectR
 	return ErrHasLintIssue
 }
 
-type v1LintPolicySources struct {
-	linters  string
-	settings string
-	issues   string
-}
-
 type v1LintAppKey struct {
-	policy    v1LintPolicySources
+	policy    string
 	moduleDir string
 }
 
@@ -299,53 +290,49 @@ func v1IssueRuleExcluded(name string, selections []string) bool {
 	return false
 }
 
-func resolveV1LintPolicy(directory, projectRoot, configPath string) (v1.Policy, v1LintPolicySources, error) {
-	policy, sources, _, _, err := resolveV1LintPolicyDetailed(directory, projectRoot, configPath)
-	return policy, sources, err
+func resolveV1LintPolicy(directory, projectRoot, configPath string) (v1.Policy, string, error) {
+	policy, policyPath, _, err := resolveV1LintPolicyDetailed(directory, projectRoot, configPath)
+	return policy, policyPath, err
 }
 
-func resolveV1LintPolicyDetailed(directory, projectRoot, configPath string) (v1.Policy, v1LintPolicySources, v1.PolicyPresence, v1.PolicyPresence, error) {
+func resolveV1LintPolicyDetailed(directory, projectRoot, configPath string) (v1.Policy, string, v1.PolicyPresence, error) {
 	return resolveV1LintPolicyWith(readV1PolicyFile, directory, projectRoot, configPath)
 }
 
 func resolveV1LintPolicyWith(
 	readPolicy func(string) (v1PolicyFile, bool, error), directory, projectRoot, configPath string,
-) (v1.Policy, v1LintPolicySources, v1.PolicyPresence, v1.PolicyPresence, error) {
-	var result v1.Policy
-	var sources v1LintPolicySources
-	lintersPresence := v1.NewPolicyPresence()
-	settingsPresence := v1.NewPolicyPresence()
+) (v1.Policy, string, v1.PolicyPresence, error) {
+	var fallbackFile v1PolicyFile
+	var fallbackPath string
 	var foundFile bool
 	for _, dir := range ancestorDirs(directory, projectRoot) {
 		path := v1PolicyPath(dir, projectRoot, configPath)
 		file, found, err := readPolicy(path)
 		if err != nil {
-			return v1.Policy{}, v1LintPolicySources{}, v1.PolicyPresence{}, v1.PolicyPresence{}, fmt.Errorf("readV1PolicyFile: %w", err)
+			return v1.Policy{}, "", v1.PolicyPresence{}, fmt.Errorf("readV1PolicyFile: %w", err)
 		}
 		if !found {
 			continue
 		}
-		foundFile = true
-		if file.has("linters") && sources.linters == "" {
-			result.Linters = file.policy.Linters
-			sources.linters = path
-			lintersPresence = file.presence
+		if !foundFile {
+			fallbackFile = file
+			fallbackPath = path
+			foundFile = true
 		}
-		if file.has("linters_settings") && sources.settings == "" {
-			result.LinterSettings = file.policy.LinterSettings
-			sources.settings = path
-			settingsPresence = file.presence
-		}
-		if file.has("issues") && sources.issues == "" {
-			result.Issues = file.policy.Issues
-			sources.issues = path
+		if file.has("linters") {
+			result := v1.Policy{Version: file.policy.Version, Linters: file.policy.Linters}
+			if result.Linters.Default == "" {
+				result.Linters.Default = "STANDARD"
+			}
+			return result, path, file.presence, nil
 		}
 	}
 	if !foundFile {
-		return v1.Policy{}, v1LintPolicySources{}, v1.PolicyPresence{}, v1.PolicyPresence{}, fmt.Errorf("no easyp.yaml policy for %s", directory)
+		return v1.Policy{}, "", v1.PolicyPresence{}, fmt.Errorf("no easyp.yaml policy for %s", directory)
 	}
+	result := v1.Policy{Version: fallbackFile.policy.Version, Linters: fallbackFile.policy.Linters}
 	if result.Linters.Default == "" {
 		result.Linters.Default = "STANDARD"
 	}
-	return result, sources, lintersPresence, settingsPresence, nil
+	return result, fallbackPath, fallbackFile.presence, nil
 }

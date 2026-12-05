@@ -62,7 +62,7 @@ func TestFrozenLintValidatesEmptyDescendantModule(t *testing.T) {
 func TestFrozenLintExcludedSourcesStillRequireManifest(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	writeV1GenerateFixture(t, root, "easyp.yaml", "version: v1\nissues:\n  exclude_rules: [{}]\n")
+	writeV1GenerateFixture(t, root, "easyp.yaml", "version: v1\nlinters:\n  exclude_rules: [{}]\n")
 	writeV1GenerateFixture(t, root, "api.proto", "syntax = \"proto3\";\n")
 	set := flag.NewFlagSet("test", flag.ContinueOnError)
 	set.Bool("frozen", true, "")

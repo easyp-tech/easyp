@@ -8,10 +8,8 @@ import (
 
 // PolicySection is a section name that participates in section-scoped cascading.
 const (
-	PolicySectionLinters        = "linters"
-	PolicySectionLinterSettings = "linters_settings"
-	PolicySectionIssues         = "issues"
-	PolicySectionBreaking       = "breaking"
+	PolicySectionLinters  = "linters"
+	PolicySectionBreaking = "breaking"
 )
 
 // PolicyPresence records which sections and section fields a policy file

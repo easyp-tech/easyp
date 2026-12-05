@@ -59,9 +59,9 @@ separate; detection of old configs points to migrate instead of accepting v0.
 
 ## Supported policy features and explicit reserved fields (X-5)
 
-issues.exclude_rules.path supports relative glob segments *, ?, character classes
+linters.ignore and linters.exclude_rules[].path support relative glob segments *, ?, character classes
 and whole-segment **. Literal directories cover descendants, literal proto files
-match exactly. The effective issues policy's directory is the base. Whole-file
+match exactly. The effective linters policy's directory is the base. Whole-file
 exclusions are applied before import preparation; named rules/groups only affect
 matching files. A pathless empty linter list continues to explicitly suppress
 all checks in its policy scope; examples document this rather than changing it

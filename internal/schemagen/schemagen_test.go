@@ -56,7 +56,7 @@ func TestGeneratedSchemasValidateConfigRules(t *testing.T) {
 		contents string
 		valid    bool
 	}{
-		{name: "policy settings", schema: "easyp", contents: "linters_settings:\n  UNKNOWN:\n    suffix: BAD\n"},
+		{name: "policy settings", schema: "easyp", contents: "linters:\n  settings:\n    UNKNOWN:\n      suffix: BAD\n"},
 		{name: "plugin without identity", schema: "easyp.gen", contents: "plugins:\n  - out: gen\n"},
 		{name: "plugin with two identities", schema: "easyp.gen", contents: "plugins:\n  - name: go\n    remote: example.com/go:v1.0.0\n    out: gen\n"},
 		{name: "managed disable with selector", schema: "easyp.gen", contents: "generate:\n  managed:\n    disable:\n      - module: example.com/repo\n", valid: true},

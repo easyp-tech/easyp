@@ -14,7 +14,6 @@ const stdoutGoldenConfig = "version: v1\n" +
 	"  enable:\n" +
 	"    - FILE_LOWER_SNAKE_CASE\n" +
 	"  allow_comment_ignores: true\n" +
-	"issues:\n" +
 	"  exclude_rules:\n" +
 	"    - path: \"example_pkg/Excluded_File.proto\"\n" +
 	"      linters:\n" +

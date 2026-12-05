@@ -15,6 +15,7 @@ const DefaultLinterPreset = "STANDARD"
 const (
 	lintersFieldDefault  = "default"
 	lintersFieldComments = "allow_comment_ignores"
+	lintersFieldSettings = "settings"
 
 	breakingFieldBaseline = "baseline"
 	breakingFieldCategory = "categories"
@@ -23,14 +24,15 @@ const (
 )
 
 // BaseLinterSection turns the linters section of a base policy into a decided
-// section: every field carries a value, so a local section above it only has to
-// state its own adjustments. An absent preset and an absent comment setting take
-// the same defaults a standalone policy file would use.
+// section: every inheritable field carries a value, so a local section above it
+// only has to state its own adjustments. Local path suppressions (ignore and
+// exclude_rules) are never inherited from a base policy.
 func BaseLinterSection(policy LinterPolicy, presence PolicyPresence) LinterPolicy {
 	base := LinterPolicy{
-		Default: DefaultLinterPreset,
-		Enable:  slices.Clone(policy.Enable),
-		Disable: slices.Clone(policy.Disable),
+		Default:  DefaultLinterPreset,
+		Enable:   slices.Clone(policy.Enable),
+		Disable:  slices.Clone(policy.Disable),
+		Settings: cloneLinterSettings(policy.Settings),
 	}
 	if presence.Field(PolicySectionLinters, lintersFieldDefault) {
 		base.Default = policy.Default
@@ -46,7 +48,11 @@ func MergeLinterSection(base, local LinterPolicy, presence PolicyPresence, hasBa
 	if !hasBase {
 		return local
 	}
-	merged := LinterPolicy{Default: base.Default}
+	merged := LinterPolicy{
+		Default:      base.Default,
+		Ignore:       slices.Clone(local.Ignore),
+		ExcludeRules: cloneExcludeRules(local.ExcludeRules),
+	}
 	if presence.Field(PolicySectionLinters, lintersFieldDefault) {
 		merged.Default = local.Default
 	}
@@ -59,7 +65,30 @@ func MergeLinterSection(base, local LinterPolicy, presence PolicyPresence, hasBa
 	} else {
 		merged.AllowCommentIgnores = boolPointer(base.AllowCommentIgnores, true)
 	}
+	merged.Settings = MergeLinterSettings(base.Settings, local.Settings, presence, true)
 	return merged
+}
+
+func cloneLinterSettings(src map[string]map[string]string) map[string]map[string]string {
+	if src == nil {
+		return nil
+	}
+	cloned := make(map[string]map[string]string, len(src))
+	for rule, values := range src {
+		cloned[rule] = maps.Clone(values)
+	}
+	return cloned
+}
+
+func cloneExcludeRules(src []IssueExcludeRule) []IssueExcludeRule {
+	if src == nil {
+		return nil
+	}
+	cloned := make([]IssueExcludeRule, len(src))
+	for i, rule := range src {
+		cloned[i] = IssueExcludeRule{Path: rule.Path, Linters: slices.Clone(rule.Linters)}
+	}
+	return cloned
 }
 
 // boolPointer copies a presence-aware boolean setting, falling back to the
@@ -72,15 +101,15 @@ func boolPointer(value *bool, fallback bool) *bool {
 	return &resolved
 }
 
-// MergeLinterSettings merges base settings under the local settings section.
-// Local values win per rule and key; a present but empty local section clears
+// MergeLinterSettings merges base settings under the local linters.settings map.
+// Local values win per rule and key; a present but empty local settings map clears
 // everything the base provided.
 func MergeLinterSettings(base, local map[string]map[string]string, presence PolicyPresence, hasBase bool) map[string]map[string]string {
 	if !hasBase {
 		return local
 	}
 	merged := make(map[string]map[string]string, len(base)+len(local))
-	if !presence.Has(PolicySectionLinterSettings) {
+	if !presence.Field(PolicySectionLinters, lintersFieldSettings) {
 		for rule, values := range base {
 			merged[rule] = maps.Clone(values)
 		}
