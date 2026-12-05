@@ -1,5 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://easyp.tech/schemas/easyp.gen-v1.schema.json",
   "title": "easyp.gen.yaml v1",
   "description": "Structural v1 YAML schema. EasyP CLI validation applies additional semantic checks.",
   "type": "object",
