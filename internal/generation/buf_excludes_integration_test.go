@@ -148,7 +148,7 @@ func newBufExcludesGenerationFixture(t *testing.T, mode, prefix string, metadata
 	}
 	writeV1GenerateFixture(t, consumer, v1.ModuleFile, manifest)
 	writeV1GenerateFixture(t, consumer, "api/request.proto", "syntax = \"proto3\"; package app; import \"types.proto\"; message Request { types.Value value = 1; }\n")
-	writeV1GenerateFixture(t, consumer, v1.GenerateFile, fmt.Sprintf("version: v1\ngenerate:\n  modules: [., %q]\n", source))
+	writeV1GenerateFixture(t, consumer, v1.GenerateFile, fmt.Sprintf("version: v1\ninputs:\n  modules: [., %q]\n", source))
 	return bufExcludesGenerationFixture{consumer: consumer, producer: producer, cache: gitmodules.New(t.TempDir())}
 }
 

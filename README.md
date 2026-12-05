@@ -171,7 +171,7 @@ require github.com/acme/weather v1.2.0
 ```yaml
 # easyp.gen.yaml
 version: v1
-generate:
+inputs:
   modules: [github.com/acme/contracts]
 plugins:
   - name: go
@@ -272,7 +272,7 @@ Explicit <code>--module</code> without the wizard keeps the preview-first script
 interface; <code>--interactive=false</code> disables automatic prompting.
 
 Legacy directory inputs can migrate without moving sources through literal
-<code>generate.paths</code> selectors. Paths select files or directory subtrees
+<code>inputs.paths</code> selectors. Paths select files or directory subtrees
 relative to proto import roots; they do not change <code>protobuf.mod</code> roots
 or import access. Empty or omitted roots still mean <code>.</code>. For example,
 <code>paths: [mcp]</code> keeps Gradle copies of the same package outside the

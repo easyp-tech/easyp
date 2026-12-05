@@ -49,7 +49,7 @@ func TestGenerateExplicitConfigPreservesSourceAndOutputPaths(t *testing.T) {
 
 			configDir := filepath.Join(root, tt.configDir)
 			profile := filepath.Join(configDir, "private.easyp.gen.yaml")
-			content := "version: v1\ngenerate:\n  modules:\n    - module: example.test/app\n      paths: [proto/item.proto]\nplugins:\n  - name: python\n    out: sdk/private\n"
+			content := "version: v1\ninputs:\n  modules:\n    - module: example.test/app\n      paths: [proto/item.proto]\nplugins:\n  - name: python\n    out: sdk/private\n"
 			if tt.implicitModule {
 				content = "version: v1\nplugins:\n  - name: python\n    out: sdk/private\n"
 			}
@@ -109,7 +109,7 @@ func TestGenerateExplicitConfigPreservesReadErrors(t *testing.T) {
 		{name: "missing file", missing: true, wantErr: os.ErrNotExist},
 		{name: "directory", folder: true, wantErr: sourceview.ErrUnsupported},
 		{name: "malformed YAML", content: "version: v1\nplugins: [\n", message: "yaml"},
-		{name: "legacy config", content: "generate:\n  inputs: []\n", message: "field inputs not found"},
+		{name: "legacy config", content: "generate:\n  inputs: []\n", message: "field generate not found"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -226,7 +226,7 @@ func TestGenerateExplicitConfigInheritsOnlyAncestorOptions(t *testing.T) {
 			t.Chdir(root)
 			t.Setenv(envEasypPath, t.TempDir())
 			writeV1GenerateFixture(t, root, "proto/item.proto", "syntax = \"proto3\"; package private.v1; option go_package = \"example.test/original;privatev1\"; message Item {}\n")
-			writeV1GenerateFixture(t, root, v1.GenerateFile, "version: v1\nplugins: []\noptions:\n  go:\n    package_prefix: example.test/shared\n")
+			writeV1GenerateFixture(t, root, v1.GenerateFile, "version: v1\nmanaged:\n  go:\n    package_prefix: example.test/shared\nplugins: []\n")
 			writeV1GenerateFixture(t, root, tt.profile, "version: v1\nplugins: []\n")
 
 			err := explicitGenerateApp().RunContext(t.Context(), []string{"easyp", "generate", "--config", tt.profile, "--descriptor_set_out", "private.pb"})

@@ -157,7 +157,7 @@ func TestRunCombinesMultipleDescriptorTargets(t *testing.T) {
 			name:      "two modules in one generator",
 			wantFiles: []string{"m1.proto", "m2.proto"},
 			files: map[string]string{
-				"easyp.gen.yaml":    "version: v1\ngenerate:\n  modules: [m1, m2]\n",
+				"easyp.gen.yaml":    "version: v1\ninputs:\n  modules: [m1, m2]\n",
 				"m1/protobuf.mod":   "module example.com/m1\nroots proto\n",
 				"m1/proto/m1.proto": "syntax = \"proto3\"; package m1.v1; message M1 {}\n",
 				"m2/protobuf.mod":   "module example.com/m2\nroots proto\n",
@@ -225,7 +225,7 @@ func TestRunWritesDescriptorWithoutPlugins(t *testing.T) {
 		{
 			name: "parent options file does not become a descriptor target",
 			files: map[string]string{
-				"easyp.gen.yaml":          "version: v1\noptions:\n  go:\n    package_prefix: example.com/gen\n",
+				"easyp.gen.yaml":          "version: v1\nmanaged:\n  go:\n    package_prefix: example.com/gen\n",
 				"child/easyp.gen.yaml":    "version: v1\nplugins:\n  - name: python\n    out: gen/python\n",
 				"child/protobuf.mod":      "module example.com/child\nroots proto\n",
 				"child/proto/child.proto": "syntax = \"proto3\"; package child.v1; message Child {}\n",
@@ -261,7 +261,7 @@ func TestRunExplainsUnselectedChildGenerators(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
-	writeV1GenerateFixture(t, root, "easyp.gen.yaml", "version: v1\noptions:\n  go:\n    package_prefix: example.com/gen\n")
+	writeV1GenerateFixture(t, root, "easyp.gen.yaml", "version: v1\nmanaged:\n  go:\n    package_prefix: example.com/gen\n")
 	writeV1GenerateFixture(t, root, "child/easyp.gen.yaml", "version: v1\n")
 	writeV1GenerateFixture(t, root, "child/protobuf.mod", "module example.com/child\nroots proto\n")
 	writeV1GenerateFixture(t, root, "child/proto/child.proto", "syntax = \"proto3\"; package child.v1; message Child {}\n")

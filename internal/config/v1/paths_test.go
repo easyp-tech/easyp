@@ -31,14 +31,14 @@ func TestGeneratePathSelectorValidation(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			raw := "version: v1\ngenerate:\n  paths: [" + strconv.Quote(tt.name) + "]\nplugins: []\n"
+			raw := "version: v1\ninputs:\n  paths: [" + strconv.Quote(tt.name) + "]\nplugins: []\n"
 			_, err := ParseGenerate(strings.NewReader(raw))
 			assert.Equal(t, !tt.valid, config.HasErrors(ValidateGenerateYAML([]byte(raw))))
 			if tt.valid {
 				require.NoError(t, err)
 				return
 			}
-			require.ErrorContains(t, err, "generate.paths")
+			require.ErrorContains(t, err, "inputs.paths")
 		})
 	}
 	require.NoError(t, ValidatePathSelectors(nil))

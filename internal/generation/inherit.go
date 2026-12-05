@@ -11,8 +11,8 @@ import (
 	"github.com/easyp-tech/easyp/internal/workspace"
 )
 
-// inheritV1GenerateOptions reads only options from ancestor generator files.
-// The nearest explicit value wins; generate and plugins belong to the consumer.
+// inheritV1GenerateOptions reads only managed.go.package_prefix from ancestor generator files.
+// The nearest explicit value wins; inputs, managed rules, and plugins belong to the consumer.
 func inheritV1GenerateOptions(repoRoot, configPath string, gen *v1.Generate) error {
 	configDir := filepath.Dir(configPath)
 	rel, err := filepath.Rel(repoRoot, configDir)
@@ -38,8 +38,8 @@ func inheritV1GenerateOptions(repoRoot, configPath string, gen *v1.Generate) err
 		if err != nil {
 			return fmt.Errorf("%s: %w", parentPath, err)
 		}
-		if gen.Options.Go.PackagePrefix == nil && parent.Options.Go.PackagePrefix != nil {
-			gen.Options.Go.PackagePrefix = parent.Options.Go.PackagePrefix
+		if gen.Managed.Go.PackagePrefix == nil && parent.Managed.Go.PackagePrefix != nil {
+			gen.Managed.Go.PackagePrefix = parent.Managed.Go.PackagePrefix
 			gen.InheritedGoPackagePrefix = true
 		}
 	}

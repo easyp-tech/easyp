@@ -32,14 +32,14 @@ func TestMigrationPathsPreserveGradleCopies(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"mcp/options/v1/options.proto": "mcp/options/v1/options.proto"}, plan.local.selection.files)
 	var output struct {
-		Generate struct {
+		Inputs struct {
 			Paths    []string
 			Packages []string
 		}
 	}
 	require.NoError(t, yaml.Unmarshal(outputContent(t, plan, v1.GenerateFile), &output))
-	assert.Equal(t, []string{"mcp"}, output.Generate.Paths)
-	assert.Empty(t, output.Generate.Packages)
+	assert.Equal(t, []string{"mcp"}, output.Inputs.Paths)
+	assert.Empty(t, output.Inputs.Packages)
 	require.NoError(t, plan.Apply())
 	assert.Equal(t, legacy, string(mustRead(t, root, "easyp.yaml.v0.bak")))
 	for _, name := range files {

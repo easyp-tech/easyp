@@ -52,7 +52,7 @@ func selectV1Modules(repoRoot, configDir string, entries []v1.GenerateModule) ([
 		_, err = sourceview.ResolveLocal(context.Background(), repoRoot, filepath.Join(rel, v1.ModuleFile))
 		if errors.Is(err, os.ErrNotExist) {
 			if name == "." || name == ".." || strings.HasPrefix(name, "./") || strings.HasPrefix(name, "../") {
-				return nil, fmt.Errorf("generate.modules entry %q is a local path, but %s has no %s; point to a workspace module directory containing %s, use its module identity, or omit generate.modules to select the module containing this generator", name, path, v1.ModuleFile, v1.ModuleFile)
+				return nil, fmt.Errorf("inputs.modules entry %q is a local path, but %s has no %s; point to a workspace module directory containing %s, use its module identity, or omit inputs.modules to select the module containing this generator", name, path, v1.ModuleFile, v1.ModuleFile)
 			}
 			result = append(result, selection)
 			continue

@@ -27,10 +27,10 @@ func TestSemanticValidationExpandsEnvironmentOnce(t *testing.T) {
 		{name: "escaped_incomplete_expression", file: PolicyFile, raw: "linters:\n  settings:\n    SERVICE_SUFFIX:\n      suffix: '$${R17_SUFFIX'\n"},
 		{name: "escaped_baseline_ref", file: PolicyFile, raw: "breaking:\n  baseline: 'git:$${R17_REF:-main}'\n"},
 		{name: "escaped_baseline_cannot_become_valid", file: PolicyFile, raw: "breaking:\n  baseline: '$${R17_BASELINE:-git:main}'\n", bad: true},
-		{name: "escaped_managed_value", file: GenerateFile, raw: "generate:\n  managed:\n    override: [{file_option: go_package_prefix, value: '$${R17_PREFIX:-gen}/{{file_dir}}'}]\n"},
+		{name: "escaped_managed_value", file: GenerateFile, raw: "managed:\n  override: [{file_option: go_package_prefix, value: '$${R17_PREFIX:-gen}/{{file_dir}}'}]\n"},
 		{name: "escaped_plugin_option", file: GenerateFile, raw: "plugins:\n  - name: go\n    out: '$${R17_OUT:-gen}'\n    opts: {suffix: '$${R17_SUFFIX'}\n"},
-		{name: "escaped_option_cannot_become_valid", file: GenerateFile, raw: "generate:\n  managed:\n    override: [{file_option: '$${R17_OPTION:-go_package}', value: gen}]\n", bad: true},
-		{name: "escaped_enum_cannot_become_valid", file: GenerateFile, raw: "generate:\n  managed:\n    override: [{file_option: optimize_for, value: '$${R17_ENUM:-SPEED}'}]\n", bad: true},
+		{name: "escaped_option_cannot_become_valid", file: GenerateFile, raw: "managed:\n  override: [{file_option: '$${R17_OPTION:-go_package}', value: gen}]\n", bad: true},
+		{name: "escaped_enum_cannot_become_valid", file: GenerateFile, raw: "managed:\n  override: [{file_option: optimize_for, value: '$${R17_ENUM:-SPEED}'}]\n", bad: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -59,7 +59,8 @@ func TestSemanticValidationExpandsEnvironmentOnce(t *testing.T) {
 					require.NoError(t, err)
 					var want Generate
 					require.NoError(t, yaml.Unmarshal([]byte(strings.ReplaceAll(tt.raw, "$$", "$")), &want))
-					assert.Equal(t, want.Generate, got.Generate)
+					assert.Equal(t, want.Inputs, got.Inputs)
+					assert.Equal(t, want.Managed, got.Managed)
 					assert.Equal(t, want.Plugins, got.Plugins)
 				}
 			}
@@ -76,12 +77,12 @@ func TestSemanticValidationExpandsEnvironmentOnce(t *testing.T) {
 
 func TestSemanticValidationPreservesRawPlaceholdersOnDecode(t *testing.T) {
 	t.Parallel()
-	const raw = "generate:\n  managed:\n    override: [{file_option: go_package_prefix, value: '${R17_PREFIX}/{{file_dir}}'}]\noptions:\n  go:\n    package_prefix: '${R17_PREFIX}'\n"
+	const raw = "managed:\n  go:\n    package_prefix: '${R17_PREFIX}'\n  override: [{file_option: go_package_prefix, value: '${R17_PREFIX}/{{file_dir}}'}]\n"
 	var got Generate
 	require.NoError(t, yaml.Unmarshal([]byte(raw), &got))
-	assert.Equal(t, "${R17_PREFIX}/{{file_dir}}", got.Generate.Managed.Override[0].Value)
-	require.NotNil(t, got.Options.Go.PackagePrefix)
-	assert.Equal(t, "${R17_PREFIX}", *got.Options.Go.PackagePrefix)
+	assert.Equal(t, "${R17_PREFIX}/{{file_dir}}", got.Managed.Override[0].Value)
+	require.NotNil(t, got.Managed.Go.PackagePrefix)
+	assert.Equal(t, "${R17_PREFIX}", *got.Managed.Go.PackagePrefix)
 }
 
 func TestSemanticValidationSourceCoordinates(t *testing.T) {
@@ -95,18 +96,18 @@ func TestSemanticValidationSourceCoordinates(t *testing.T) {
 	}{
 		{
 			name: "unknown_option",
-			raw:  "# managed policy\ngenerate:\n  managed:\n    override:\n      - file_option: bogus_option\n        value: gen\n",
-			line: 5, column: 22, path: "generate.managed.override[0].file_option",
+			raw:  "# managed policy\nmanaged:\n  override:\n    - file_option: bogus_option\n      value: gen\n",
+			line: 4, column: 20, path: "managed.override[0].file_option",
 		},
 		{
 			name: "wrong_value_type",
-			raw:  "# managed policy\ngenerate:\n  managed:\n    override:\n      - file_option: java_multiple_files\n        value: 'false'\n",
-			line: 6, column: 16, path: "generate.managed.override[0].value",
+			raw:  "# managed policy\nmanaged:\n  override:\n    - file_option: java_multiple_files\n      value: 'false'\n",
+			line: 5, column: 14, path: "managed.override[0].value",
 		},
 		{
 			name: "invalid_enum",
-			raw:  "# managed policy\ngenerate:\n  managed:\n    override:\n      - field_option: jstype\n        value: INVALID\n",
-			line: 6, column: 16, path: "generate.managed.override[0].value",
+			raw:  "# managed policy\nmanaged:\n  override:\n    - field_option: jstype\n      value: INVALID\n",
+			line: 5, column: 14, path: "managed.override[0].value",
 		},
 	}
 	for _, tt := range tests {

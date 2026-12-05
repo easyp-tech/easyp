@@ -78,14 +78,14 @@ func TestPrepareV1GeneratorConfigKeepsManagedOverridesIndependent(t *testing.T) 
 			overrides := make([]config.ManagedOverrideRule, 1, tt.capacity)
 			overrides[0] = config.ManagedOverrideRule{FileOption: "go_package_prefix", Value: "example.com/base"}
 			gen := v1.Generate{}
-			gen.Generate.Managed.Override = overrides
+			gen.Managed.Override = overrides
 			firstPrefix, secondPrefix := "example.com/first", "example.com/second"
-			gen.Options.Go.PackagePrefix = &firstPrefix
+			gen.Managed.Go.PackagePrefix = &firstPrefix
 			module := v1.Module{Name: "example.com/module", Roots: []string{"."}}
 
 			first, err := prepareV1GeneratorConfig(filepath.Join(root, v1.GenerateFile), root, gen, module)
 			require.NoError(t, err)
-			gen.Options.Go.PackagePrefix = &secondPrefix
+			gen.Managed.Go.PackagePrefix = &secondPrefix
 			second, err := prepareV1GeneratorConfig(filepath.Join(root, v1.GenerateFile), root, gen, module)
 			require.NoError(t, err)
 
@@ -93,7 +93,7 @@ func TestPrepareV1GeneratorConfigKeepsManagedOverridesIndependent(t *testing.T) 
 			require.Len(t, second.ManagedModeConfig.Override, 2)
 			assert.Equal(t, firstPrefix, first.ManagedModeConfig.Override[1].Value)
 			assert.Equal(t, secondPrefix, second.ManagedModeConfig.Override[1].Value)
-			assert.Equal(t, []config.ManagedOverrideRule{{FileOption: "go_package_prefix", Value: "example.com/base"}}, gen.Generate.Managed.Override)
+			assert.Equal(t, []config.ManagedOverrideRule{{FileOption: "go_package_prefix", Value: "example.com/base"}}, gen.Managed.Override)
 		})
 	}
 }
@@ -142,9 +142,9 @@ func TestPrepareV1GeneratorConfigPreservesManagedPriority(t *testing.T) {
 			gen := v1.Generate{InheritedGoPackagePrefix: tt.inherited}
 			if tt.prefix != "" {
 				prefix := tt.prefix
-				gen.Options.Go.PackagePrefix = &prefix
+				gen.Managed.Go.PackagePrefix = &prefix
 			}
-			gen.Generate.Managed.Override = tt.overrides
+			gen.Managed.Override = tt.overrides
 			module := v1.Module{Name: "example.com/module", Roots: []string{"."}}
 
 			cfg, err := prepareV1GeneratorConfig(filepath.Join(root, v1.GenerateFile), root, gen, module)

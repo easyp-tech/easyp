@@ -43,16 +43,20 @@ type breakingOutput struct {
 }
 
 type generateOutput struct {
-	Version  string             `yaml:"version"`
-	Generate targetsOutput      `yaml:"generate"`
-	Plugins  []pluginOutput     `yaml:"plugins"`
-	Options  v1.GenerateOptions `yaml:"options,omitempty"`
+	Version string         `yaml:"version"`
+	Inputs  inputsOutput   `yaml:"inputs,omitempty"`
+	Managed managedOutput  `yaml:"managed,omitempty"`
+	Plugins []pluginOutput `yaml:"plugins"`
 }
-type targetsOutput struct {
+type inputsOutput struct {
 	Modules  []v1.GenerateModule `yaml:"modules,omitempty"`
 	Packages []string            `yaml:"packages,omitempty"`
 	Paths    []string            `yaml:"paths,omitempty"`
-	Managed  config.ManagedMode  `yaml:"managed,omitempty"`
+}
+type managedOutput struct {
+	Enabled  *bool                        `yaml:"enabled,omitempty"`
+	Disable  []config.ManagedDisableRule  `yaml:"disable,omitempty"`
+	Override []config.ManagedOverrideRule `yaml:"override,omitempty"`
 }
 type pluginOutput struct {
 	Name        string            `yaml:"name,omitempty"`
@@ -226,8 +230,17 @@ func prefixExclusionPaths(value string) ([]string, error) {
 
 func convertGenerate(cfg legacyConfig, selected []v1.GenerateModule, packages, paths []string) ([]byte, error) {
 	output := generateOutput{
-		Version: "v1", Generate: targetsOutput{Modules: selected, Packages: packages, Paths: paths, Managed: cfg.Generate.Managed},
+		Version: "v1",
+		Inputs:  inputsOutput{Modules: selected, Packages: packages, Paths: paths},
 		Plugins: []pluginOutput{},
+	}
+	if cfg.Generate.Managed.Enabled || len(cfg.Generate.Managed.Disable) > 0 || len(cfg.Generate.Managed.Override) > 0 {
+		enabled := cfg.Generate.Managed.Enabled
+		output.Managed = managedOutput{
+			Enabled:  &enabled,
+			Disable:  cfg.Generate.Managed.Disable,
+			Override: cfg.Generate.Managed.Override,
+		}
 	}
 	var pluginErrors []error
 	for i, plugin := range cfg.Generate.Plugins {

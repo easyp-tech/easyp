@@ -201,7 +201,7 @@ type Inputs struct {
 }
 ~~~
 
-These are engine inputs assembled from selected modules and their declared roots by <code>internal/generation/config.go</code>; there is no native <code>generate.inputs</code> field or engine Git-input collection. Dependencies are declared in <code>protobuf.mod</code>, and generation selection uses <code>generate.modules</code> in <code>easyp.gen.yaml</code>.
+These are engine inputs assembled from selected modules and their declared roots by <code>internal/generation/config.go</code>; there is no native <code>generate.inputs</code> field or engine Git-input collection. Dependencies are declared in <code>protobuf.mod</code>, and generation selection uses <code>inputs.modules</code> in <code>easyp.gen.yaml</code>.
 
 <code>core.GenerationPlan</code> holds a compiled graph after managed options are applied. <code>Core.PrepareGeneration</code> creates it without running plugins; <code>DescriptorSet</code> returns a copied descriptor set; <code>ExecuteInto</code> stages plugin output in a shared <code>GenerateBucket</code>. <code>internal/generation/descriptor_set.go</code> prepares selected targets before plugin execution and validates descriptor export plans; <code>GenerationPlan</code> replaces the old <code>Query</code> description.
 
@@ -240,20 +240,23 @@ The generation structures in <code>internal/config/v1/generate.go</code> are:
 |--------------|---------|----------|
 | <code>Generate.Version</code> | <code>string</code> | <code>version</code> |
 | <code>Generate.InheritedGoPackagePrefix</code> | <code>bool</code> | <code>-</code> (excluded from YAML) |
-| <code>Generate.Generate</code> | <code>GenerateTargets</code> | <code>generate</code> |
+| <code>Generate.Inputs</code> | <code>GenerateInputs</code> | <code>inputs</code> |
+| <code>Generate.Managed</code> | <code>ManagedMode</code> | <code>managed</code> |
 | <code>Generate.Plugins</code> | <code>[]Plugin</code> | <code>plugins</code> |
-| <code>Generate.Options</code> | <code>GenerateOptions</code> | <code>options</code> |
-| <code>GenerateTargets.Modules</code> | <code>[]string</code> | <code>modules</code> |
-| <code>GenerateTargets.Packages</code> | <code>[]string</code> | <code>packages</code> |
-| <code>GenerateTargets.Managed</code> | <code>config.ManagedMode</code> | <code>managed</code> |
-| <code>GenerateOptions.Go</code> | <code>GoOptions</code> | <code>go</code> |
+| <code>GenerateInputs.Modules</code> | <code>[]GenerateModule</code> | <code>modules</code> |
+| <code>GenerateInputs.Packages</code> | <code>[]string</code> | <code>packages</code> |
+| <code>GenerateInputs.Paths</code> | <code>[]string</code> | <code>paths</code> |
+| <code>ManagedMode.Enabled</code> | <code>*bool</code> | <code>enabled</code> |
+| <code>ManagedMode.Go</code> | <code>GoOptions</code> | <code>go</code> |
+| <code>ManagedMode.Disable</code> | <code>[]config.ManagedDisableRule</code> | <code>disable</code> |
+| <code>ManagedMode.Override</code> | <code>[]config.ManagedOverrideRule</code> | <code>override</code> |
 | <code>GoOptions.PackagePrefix</code> | <code>*string</code> | <code>package_prefix</code> |
 
 A nil <code>PackagePrefix</code> allows nearest-ancestor inheritance; an explicit empty string stops inheritance. Plugins and generation targets remain consumer-owned. The native <code>v1.Plugin</code> has <code>Name</code>, <code>Path</code>, <code>Command</code>, <code>Remote</code>, <code>Version</code>, <code>Out</code>, <code>Opts</code>, and <code>WithImports</code> fields. Exactly one source must be set; remote plugins require a pinned semantic version in the separate <code>version</code> field. Native plugin options use <code>v1.PluginOptions</code> and are converted to the engine's map of string slices.
 
 Native policy/generation YAML expands environment values through <code>internal/config/v1/environment.go</code>; the native manifest and lock do not share that expansion path. Runtime parsing and structured <code>ValidatePath</code> diagnostics are distinct entry points: do not assume that accepting a field in a schema means its runtime feature is implemented.
 
-Current configuration capabilities are explicit: <code>generate.packages</code> selects exact protobuf package names; <code>linters.extends</code> and <code>breaking.extends</code> load bounded local or verified locked-module policies, with presence-aware local overrides. Breaking categories FILE/PACKAGE/WIRE_JSON/WIRE select distinct compiled-descriptor compatibility profiles; omitted or empty categories default to FILE for v1 policies. Check the current parser, conversion methods and validation code before claiming where a reserved field fails.
+Current configuration capabilities are explicit: <code>inputs.packages</code> selects exact protobuf package names; <code>linters.extends</code> and <code>breaking.extends</code> load bounded local or verified locked-module policies, with presence-aware local overrides. Breaking categories FILE/PACKAGE/WIRE_JSON/WIRE select distinct compiled-descriptor compatibility profiles; omitted or empty categories default to FILE for v1 policies. Check the current parser, conversion methods and validation code before claiming where a reserved field fails.
 
 <code>internal/config/v1/schema.go</code> is the schema source. <code>internal/schemagen</code> writes the six artifacts: <code>schemas/easyp-v1.schema.json</code>, <code>schemas/easyp.schema.json</code>, <code>schemas/easyp.gen-v1.schema.json</code>, <code>schemas/easyp.gen.schema.json</code>, <code>schemas/protobuf.lock-v1.schema.json</code>, and <code>schemas/protobuf.lock.schema.json</code>. <code>mcp/easypconfig</code> consumes the same v1 schema. Regenerate artifacts instead of editing JSON directly.
 

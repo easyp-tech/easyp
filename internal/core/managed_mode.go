@@ -106,7 +106,7 @@ type ManagedOverrideRule struct {
 	// Value is the value to set for the option.
 	Value any
 	// PackagePath makes go_package_prefix derive its import path from the
-	// protobuf package hierarchy. It is used only by options.go.package_prefix;
+	// protobuf package hierarchy. It is used only by managed.go.package_prefix;
 	// regular managed overrides retain buf-compatible file-directory semantics.
 	PackagePath bool
 	// Module applies this override only to files in the specified module.
@@ -703,7 +703,7 @@ func applyFileOptions(
 			continue
 		}
 
-		// options.go.package_prefix follows the RFC package hierarchy while
+		// managed.go.package_prefix follows the RFC package hierarchy while
 		// explicit managed overrides keep buf-compatible file-directory semantics.
 		if override.FileOption == FileOptionGoPackagePrefix && override.PackagePath {
 			prefix, ok := override.Value.(string)

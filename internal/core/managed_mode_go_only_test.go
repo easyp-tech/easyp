@@ -110,7 +110,7 @@ func TestPrepareGenerationPreservesWKTGoPackageWithPackagePrefix(t *testing.T) {
 		enabled       bool
 		goPackageOnly bool
 	}{
-		{name: "options.go.package_prefix", goPackageOnly: true},
+		{name: "managed.go.package_prefix", goPackageOnly: true},
 		{name: "managed go_package_prefix", enabled: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

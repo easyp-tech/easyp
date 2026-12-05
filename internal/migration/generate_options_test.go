@@ -33,15 +33,17 @@ func TestMigrationOmitsUnconfiguredGoPrefix(t *testing.T) {
 			raw := outputContent(t, plan, v1.GenerateFile)
 			var document map[string]any
 			require.NoError(t, yaml.Unmarshal(raw, &document))
-			assert.NotContains(t, document, "options", "migration must not manufacture new Go prefix settings")
+			assert.NotContains(t, document, "options", "migration must not manufacture legacy options settings")
 			gen, err := v1.ParseGenerate(bytes.NewReader(raw))
 			require.NoError(t, err)
-			assert.Nil(t, gen.Options.Go.PackagePrefix, "an omitted prefix must remain optional")
-			assert.Equal(t, tt.enabled, gen.Generate.Managed.Enabled)
+			assert.Nil(t, gen.Managed.Go.PackagePrefix, "an omitted prefix must remain optional")
+			assert.Equal(t, tt.enabled, gen.Managed.EffectiveEnabled())
 			if tt.managed != "" {
-				require.Len(t, gen.Generate.Managed.Override, 1)
-				assert.Equal(t, "go_package_prefix", gen.Generate.Managed.Override[0].FileOption)
-				assert.Equal(t, "example.com/managed", gen.Generate.Managed.Override[0].Value)
+				require.Len(t, gen.Managed.Override, 1)
+				assert.Equal(t, "go_package_prefix", gen.Managed.Override[0].FileOption)
+				assert.Equal(t, "example.com/managed", gen.Managed.Override[0].Value)
+			} else {
+				assert.NotContains(t, document, "managed", "migration must omit empty managed block")
 			}
 		})
 	}

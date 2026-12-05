@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/easyp-tech/easyp/internal/config"
 	v1 "github.com/easyp-tech/easyp/internal/config/v1"
 	"github.com/easyp-tech/easyp/internal/core"
 )
@@ -29,8 +28,8 @@ func prepareV1GeneratorConfig(configPath, moduleDir string, gen v1.Generate, mod
 			Out:    outRel, Options: plugin.Opts, WithImports: plugin.WithImports,
 		})
 	}
-	cfg.ManagedModeConfig = convertManagedModeConfig(gen.Generate.Managed)
-	if prefix := gen.Options.Go.PackagePrefix; prefix != nil && *prefix != "" {
+	cfg.ManagedModeConfig = convertManagedModeConfig(gen.Managed)
+	if prefix := gen.Managed.Go.PackagePrefix; prefix != nil && *prefix != "" {
 		cfg.GoPackageOutputPrefix = *prefix
 		cfg.ManagedModeConfig.GoPackageOnly = !cfg.ManagedModeConfig.Enabled
 		rule := core.ManagedOverrideRule{FileOption: "go_package_prefix", Value: *prefix, PackagePath: true}
@@ -43,8 +42,8 @@ func prepareV1GeneratorConfig(configPath, moduleDir string, gen v1.Generate, mod
 	return cfg, nil
 }
 
-func convertManagedModeConfig(cfg config.ManagedMode) core.ManagedModeConfig {
-	managed := core.ManagedModeConfig{Enabled: cfg.Enabled}
+func convertManagedModeConfig(cfg v1.ManagedMode) core.ManagedModeConfig {
+	managed := core.ManagedModeConfig{Enabled: cfg.EffectiveEnabled()}
 	if cfg.Disable != nil {
 		managed.Disable = make([]core.ManagedDisableRule, 0, len(cfg.Disable))
 	}

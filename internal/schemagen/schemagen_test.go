@@ -22,7 +22,7 @@ func TestRunWritesSeparateV1SchemasAndAliases(t *testing.T) {
 		legacyName string
 	}{
 		{name: "easyp", wantID: "https://easyp.tech/schemas/easyp-v1.schema.json", wantField: "breaking", legacyName: "breaking_check"},
-		{name: "easyp.gen", wantID: "https://easyp.tech/schemas/easyp.gen-v1.schema.json", wantField: "plugins", legacyName: "inputs"},
+		{name: "easyp.gen", wantID: "https://easyp.tech/schemas/easyp.gen-v1.schema.json", wantField: "plugins", legacyName: "generate"},
 		{name: "protobuf.lock", wantID: "https://easyp.tech/schemas/protobuf.lock-v1.schema.json", wantField: "modules", legacyName: "direct"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -59,10 +59,11 @@ func TestGeneratedSchemasValidateConfigRules(t *testing.T) {
 		{name: "policy settings", schema: "easyp", contents: "linters:\n  settings:\n    UNKNOWN:\n      suffix: BAD\n"},
 		{name: "plugin without identity", schema: "easyp.gen", contents: "plugins:\n  - out: gen\n"},
 		{name: "plugin with two identities", schema: "easyp.gen", contents: "plugins:\n  - name: go\n    remote: example.com/go:v1.0.0\n    out: gen\n"},
-		{name: "managed disable with selector", schema: "easyp.gen", contents: "generate:\n  managed:\n    disable:\n      - module: example.com/repo\n", valid: true},
-		{name: "managed disable without selector", schema: "easyp.gen", contents: "generate:\n  managed:\n    disable:\n      - {}\n"},
-		{name: "managed disable with conflicting options", schema: "easyp.gen", contents: "generate:\n  managed:\n    disable:\n      - file_option: go_package\n        field_option: json_name\n"},
-		{name: "managed override without value", schema: "easyp.gen", contents: "generate:\n  managed:\n    override:\n      - file_option: go_package_prefix\n"},
+		{name: "managed disable with selector", schema: "easyp.gen", contents: "managed:\n  disable:\n    - module: example.com/repo\n", valid: true},
+		{name: "managed disable without selector", schema: "easyp.gen", contents: "managed:\n  disable:\n    - {}\n"},
+		{name: "managed disable with conflicting options", schema: "easyp.gen", contents: "managed:\n  disable:\n    - file_option: go_package\n      field_option: json_name\n"},
+		{name: "managed override without value", schema: "easyp.gen", contents: "managed:\n  override:\n    - file_option: go_package_prefix\n"},
+		{name: "legacy options section rejected", schema: "easyp.gen", contents: "options:\n  go:\n    package_prefix: example.com/gen\n"},
 		{name: "valid generator", schema: "easyp.gen", contents: "plugins:\n  - name: go\n    out: gen\n", valid: true},
 	}
 

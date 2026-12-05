@@ -111,7 +111,7 @@ func TestMigrationGitCompatibleSubdirectoriesAreUnioned(t *testing.T) {
 	require.NoError(t, err)
 	gen, err := v1.ParseGenerate(bytes.NewReader(outputContent(t, plan, v1.GenerateFile)))
 	require.NoError(t, err)
-	assert.Equal(t, []v1.GenerateModule{{Module: repository, Paths: []string{"api/other", "api/service"}}}, gen.Generate.Modules)
+	assert.Equal(t, []v1.GenerateModule{{Module: repository, Paths: []string{"api/other", "api/service"}}}, gen.Inputs.Modules)
 	writeFixture(t, project, v1.PolicyFile, strings.Replace(legacy, input("api", "api/other"), input("api/other", "api/other"), 1))
 	_, err = Build(t.Context(), Options{Dir: project, Module: "example.test/consumer"})
 	require.ErrorContains(t, err, "conflicts")

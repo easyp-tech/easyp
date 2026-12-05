@@ -110,7 +110,7 @@ An earlier pilot design RFC was used to bootstrap the v1 branch. Some of its exa
 | Lock examples used short commits and no content hash | `protobuf.lock` stores a full 40- or 64-character Git commit and an `h1:` content hash for each locked Git module. Both identity and installed contents are verified. |
 | `generate` without selectors recursively ran every generator below the working directory | Automatic generation selects the nearest ancestor `easyp.gen.yaml`. Recursive execution is explicit with `easyp generate --all`; individual projects use repeatable `--project`. |
 | Plugin `version` was required for both local/bundled and remote plugins | `remote` plugins require a separate pinned semantic `version`. `name`, `path`, and `command` plugins must not declare `version`, because EasyP cannot verify that field against the selected local executable. |
-| Go package layout followed the pilot source-layout examples | `options.go.package_prefix` derives Go import/output paths from the protobuf package hierarchy. This keeps independently selected modules such as `user.v1` and `order.v1` in distinct generated Go directories even when both source modules contain `v1/*.proto`. Explicit managed `go_package_prefix` overrides keep their existing buf-compatible file-path semantics. |
+| Go package layout followed the pilot source-layout examples | `managed.go.package_prefix` derives Go import/output paths from the protobuf package hierarchy. This keeps independently selected modules such as `user.v1` and `order.v1` in distinct generated Go directories even when both source modules contain `v1/*.proto`. Explicit managed `go_package_prefix` overrides keep their existing buf-compatible file-path semantics. |
 | Empty `breaking.categories` selected the historical checker | A v1 policy with omitted or empty `breaking.categories` defaults to the descriptor-backed `FILE` profile. Explicit `FILE`, `PACKAGE`, `WIRE_JSON`, and `WIRE` profiles remain available. |
 
 ## Dependency and lock compatibility
@@ -132,9 +132,10 @@ The native dependency format is documented in [`.spec/config/dependency.md`](.sp
 The current command behavior is documented in [`.spec/CLI.md`](.spec/CLI.md):
 
 - generation discovery is nearest-project by default and recursive only with `--all`; `generate --config <file>` explicitly selects a named native profile such as `private.easyp.gen.yaml` without relocating it. Relative file paths start at the working directory; plugin output and module coordinates retain their existing rules. The flag is exclusive with `--project`/`--all`, and missing or invalid profiles never fall back to the standard file;
-- `generate.modules` selects module identities or workspace module paths; object entries add per-module paths/packages, intersected with global filters;
-- `generate.packages` selects exact protobuf package names;
-- `generate.paths` selects literal module-directory-relative files or directory subtrees, intersecting packages; it remains available without a module list;
+- `inputs.modules` selects module identities or workspace module paths; object entries add per-module paths/packages, intersected with global filters;
+- `inputs.packages` selects exact protobuf package names;
+- `inputs.paths` selects literal module-directory-relative files or directory subtrees, intersecting packages; it remains available without a module list;
+- top-level `managed` configures descriptor rules (`enabled`, `go.package_prefix`, `disable`, `override`); `managed.enabled` defaults to `true` when `override` is non-empty (or `disable` is non-empty without `go.package_prefix`);
 - dependencies are available for imports but are not automatically generation targets;
 - `with_imports` is per-plugin and does not change descriptor-export `--include_imports` semantics.
 - source-relative Go output follows the effective descriptor `go_package`, including disable rules, overrides, and path markers; plugin-controlled import layouts stay intact. See [generation details](.spec/config/review-generation-and-baselines.md).
@@ -150,7 +151,7 @@ their own module scope. Corrections appear in the verified preview, and failures
 do not write consumer manifest/lock files.
 
 The wizard preserves legacy directory selections through literal
-<code>generate.paths</code>, retaining root <code>.</code>, source locations and
+<code>inputs.paths</code>, retaining root <code>.</code>, source locations and
 import names. Paths select files or component-bounded directory subtrees and
 intersect optional package selectors. Same-package build copies outside the
 selected path stay out of generation. Complete packages remain a mixed-root

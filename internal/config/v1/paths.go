@@ -29,7 +29,7 @@ var pathSelector = regexp.MustCompile(PathSelectorPattern)
 func ValidatePathSelectors(paths []string) error {
 	for index, name := range paths {
 		if !utf8.ValidString(name) || !pathSelector.MatchString(name) {
-			return fmt.Errorf("generate.paths[%d]: %q is not a canonical portable module-relative file or directory path", index, name)
+			return fmt.Errorf("inputs.paths[%d]: %q is not a canonical portable module-relative file or directory path", index, name)
 		}
 	}
 	return nil

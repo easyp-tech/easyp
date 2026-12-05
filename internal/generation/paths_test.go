@@ -29,7 +29,7 @@ func TestRunPathSelectionKeepsRequiredImports(t *testing.T) {
 			root := t.TempDir()
 			files := map[string]string{
 				"protobuf.mod":             "module example.com/app\nroots proto\n",
-				"easyp.gen.yaml":           "version: v1\ngenerate:\n  paths: [proto/api]\n  packages: [api.v1]\n",
+				"easyp.gen.yaml":           "version: v1\ninputs:\n  paths: [proto/api]\n  packages: [api.v1]\n",
 				"proto/api/service.proto":  "syntax = \"proto3\"; package api.v1; import \"common/types.proto\"; message Service { common.v1.Type type = 1; }",
 				"proto/common/types.proto": "syntax = \"proto3\"; package common.v1; message Type {}",
 				"proto/api-copy/bad.proto": "syntax = \"proto3\"; package api.v1; message Broken {",
@@ -65,15 +65,15 @@ func TestRunSourceSelectorsMatchAcrossModules(t *testing.T) {
 	}{
 		{name: "aggregate_each_selector_across_modules", packages: []string{"first.v1", "second.v1"}, paths: []string{"proto/api/first.proto", "proto/api/second.proto"}, want: []string{"api/first.proto", "api/second.proto"}},
 		{name: "skip_module_without_combined_match", packages: []string{"first.v1"}, paths: []string{"proto/api"}, want: []string{"api/first.proto"}},
-		{name: "unmatched_package_after_path_filter", packages: []string{"first.v1", "second.v1"}, paths: []string{"proto/api/first.proto"}, wantErr: "generate.packages did not match any selected module source files: second.v1"},
-		{name: "unmatched_path_after_package_filter", packages: []string{"first.v1"}, paths: []string{"proto/api/first.proto", "proto/api/second.proto"}, wantErr: "generate.paths did not match any selected module source files: proto/api/second.proto"},
+		{name: "unmatched_package_after_path_filter", packages: []string{"first.v1", "second.v1"}, paths: []string{"proto/api/first.proto"}, wantErr: "inputs.packages did not match any selected module source files: second.v1"},
+		{name: "unmatched_path_after_package_filter", packages: []string{"first.v1"}, paths: []string{"proto/api/first.proto", "proto/api/second.proto"}, wantErr: "inputs.paths did not match any selected module source files: proto/api/second.proto"},
 		{name: "dot_with_package_filter", packages: []string{"first.v1"}, paths: []string{"."}, want: []string{"api/first.proto"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
-			writeV1GenerateFixture(t, root, "easyp.gen.yaml", fmt.Sprintf("version: v1\ngenerate:\n  modules: [m1, m2]\n  packages: [%s]\n  paths: [%s]\n", strings.Join(tt.packages, ", "), strings.Join(tt.paths, ", ")))
+			writeV1GenerateFixture(t, root, "easyp.gen.yaml", fmt.Sprintf("version: v1\ninputs:\n  modules: [m1, m2]\n  packages: [%s]\n  paths: [%s]\n", strings.Join(tt.packages, ", "), strings.Join(tt.paths, ", ")))
 			writeV1GenerateFixture(t, root, "m1/protobuf.mod", "module example.com/first\nroots proto\n")
 			writeV1GenerateFixture(t, root, "m1/proto/api/first.proto", "syntax = \"proto3\"; package first.v1; message First {}")
 			writeV1GenerateFixture(t, root, "m2/protobuf.mod", "module example.com/second\nroots proto\n")
@@ -100,12 +100,12 @@ func TestRunSourceSelectorsMatchAcrossModules(t *testing.T) {
 func TestRunUnknownPathWithoutPlugins(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	writeV1GenerateFixture(t, root, "easyp.gen.yaml", "version: v1\ngenerate:\n  paths: [missing, missing]\n")
+	writeV1GenerateFixture(t, root, "easyp.gen.yaml", "version: v1\ninputs:\n  paths: [missing, missing]\n")
 	writeV1GenerateFixture(t, root, "item.proto", "syntax = \"proto3\"; package item.v1; message Item {}")
 
 	err := Run(t.Context(), logger.NewNop(), nil, Request{WorkDir: root})
 
-	require.ErrorContains(t, err, "generate.paths did not match any selected module source files: missing")
+	require.ErrorContains(t, err, "inputs.paths did not match any selected module source files: missing")
 	assert.NotContains(t, err.Error(), "missing, missing")
 }
 
@@ -127,7 +127,7 @@ func TestRunAllValidatesSelectorsOnOptionsOnlyParentBeforeChildren(t *testing.T)
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
-			writeV1GenerateFixture(t, root, "easyp.gen.yaml", "version: v1\ngenerate:\n  "+tt.selector+": [missing]\noptions:\n  go:\n    package_prefix: example.com/gen\n")
+			writeV1GenerateFixture(t, root, "easyp.gen.yaml", "version: v1\ninputs:\n  "+tt.selector+": [missing]\nmanaged:\n  go:\n    package_prefix: example.com/gen\n")
 			writeV1GenerateFixture(t, root, "legacy/orphan.proto", "syntax = \"proto3\"; package orphan.v1; message Orphan {}")
 			writeV1GenerateFixture(t, root, "child/protobuf.mod", "module example.com/child\n")
 			writeV1GenerateFixture(t, root, "child/easyp.gen.yaml", "version: v1\nplugins:\n  - path: ./child-plugin\n    out: gen\n")
@@ -143,7 +143,7 @@ func TestRunAllValidatesSelectorsOnOptionsOnlyParentBeforeChildren(t *testing.T)
 
 			err := Run(t.Context(), logger.NewNop(), nil, request)
 
-			require.ErrorContains(t, err, "generate."+tt.selector+" did not match any selected module source files: missing")
+			require.ErrorContains(t, err, "inputs."+tt.selector+" did not match any selected module source files: missing")
 			assert.NoFileExists(t, filepath.Join(root, "child-ran.txt"))
 			if tt.export {
 				actual, readErr := os.ReadFile(out)

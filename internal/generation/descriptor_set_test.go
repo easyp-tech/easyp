@@ -18,8 +18,8 @@ func TestRunDescriptorSetSkipsOptionsOnlyParentAcrossModules(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	files := map[string]string{
-		"easyp.gen.yaml":            "version: v1\noptions:\n  go:\n    package_prefix: example.com/gen\n",
-		"backend/easyp.gen.yaml":    "version: v1\ngenerate:\n  modules: [proto/orders, proto/users]\n",
+		"easyp.gen.yaml":            "version: v1\nmanaged:\n  go:\n    package_prefix: example.com/gen\n",
+		"backend/easyp.gen.yaml":    "version: v1\ninputs:\n  modules: [proto/orders, proto/users]\n",
 		"proto/orders/protobuf.mod": "module example.com/orders\n",
 		"proto/orders/orders.proto": "syntax = \"proto3\"; package orders.v1; message Order {}\n",
 		"proto/users/protobuf.mod":  "module example.com/users\n",
@@ -41,7 +41,7 @@ func TestRunDescriptorSetRejectsCombinedSymbolConflict(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	files := map[string]string{
-		"easyp.gen.yaml":  "version: v1\ngenerate:\n  modules: [m1, m2]\n",
+		"easyp.gen.yaml":  "version: v1\ninputs:\n  modules: [m1, m2]\n",
 		"m1/protobuf.mod": "module example.com/m1\n",
 		"m2/protobuf.mod": "module example.com/m2\n",
 		"m1/first.proto":  "syntax = \"proto3\"; package acme.v1; message Item { string first = 1; }",
@@ -69,7 +69,7 @@ func TestRunDescriptorSetSharedImports(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
 			files := map[string]string{
-				"easyp.gen.yaml":      "version: v1\ngenerate:\n  modules: [m1, m2]\n",
+				"easyp.gen.yaml":      "version: v1\ninputs:\n  modules: [m1, m2]\n",
 				"shared/protobuf.mod": "module example.com/shared\n",
 				"shared/common.proto": "syntax = \"proto3\"; package shared; import \"google/protobuf/timestamp.proto\"; message Common { google.protobuf.Timestamp created = 1; }\n",
 			}
