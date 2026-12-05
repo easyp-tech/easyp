@@ -61,7 +61,7 @@ legacy EasyP configuration detected; run easyp migrate --module <identity> to pr
    | `easyp.yaml` has `version: v1` / `linters:`; `easyp.gen.yaml` exists; `protobuf.mod` starts with `module` | **v1**, nothing to migrate |
    | `easyp.yaml` that is only an example or a template (docs, skill assets) | Rename it (`easyp-example.yaml`, **never** `*.easyp.yaml` or `*.easyp.gen.yaml`) or migrate it; `validate-config` scans all of those names |
 
-3. **Check the binary:** `easyp --version`. Until the `v1.0.0` tag is cut, `brew` and `go install …@latest` still install v0.17.0; install v1 from `@main` or a published `v1.0.0-nightly.YYYYMMDD.N` tag side by side; see [installation.md](./installation.md). Keep v0 available for Step 2.
+3. **Check the binary:** `easyp --version`. Until the `v1.0.0` tag is cut, `install.sh` (unpinned) and `brew` still install v0.17.0; install a published `v1.0.0-nightly.YYYYMMDD.N` tag side by side via `install.sh -b`; see [installation.md](./installation.md). Keep v0 available for Step 2.
 
 ## Step 2 — Baseline with v0
 
@@ -244,7 +244,7 @@ Agent instructions count too: `AGENTS.md`, `.github/agents`, `.github/instructio
 | `easyp mod download` in CI | `easyp --frozen mod download` |
 | `easyp mod update` | `easyp mod update` (rewrites `protobuf.mod` + `protobuf.lock`) |
 | cache key on `easyp.lock`, path `~/.easyp` | key on `protobuf.lock`, path `~/.easyp/v1` |
-| `go install …/cmd/easyp@latest`, `brew install` | pin a nightly tag explicitly (see [ci-cd-integration.md](./ci-cd-integration.md)) |
+| `install.sh` (unpinned), `brew install` | pin a nightly tag explicitly (see [ci-cd-integration.md](./ci-cd-integration.md)) |
 | `easyp-tech/actions/*@v1` without `version` | pass `version: v1.0.0-nightly.YYYYMMDD.N` (the action runs the Docker image of that tag) |
 | `.gitignore` ignoring `easyp.lock` patterns | commit `protobuf.mod` and `protobuf.lock` |
 

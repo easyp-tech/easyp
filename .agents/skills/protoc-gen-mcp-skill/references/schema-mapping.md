@@ -5,13 +5,13 @@
 | Proto Type | JSON Schema Type | Notes |
 |---|---|---|
 | `int32`, `sint32`, `sfixed32` | `integer` | — |
-| `uint32`, `fixed32` | `integer`, `minimum: 0` | — |
+| `uint32`, `fixed32` | `integer` | No automatic `minimum: 0`; add `minimum: 0` via `FieldOptions` if needed |
 | `int64`, `sint64`, `sfixed64` | `string` | ProtoJSON encodes 64-bit integers as JSON strings |
 | `uint64`, `fixed64` | `string` | ProtoJSON encodes 64-bit unsigned integers as JSON strings |
 | `float`, `double` | `number` | Also accepts `"NaN"`, `"Infinity"`, `"-Infinity"` strings |
 | `bool` | `boolean` | — |
 | `string` | `string` | — |
-| `bytes` | `string` | Standard base64 encoding |
+| `bytes` | `string` | Standard base64 encoding (unless marked with `FieldOptions.content` on a top-level tool response — see below) |
 | `enum` | `string` | ProtoJSON enum value names; values with `enum_value.hidden: true` are excluded |
 
 ## Compound Types
@@ -20,7 +20,7 @@
 |---|---|---|
 | `message` | `object` | Nested schema; recursive messages use `$defs` / `$ref` |
 | `repeated T` | `array` of `T` | — |
-| `map<K, V>` | `object` with `additionalProperties` | Key type determines `propertyNames.pattern` |
+| `map<K, V>` | `object` with `additionalProperties` | Key type determines `propertyNames` (`pattern` or `enum`) |
 | `oneof` | `oneOf` constraints | Optional by default; set `mcp.options.v1.oneof.required: true` to require a variant |
 
 ## Supported Well-Known Types (17 Total)
@@ -41,14 +41,14 @@ Any `google.protobuf.*` message outside this table is **rejected at generation t
 
 Supported wrapper types: `BoolValue`, `StringValue`, `BytesValue`, `Int32Value`, `UInt32Value`, `Int64Value`, `UInt64Value`, `FloatValue`, `DoubleValue`.
 
-## Map Key Patterns
+## Map Key Constraints
 
-| Key Type | `propertyNames.pattern` |
+| Key Type | `propertyNames` |
 |---|---|
-| `string` | *(no pattern constraint)* |
-| `int32`, `sint32`, `sfixed32`, `int64`, `sint64`, `sfixed64` | `^-?[0-9]+$` |
-| `uint32`, `fixed32`, `uint64`, `fixed64` | `^[0-9]+$` |
-| `bool` | `^(true\|false)$` |
+| `string` | `{"type": "string"}` *(no pattern/enum constraint)* |
+| `int32`, `sint32`, `sfixed32`, `int64`, `sint64`, `sfixed64` | `{"type": "string", "pattern": "^-?(0\|[1-9][0-9]*)$"}` |
+| `uint32`, `fixed32`, `uint64`, `fixed64` | `{"type": "string", "pattern": "^(0\|[1-9][0-9]*)$"}` |
+| `bool` | `{"type": "string", "enum": ["true", "false"]}` |
 
 ## Requiredness Decision Tree
 
@@ -74,8 +74,20 @@ This keeps MCP clients that pre-validate cached `inputSchema` compatible with Pr
 
 ## Recursive Messages & Default Value Emission
 
-- Recursive messages emit their schema once under `$defs` and reference it via `$ref: "#/$defs/MessageName"`.
+- Recursive nested messages emit their schema once under `$defs` and reference it via `$ref: "#/$defs/<full.proto.MessageName>"` (a self-recursive root message references `"#"`).
 - Tool responses include default proto3 field values (`EmitDefaultValues` semantics) across all 6 languages so responses satisfy `outputSchema` required fields (in Swift, generated `<file>ProtoJSONShapes` tables complete defaults because `swift-protobuf` omits zero defaults by default).
+
+## Media Content Fields (`FieldOptions.content`)
+
+When a top-level RPC response `bytes` or `repeated bytes` field carries `[(mcp.options.v1.field).content = { ... }]`:
+- The field is **excluded** from the tool's generated `outputSchema`, `structuredContent`, and `content[0]` (`TextContent` ProtoJSON), keeping `structuredContent` valid against `outputSchema` without wasting tokens on base64 JSON blobs.
+- Every non-empty byte slice is appended to `CallToolResult.content` after `content[0]` in protobuf field order as a native MCP `ImageContent` (`CONTENT_KIND_IMAGE`) or `AudioContent` (`CONTENT_KIND_AUDIO`) block.
+- Empty `bytes` (and empty items in `repeated bytes`) produce no media block.
+- If non-empty bytes are paired with an empty runtime `mime_type_field`, the runtime returns a tool error (`isError: true`) explaining which field was missing its MIME type.
+
+## Exact 64-Bit Integer Examples & Defaults
+
+`ExampleValue.integer_value` (`int64`) emits exact JSON integers without float64 rounding (for example, `9007199254740993` stays `9007199254740993`, not `9007199254740992`) across top-level fields, `repeated` / `map` defaults, nullable wrappers, nested `object_value` / `array_value`, and Go `tools/list` wire output. On TypeScript, `tools/list` parses the schema JSON string via `JSON.parse`, so values above `Number.MAX_SAFE_INTEGER` (`2^53 - 1`) round to IEEE-754 float64.
 
 ## ProtoJSON Wire Encodings Quick Check
 

@@ -20,7 +20,7 @@ EasyP v1 changed the file layout and refuses v0 configuration. Before giving any
 | `buf.yaml` / `buf.gen.yaml` | buf | [migration-from-buf.md](./references/migration-from-buf.md) |
 | Nothing | new project | `easyp init --module …` (v1) |
 
-Also check the binary: `easyp --version`. Until the stable `v1.0.0` tag is cut, `install.sh` (unpinned), `brew`, and `go install …@latest` still install **v0.17.0**; install v1 from `@main` (for the full v1.0 contract) or pin a `v1.0.0-nightly.YYYYMMDD.N` tag (`curl -fsSL https://easyp.tech/install.sh | sh -s -- <tag>`) — once `v1.0.0` is tagged, `install.sh`, `brew`, `@latest`, and `:latest` select v1 ([installation.md](./references/installation.md)). The error `legacy EasyP configuration detected; run easyp migrate --module <identity>` means a v1 binary met v0 config.
+Also check the binary: `easyp --version`. Until the stable `v1.0.0` tag is cut, `install.sh` (unpinned), `brew`, and Docker `:latest` still install **v0.17.0**; pin a `v1.0.0-nightly.YYYYMMDD.N` tag via `curl -fsSL https://easyp.tech/install.sh | sh -s -- <tag>` — once `v1.0.0` is tagged, `install.sh`, `brew`, and Docker `:latest` select v1 ([installation.md](./references/installation.md)). The error `legacy EasyP configuration detected; run easyp migrate --module <identity>` means a v1 binary met v0 config.
 
 ## The v1 model
 

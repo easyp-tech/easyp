@@ -101,7 +101,7 @@ TypeScript generates Protobuf-ES `*_pb.ts` files alongside the `lang=typescript`
 ```text
 module github.com/you/myproject
 
-require github.com/easyp-tech/protoc-gen-mcp v1.1.0
+require github.com/easyp-tech/protoc-gen-mcp v1.2.0
 ```
 
 `easyp.yaml`:
@@ -130,7 +130,7 @@ plugins:
     opts:
       target: ts
       import_extension: js
-  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v1.1.0"]
+  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v1.2.0"]
     out: src/generated
     opts:
       paths: source_relative
@@ -139,7 +139,7 @@ plugins:
 
 ## `package.json` & Runtime Tarball
 
-`@easyp-tech/protoc-gen-mcp-runtime` is **not published to npm yet** — install the `1.1.0` tarball directly from the GitHub Release:
+`@easyp-tech/protoc-gen-mcp-runtime` is **not published to npm yet** — install the `1.2.0` tarball directly from the GitHub Release:
 
 ```json
 {
@@ -151,7 +151,7 @@ plugins:
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.12.0",
-    "@easyp-tech/protoc-gen-mcp-runtime": "https://github.com/easyp-tech/protoc-gen-mcp/releases/download/v1.1.0/easyp-tech-protoc-gen-mcp-runtime-1.1.0.tgz",
+    "@easyp-tech/protoc-gen-mcp-runtime": "https://github.com/easyp-tech/protoc-gen-mcp/releases/download/v1.2.0/easyp-tech-protoc-gen-mcp-runtime-1.2.0.tgz",
     "@modelcontextprotocol/sdk": "1.29.0",
     "ajv": "8.20.0"
   },

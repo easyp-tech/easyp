@@ -15,7 +15,7 @@ easyp --debug <command>                 # verbose logs on stderr
 | `legacy EasyP configuration detected; run easyp migrate --module <identity> …` | v1 binary, v0 `easyp.yaml` (top-level `lint`/`deps`/`generate`) | Migrate: [migration-v0-to-v1.md](./migration-v0-to-v1.md). Or use a v0 binary for now. |
 | Same error for a file you did not expect (`examples/…/easyp.yaml`, `.agents/…/easyp.yaml`) | `validate-config` scans every directory; `lint` reads descendant policies | Migrate that nested project, or rename templates that are not real configs |
 | v0 binary: unknown field `linters` / `version: v1`, or it ignores `easyp.gen.yaml` | v0 binary, v1 config | Install a v1 nightly ([installation.md](./installation.md)); check that CI does not pin v0 |
-| `brew upgrade` / `go install …@latest` still gives v0.17.0 | Until `v1.0.0` GA is tagged, `@latest` skips prereleases | Install `@main` (`go install github.com/easyp-tech/easyp/cmd/easyp@main`) or pin `@v1.0.0-nightly.20261014.1` explicitly |
+| `brew upgrade` / unpinned `install.sh` still gives v0.17.0 | Until `v1.0.0` GA is tagged, `releases/latest` skips prereleases | Pin a nightly tag explicitly (`curl -fsSL https://easyp.tech/install.sh | sh -s -- v1.0.0-nightly.20261014.1`) |
 
 ## Configuration errors
 

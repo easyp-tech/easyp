@@ -51,15 +51,12 @@ docker run --rm -v "$PWD:/workspace" -w /workspace ghcr.io/easyp-tech/easyp:late
 
 Release archives contain both `easyp` and `easyp-mcp`, with a checksums file in
 the same [GitHub Release](https://github.com/easyp-tech/easyp/releases/latest).
-To build from source with Go 1.26.6 or later, run
-`go install github.com/easyp-tech/easyp/cmd/easyp@latest` and
-`go install github.com/easyp-tech/easyp/cmd/easyp-mcp@latest`.
 See the [installation guide](https://easyp.tech/docs/introduction/install).
 
 ### Staying on v0
 
 v0 remains available by its exact version, for example
-`go install github.com/easyp-tech/easyp/cmd/easyp@v0.17.0` or
+`curl -fsSL https://easyp.tech/install.sh | sh -s -- v0.17.0` or
 `ghcr.io/easyp-tech/easyp:v0.17.0`.
 
 Go modules use the same `github.com/easyp-tech/easyp` path for v0 and v1; there is
@@ -74,8 +71,7 @@ requiring v1 raises the selected version through
 Prerelease builds are published as `v1.X.Y-nightly.YYYYMMDD.N` tags on
 [GitHub Releases](https://github.com/easyp-tech/easyp/releases) and as
 `ghcr.io/easyp-tech/easyp:<nightly-tag>`. They are installed only by their exact
-tag and never update Homebrew, GitHub Latest, Go `@latest` or the Docker
-`latest` tag.
+tag and never update Homebrew, GitHub Latest or the Docker `latest` tag.
 
 ## Quick Start
 

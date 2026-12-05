@@ -1,6 +1,6 @@
 # Swift MCP Server Example
 
-Targets **Swift 6.2+** on the official `modelcontextprotocol/swift-sdk` and `apple/swift-protobuf` (`protoc-gen-swift` `1.39+`). The runtime ships directly from `github.com/easyp-tech/protoc-gen-mcp` as a SwiftPM package (`from: "1.1.0"`) — no external registry needed.
+Targets **Swift 6.2+** on the official `modelcontextprotocol/swift-sdk` and `apple/swift-protobuf` (`protoc-gen-swift` `1.39+`). The runtime ships directly from `github.com/easyp-tech/protoc-gen-mcp` as a SwiftPM package (`from: "1.2.0"`) — no external registry needed.
 
 ## Prerequisites
 
@@ -112,7 +112,7 @@ message ReviewItem {
 ```text
 module github.com/you/myproject
 
-require github.com/easyp-tech/protoc-gen-mcp v1.1.0
+require github.com/easyp-tech/protoc-gen-mcp v1.2.0
 ```
 
 `easyp.yaml`:
@@ -137,7 +137,7 @@ generate:
 plugins:
   - name: swift
     out: Sources/MyServer/Generated
-  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v1.1.0"]
+  - command: ["go", "run", "github.com/easyp-tech/protoc-gen-mcp/cmd/protoc-gen-mcp@v1.2.0"]
     out: Sources/MyServer/Generated
     opts:
       paths: source_relative
@@ -165,7 +165,7 @@ let package = Package(
     name: "myapi-mcp-server",
     platforms: [.macOS(.v13)],
     dependencies: [
-        .package(url: "https://github.com/easyp-tech/protoc-gen-mcp.git", from: "1.1.0"),
+        .package(url: "https://github.com/easyp-tech/protoc-gen-mcp.git", from: "1.2.0"),
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", .upToNextMinor(from: "0.12.1")),
         .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.39.0"),
     ],
@@ -247,7 +247,7 @@ await server.waitUntilCompleted()
 
 ### Stateless Streamable HTTP & OAuth
 
-With `option (mcp.options.v1.server)`, `try newMyapiMCPHTTPHandler(handlers, verifier: nil)` returns a framework-neutral `MCPHTTPHandler` (accepting SDK `HTTPRequest` and returning `MCPHTTPResponse`) that mounts in Hummingbird, Vapor, or SwiftNIO. When `oauth:` is declared, passing `verifier: nil` uses the built-in RS256 JWKS verifier on `vapor/jwt-kit`.
+With `option (mcp.options.v1.server)` (without `oauth:`), `try newMyapiMCPHTTPHandler(handlers)` returns a framework-neutral `MCPHTTPHandler` (accepting SDK `HTTPRequest` and returning `MCPHTTPResponse`) that mounts in Hummingbird, Vapor, or SwiftNIO. When `oauth:` is declared in `option (mcp.options.v1.server)`, the generated helper takes an optional verifier parameter: `try newMyapiMCPHTTPHandler(handlers, verifier: nil)` uses the built-in RS256 JWKS verifier on `vapor/jwt-kit`, or pass a custom `TokenVerifier`.
 
 ## Key Notes
 

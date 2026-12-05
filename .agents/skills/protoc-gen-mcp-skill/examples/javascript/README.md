@@ -5,7 +5,7 @@ There is no `lang=javascript`. JavaScript projects consume compiled TypeScript o
 ## Prerequisites
 
 1. Build the TypeScript project first (see [examples/typescript](../typescript/README.md)) so `dist/generated/proto/myapi_pb.js`, `myapi_mcp.js`, and their `.d.ts` files exist.
-2. Install the matching `@easyp-tech/protoc-gen-mcp-runtime` `1.1.0` tarball (not published to npm yet) plus its peer dependencies.
+2. Install the matching `@easyp-tech/protoc-gen-mcp-runtime` `1.2.0` tarball (not published to npm yet) plus its peer dependencies.
 
 ## `package.json`
 
@@ -18,7 +18,7 @@ There is no `lang=javascript`. JavaScript projects consume compiled TypeScript o
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.12.0",
-    "@easyp-tech/protoc-gen-mcp-runtime": "https://github.com/easyp-tech/protoc-gen-mcp/releases/download/v1.1.0/easyp-tech-protoc-gen-mcp-runtime-1.1.0.tgz",
+    "@easyp-tech/protoc-gen-mcp-runtime": "https://github.com/easyp-tech/protoc-gen-mcp/releases/download/v1.2.0/easyp-tech-protoc-gen-mcp-runtime-1.2.0.tgz",
     "@modelcontextprotocol/sdk": "1.29.0",
     "ajv": "8.20.0"
   }

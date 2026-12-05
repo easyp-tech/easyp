@@ -14,9 +14,6 @@ brew install easyp-tech/tap/easyp
 
 # Release install script (SHA-256 verified)
 curl -fsSL https://easyp.tech/install.sh | sh
-
-# Go 1.26.6+
-go install github.com/easyp-tech/easyp/cmd/easyp-mcp@latest
 ```
 
 Verify the installation:
