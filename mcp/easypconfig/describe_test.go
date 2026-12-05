@@ -92,7 +92,8 @@ func TestDescribeNotesForReservedFields(t *testing.T) {
 		{name: "package filter", file: v1.GenerateFile, path: "generate.packages", want: "exact protobuf packages"},
 		{name: "path filter", file: v1.GenerateFile, path: "generate.paths", want: "literal module-relative"},
 		{name: "linter inheritance", file: v1.PolicyFile, path: "linters.extends", want: "declared-module#policy-path"},
-		{name: "issue path matching", file: v1.PolicyFile, path: "issues.exclude_rules[0].path", want: "relative to the easyp.yaml"},
+		{name: "lint ignore matching", file: v1.PolicyFile, path: "linters.ignore", want: "relative to the easyp.yaml"},
+		{name: "issue path matching", file: v1.PolicyFile, path: "linters.exclude_rules[0].path", want: "relative to the easyp.yaml"},
 		{name: "breaking unstable", file: v1.PolicyFile, path: "breaking.ignore_unstable", want: "both comparison revisions"},
 		{name: "breaking inheritance", file: v1.PolicyFile, path: "breaking.extends", want: "declared-module#policy-path"},
 	}
@@ -284,7 +285,7 @@ func fieldPaths(fields []FieldDoc) []string {
 
 func TestDescribeLintSelectionMatchesExecutableRules(t *testing.T) {
 	t.Parallel()
-	for _, path := range []string{"linters.enable", "linters.disable", "issues.exclude_rules[].linters"} {
+	for _, path := range []string{"linters.enable", "linters.disable", "linters.exclude_rules[].linters"} {
 		t.Run(path, func(t *testing.T) {
 			t.Parallel()
 			got, err := Describe(DescribeInput{File: v1.PolicyFile, Path: path})

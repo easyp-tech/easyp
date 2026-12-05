@@ -13,25 +13,21 @@ import (
 
 // Policy is the producer-side v1 easyp.yaml configuration.
 type Policy struct {
-	Version        string                       `yaml:"version"`
-	Linters        LinterPolicy                 `yaml:"linters"`
-	LinterSettings map[string]map[string]string `yaml:"linters_settings"`
-	Issues         IssuePolicy                  `yaml:"issues"`
-	Breaking       BreakingPolicy               `yaml:"breaking"`
+	Version  string         `yaml:"version"`
+	Linters  LinterPolicy   `yaml:"linters"`
+	Breaking BreakingPolicy `yaml:"breaking"`
 }
 
-// LinterPolicy selects the default preset and individual linter rules.
+// LinterPolicy selects the default preset, rule adjustments, settings, and path exclusions.
 type LinterPolicy struct {
-	Default             string   `yaml:"default"`
-	Enable              []string `yaml:"enable"`
-	Disable             []string `yaml:"disable"`
-	Extends             string   `yaml:"extends"`
-	AllowCommentIgnores *bool    `yaml:"allow_comment_ignores"`
-}
-
-// IssuePolicy controls suppression of lint findings.
-type IssuePolicy struct {
-	ExcludeRules []IssueExcludeRule `yaml:"exclude_rules"`
+	Default             string                       `yaml:"default"`
+	Enable              []string                     `yaml:"enable"`
+	Disable             []string                     `yaml:"disable"`
+	Settings            map[string]map[string]string `yaml:"settings"`
+	Ignore              []string                     `yaml:"ignore"`
+	ExcludeRules        []IssueExcludeRule           `yaml:"exclude_rules"`
+	Extends             string                       `yaml:"extends"`
+	AllowCommentIgnores *bool                        `yaml:"allow_comment_ignores"`
 }
 
 // IssueExcludeRule selects the linters and paths to exclude from reporting.
@@ -127,12 +123,12 @@ func (p Policy) LintConfig() (config.LintConfig, error) {
 	if p.Linters.AllowCommentIgnores != nil {
 		cfg.AllowCommentIgnores = *p.Linters.AllowCommentIgnores
 	}
-	for _, rule := range p.Issues.ExcludeRules {
+	for _, rule := range p.Linters.ExcludeRules {
 		if rule.Path == "" {
 			cfg.Except = append(cfg.Except, mapV1SelectionsToEngine(rule.Linters)...)
 		}
 	}
-	for rule, settings := range p.LinterSettings {
+	for rule, settings := range p.Linters.Settings {
 		switch rule {
 		case "ENUM_ZERO_VALUE_SUFFIX":
 			cfg.EnumZeroValueSuffix = settings["suffix"]
@@ -158,10 +154,16 @@ func mapV1SelectionsToEngine(selections []string) []string {
 	return mapped
 }
 
-// ExcludesAllIssues reports whether a pathless exclusion suppresses every
+// ExcludesAllIssues reports whether an exclusion or ignore rule suppresses every
 // linter for all files covered by this policy.
 func (p Policy) ExcludesAllIssues() bool {
-	for _, rule := range p.Issues.ExcludeRules {
+	for _, pattern := range p.Linters.Ignore {
+		trimmed := strings.TrimSuffix(strings.TrimPrefix(pattern, "./"), "/")
+		if trimmed == "." || trimmed == "**" {
+			return true
+		}
+	}
+	for _, rule := range p.Linters.ExcludeRules {
 		if rule.Path == "" && len(rule.Linters) == 0 {
 			return true
 		}

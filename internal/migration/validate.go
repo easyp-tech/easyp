@@ -30,10 +30,10 @@ func validatePolicy(raw []byte) error {
 	if policy.Breaking.Baseline != "" && (!strings.HasPrefix(policy.Breaking.Baseline, "git:") || policy.Breaking.Baseline == "git:") {
 		return fmt.Errorf("breaking.baseline requires git:<ref>")
 	}
-	for _, settings := range policy.LinterSettings {
+	for _, settings := range policy.Linters.Settings {
 		for key := range settings {
 			if key != "suffix" {
-				return fmt.Errorf("unknown linters_settings field %q", key)
+				return fmt.Errorf("unknown linters.settings field %q", key)
 			}
 		}
 	}

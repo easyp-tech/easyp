@@ -22,7 +22,7 @@ func (p Policy) validateSemantics() error {
 	if err := p.validateLintSelections(); err != nil {
 		return fmt.Errorf("validateLintSelections: %w", err)
 	}
-	if err := p.Issues.validatePaths(); err != nil {
+	if err := p.Linters.validatePaths(); err != nil {
 		return fmt.Errorf("validatePaths: %w", err)
 	}
 	if _, err := ParsePolicyReference(p.Linters.Extends); err != nil {
@@ -39,8 +39,8 @@ func (p Policy) validateSemantics() error {
 		return fmt.Errorf("breaking.baseline must be empty or git:<ref>")
 	}
 	// Sort map keys so multiple invalid settings produce a deterministic error.
-	rules := make([]string, 0, len(p.LinterSettings))
-	for rule := range p.LinterSettings {
+	rules := make([]string, 0, len(p.Linters.Settings))
+	for rule := range p.Linters.Settings {
 		rules = append(rules, rule)
 	}
 	slices.Sort(rules)
@@ -48,16 +48,16 @@ func (p Policy) validateSemantics() error {
 		switch rule {
 		case "ENUM_ZERO_VALUE_SUFFIX", "SERVICE_SUFFIX":
 		default:
-			return fmt.Errorf("unsupported linters_settings rule %q", rule)
+			return fmt.Errorf("unsupported linters.settings rule %q", rule)
 		}
-		fields := make([]string, 0, len(p.LinterSettings[rule]))
-		for field := range p.LinterSettings[rule] {
+		fields := make([]string, 0, len(p.Linters.Settings[rule]))
+		for field := range p.Linters.Settings[rule] {
 			fields = append(fields, field)
 		}
 		slices.Sort(fields)
 		for _, field := range fields {
 			if field != "suffix" {
-				return fmt.Errorf("linters_settings.%s: unsupported setting %q", rule, field)
+				return fmt.Errorf("linters.settings.%s: unsupported setting %q", rule, field)
 			}
 		}
 	}

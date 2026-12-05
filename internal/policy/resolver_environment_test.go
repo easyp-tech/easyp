@@ -29,14 +29,14 @@ func TestResolverEnvironmentIsolation(t *testing.T) {
 		writeResolverPolicy(t, base, `version: v1
 linters:
   default: MINIMAL
-linters_settings:
-  SERVICE_SUFFIX:
-    suffix: ${EASY_SECRET_PROBE}
+  settings:
+    SERVICE_SUFFIX:
+      suffix: ${EASY_SECRET_PROBE}
 `)
 		result := resolveLintPolicy(t, workspace, moduleName+"#base.yaml", moduleName, dependency)
 
-		assert.Equal(t, "${EASY_SECRET_PROBE}", result.Policy.LinterSettings["SERVICE_SUFFIX"]["suffix"])
-		assert.NotContains(t, result.Policy.LinterSettings["SERVICE_SUFFIX"]["suffix"], secret)
+		assert.Equal(t, "${EASY_SECRET_PROBE}", result.Policy.Linters.Settings["SERVICE_SUFFIX"]["suffix"])
+		assert.NotContains(t, result.Policy.Linters.Settings["SERVICE_SUFFIX"]["suffix"], secret)
 	})
 
 	t.Run("consumer local base still expands", func(t *testing.T) {
@@ -44,13 +44,13 @@ linters_settings:
 		writeResolverPolicy(t, filepath.Join(workspace, "base.yaml"), `version: v1
 linters:
   default: MINIMAL
-linters_settings:
-  SERVICE_SUFFIX:
-    suffix: ${EASY_SECRET_PROBE}
+  settings:
+    SERVICE_SUFFIX:
+      suffix: ${EASY_SECRET_PROBE}
 `)
 		result := resolveLintPolicy(t, workspace, "./base.yaml", "", "")
 
-		assert.Equal(t, secret, result.Policy.LinterSettings["SERVICE_SUFFIX"]["suffix"])
+		assert.Equal(t, secret, result.Policy.Linters.Settings["SERVICE_SUFFIX"]["suffix"])
 	})
 
 	t.Run("dependency local chain stays literal", func(t *testing.T) {
@@ -63,13 +63,13 @@ linters:
 		writeResolverPolicy(t, filepath.Join(dependency, "nested.yaml"), `version: v1
 linters:
   default: MINIMAL
-linters_settings:
-  SERVICE_SUFFIX:
-    suffix: ${EASY_SECRET_PROBE}
+  settings:
+    SERVICE_SUFFIX:
+      suffix: ${EASY_SECRET_PROBE}
 `)
 		result := resolveLintPolicy(t, workspace, moduleName+"#base.yaml", moduleName, dependency)
 
-		assert.Equal(t, "${EASY_SECRET_PROBE}", result.Policy.LinterSettings["SERVICE_SUFFIX"]["suffix"])
+		assert.Equal(t, "${EASY_SECRET_PROBE}", result.Policy.Linters.Settings["SERVICE_SUFFIX"]["suffix"])
 	})
 
 	t.Run("invalid remote placeholder never leaks value", func(t *testing.T) {
@@ -114,12 +114,10 @@ func resolveLintPolicyResult(t *testing.T, workspace, reference, moduleName, dep
 	}
 	resolver := NewResolver(workspace, graph)
 	return resolver.ResolveLint(t.Context(), LintInput{
-		PolicyPath:     policyPath,
-		Policy:         parsed,
-		Presence:       presence,
-		Settings:       parsed.LinterSettings,
-		SettingsSource: presence,
-		ModuleDir:      workspace,
+		PolicyPath: policyPath,
+		Policy:     parsed,
+		Presence:   presence,
+		ModuleDir:  workspace,
 	})
 }
 

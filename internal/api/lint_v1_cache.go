@@ -42,11 +42,10 @@ type cachedModuleDir struct {
 }
 
 type cachedLintPolicy struct {
-	policy           v1.Policy
-	sources          v1LintPolicySources
-	lintersPresence  v1.PolicyPresence
-	settingsPresence v1.PolicyPresence
-	err              error
+	policy          v1.Policy
+	path            string
+	lintersPresence v1.PolicyPresence
+	err             error
 }
 
 func newLintDirCache(projectRoot, configPath string, session *sourceview.Session) *lintDirCache {
@@ -74,13 +73,13 @@ func cachedFindV1PolicyModuleDir(cache map[string]cachedModuleDir, projectRoot, 
 	return found, err
 }
 
-func (c *lintDirCache) lintPolicy(dir string) (v1.Policy, v1LintPolicySources, v1.PolicyPresence, v1.PolicyPresence, error) {
+func (c *lintDirCache) lintPolicy(dir string) (v1.Policy, string, v1.PolicyPresence, error) {
 	if cached, ok := c.policies[dir]; ok {
-		return cached.policy, cached.sources, cached.lintersPresence, cached.settingsPresence, cached.err
+		return cached.policy, cached.path, cached.lintersPresence, cached.err
 	}
-	policy, sources, linters, settings, err := resolveV1LintPolicyWith(c.policyFile, dir, c.projectRoot, c.configPath)
-	c.policies[dir] = cachedLintPolicy{policy, sources, linters, settings, err}
-	return policy, sources, linters, settings, err
+	policy, path, linters, err := resolveV1LintPolicyWith(c.policyFile, dir, c.projectRoot, c.configPath)
+	c.policies[dir] = cachedLintPolicy{policy: policy, path: path, lintersPresence: linters, err: err}
+	return policy, path, linters, err
 }
 
 func (c *lintDirCache) policyFile(path string) (v1PolicyFile, bool, error) {

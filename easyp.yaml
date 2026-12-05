@@ -2,16 +2,15 @@ version: v1
 linters:
   default: STANDARD
   enable: [COMMENTS, UNARY_RPC]
-linters_settings:
-  ENUM_ZERO_VALUE_SUFFIX:
-    suffix: NONE
-  SERVICE_SUFFIX:
-    suffix: API
-issues:
-  exclude_rules:
-    - path: testdata
-    - path: wellknownimports
-    - path: examples/generated
+  settings:
+    ENUM_ZERO_VALUE_SUFFIX:
+      suffix: NONE
+    SERVICE_SUFFIX:
+      suffix: API
+  ignore:
+    - testdata
+    - wellknownimports
+    - examples/generated
 breaking:
   baseline: git:main
   categories: [FILE]

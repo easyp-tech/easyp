@@ -110,19 +110,19 @@ func policyReferenceValidator(ctx *cli.Context) func(string) ([]config.Validatio
 		for _, consumer := range contexts {
 			lintApplies, breakingApplies := true, true
 			if moduleDir == "" && consumer != "" {
-				_, sources, _, _, err := resolveV1LintPolicyDetailed(consumer, filepath.Dir(path), path)
+				_, owner, _, err := resolveV1LintPolicyDetailed(consumer, filepath.Dir(path), path)
 				if err != nil {
 					return nil, err
 				}
-				lintApplies = sources.linters == path
-				_, owner, err := resolveV1BreakingPolicy(consumer, filepath.Dir(path), path)
+				lintApplies = owner == path
+				_, owner, err = resolveV1BreakingPolicy(consumer, filepath.Dir(path), path)
 				if err != nil {
 					return nil, err
 				}
 				breakingApplies = owner == path
 			}
 			if lintApplies && file.policy.Linters.Extends != "" {
-				result, err := resolver.ResolveLint(ctx.Context, policyresolver.LintInput{PolicyPath: path, Policy: file.policy, Presence: file.presence, SettingsPath: path, Settings: file.policy.LinterSettings, SettingsSource: file.presence, ModuleDir: consumer})
+				result, err := resolver.ResolveLint(ctx.Context, policyresolver.LintInput{PolicyPath: path, Policy: file.policy, Presence: file.presence, ModuleDir: consumer})
 				if err == nil {
 					_, err = result.Policy.LintConfig()
 				}

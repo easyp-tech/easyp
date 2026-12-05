@@ -28,7 +28,7 @@ Also check the binary: `easyp --version`. Until the stable `v1.0.0` tag is cut, 
 |---|---|
 | `protobuf.mod` | `module <identity>`, `roots`, `require <module> [version]`, `replace` |
 | `protobuf.lock` | Exact commit + `h1:` hash per dependency. Generated; commit it. |
-| `easyp.yaml` | Producer policy: `linters`, `linters_settings`, `issues.exclude_rules`, `breaking` |
+| `easyp.yaml` | Producer policy: `linters` (`default`, `enable`, `disable`, `settings`, `ignore`, `exclude_rules`, `extends`) and `breaking` |
 | `easyp.gen.yaml` | Consumer generation: `generate.{modules,paths,packages,managed}`, `plugins`, `options.go.package_prefix` |
 
 | Command | Purpose |
@@ -60,7 +60,7 @@ User wants to...
 ├─ LINT
 │  ├─ choose preset/rules ─────────► § Lint selection, references/lint-rules.md
 │  ├─ fix findings ────────────────► easyp lint; rule table in lint-rules.md
-│  └─ suppress ────────────────────► linters.disable, issues.exclude_rules, // easyp:disable RULE
+│  └─ suppress ────────────────────► linters.disable, linters.ignore, linters.exclude_rules, // easyp:disable RULE
 │
 ├─ GENERATE ───────────────────────► easyp.gen.yaml (config-reference.md)
 │  ├─ local plugins: name / path / command
@@ -143,7 +143,7 @@ Copy and **rename** them on use. They avoid `easyp.yaml`, `*.easyp.yaml`, `easyp
 ### Config authoring
 
 1. `protobuf.mod`: identity, `roots`, `require`, then `easyp mod tidy`.
-2. `easyp.yaml`: `version: v1`, `linters`, optional `issues.exclude_rules`, `breaking.baseline` + `categories`.
+2. `easyp.yaml`: `version: v1`, `linters` (preset/rules, optional `settings`, `ignore`, `exclude_rules`), `breaking.baseline` + `categories`.
 3. `easyp.gen.yaml`: `plugins` (`out` relative to the file), optional `generate.modules`/`paths`/`managed`.
 4. `easyp validate-config`. v1 YAML is strict: unknown keys are errors.
 
@@ -183,7 +183,7 @@ Follow [ci-cd-integration.md](./references/ci-cd-integration.md):
 - `breaking.baseline` must be `git:<ref>`; the CLI `--against` takes a raw ref.
 - Global `--cfg` and `EASYP_CFG` do not exist: pass `--config <file>` after `lint`, `breaking`, `generate`, or `validate-config`.
 - When `protobuf.mod` uses a subdirectory root (e.g. `roots proto`) and `.proto` files import each other, pass `--root proto` to `easyp lint`.
-- `ENUM_ZERO_VALUE_SUFFIX` defaults to `NONE` (not `_UNSPECIFIED`): set `linters_settings.ENUM_ZERO_VALUE_SUFFIX.suffix: _UNSPECIFIED` explicitly in `easyp.yaml` for Google/buf style.
+- `ENUM_ZERO_VALUE_SUFFIX` defaults to `NONE` (not `_UNSPECIFIED`): set `linters.settings.ENUM_ZERO_VALUE_SUFFIX.suffix: _UNSPECIFIED` explicitly in `easyp.yaml` for Google/buf style.
 - `--frozen` is explicit; it is never implied by `CI=true`.
 - Rule names are UPPER_SNAKE_CASE. JSON output (`--format json`) is JSONL for lint/breaking.
 - Exit codes (standardized across all commands):

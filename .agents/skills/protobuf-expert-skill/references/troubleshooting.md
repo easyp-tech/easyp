@@ -25,7 +25,7 @@ easyp --debug <command>                 # verbose logs on stderr
 | `unknown v1 linter preset` | `linters.default`: `NONE`, `MINIMAL`, `BASIC`, `STANDARD`, or `COMMENTS`. Put `UNARY_RPC` in `enable`. |
 | `invalid rule: DEFAULT` | The v0 `DEFAULT` group was renamed to `STANDARD` in v1 (`enable`/`disable`/`exclude_rules`). |
 | `flag provided but not defined: -cfg` / `--cfg` rejected | Global `--cfg` and `EASYP_CFG` were removed in v1 | Pass command-local `--config <file>` **after** `lint`, `breaking`, `generate`, or `validate-config` |
-| `unsupported linters_settings rule` | Only `ENUM_ZERO_VALUE_SUFFIX.suffix` and `SERVICE_SUFFIX.suffix` exist |
+| `unsupported linters.settings rule` | Only `ENUM_ZERO_VALUE_SUFFIX.suffix` and `SERVICE_SUFFIX.suffix` exist |
 | `breaking.baseline must be empty or git:<ref>` | `baseline: git:main`; the CLI flag `--against main` takes a raw ref |
 | `breaking.categories: unknown profile` | `FILE`, `PACKAGE`, `WIRE_JSON`, `WIRE` |
 | `exactly one of name, path, command or remote is required` | One plugin source per entry |
@@ -69,7 +69,7 @@ easyp --debug <command>                 # verbose logs on stderr
 |---|---|
 | `multiple independent policies found` | Choose one with `easyp lint --config path/easyp.yaml` (or `easyp breaking --config …`) |
 | `COMPILE`: `"X" is already defined` or `"pkg.X" is not defined` during `easyp lint` | `easyp.yaml` is at `.` while `protobuf.mod` uses `roots proto`, so bare `lint` walks `proto/acme/...` while imports resolve as `acme/...` | Pass `--root proto` (`easyp lint --root proto`, matching `protobuf.mod`'s `roots`) |
-| `EVENT_TYPE_UNSPECIFIED enum zero value suffix is not valid (ENUM_ZERO_VALUE_SUFFIX)` | EasyP defaults `ENUM_ZERO_VALUE_SUFFIX` to `NONE` when `linters_settings` is omitted | Set `linters_settings.ENUM_ZERO_VALUE_SUFFIX.suffix: _UNSPECIFIED` in `easyp.yaml` |
+| `EVENT_TYPE_UNSPECIFIED enum zero value suffix is not valid (ENUM_ZERO_VALUE_SUFFIX)` | EasyP defaults `ENUM_ZERO_VALUE_SUFFIX` to `NONE` when `linters.settings` is omitted | Set `linters.settings.ENUM_ZERO_VALUE_SUFFIX.suffix: _UNSPECIFIED` in `easyp.yaml` |
 | `compile baseline descriptors: Compile: examples/.../*.proto: File not found` against a v0 baseline | The v0 baseline has nested v0 subprojects without `protobuf.mod` boundaries | Scope the root check with `--path proto` (`easyp breaking --path proto --against main`) until the v1 migration is merged |
 | More lint findings after switching to `default: STANDARD` | v0 `use: [DEFAULT]` meant only 8 rules; STANDARD is 35 (including `PACKAGE_NO_IMPORT_CYCLE`, `SYNTAX_SPECIFIED`, `FIELD_NOT_REQUIRED`). Disable rules or keep the migrated lists. |
 | `symbol "…" already defined at …` in breaking | Module root `.` contains duplicate example/test protos. Scope with `--path proto`, or narrow `roots`. |

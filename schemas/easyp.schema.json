@@ -26,7 +26,7 @@
           }
         },
         "extends": {
-          "description": "Base policy for this section only, applied before local adjustments. Use ./ or ../ for a policy file or directory relative to this file, or a module identity already declared in protobuf.mod and locked in protobuf.lock, optionally with #\u003cpolicy-file-or-directory\u003e. A module reference without # loads that module's easyp.yaml. Versions are not repeated here and no new module or revision is acquired. Remote policies are read from the verified module contents of the consuming module; a base's own relative references stay inside its module. Only the referenced section and linters_settings are inherited: issues.exclude_rules, generation settings and the other section are not. Base breaking.ignore paths and the baseline are applied at this file's location, not in the module cache.",
+          "description": "Base policy for this section only, applied before local adjustments. Use ./ or ../ for a policy file or directory relative to this file, or a module identity already declared in protobuf.mod and locked in protobuf.lock, optionally with #\u003cpolicy-file-or-directory\u003e. A module reference without # loads that module's easyp.yaml. Versions are not repeated here and no new module or revision is acquired. Remote policies are read from the verified module contents of the consuming module; a base's own relative references stay inside its module. Only the referenced section (including linters.settings for linters) is inherited: linters.ignore, linters.exclude_rules, generation settings and the other section are not. Base breaking.ignore paths and the baseline are applied at this file's location, not in the module cache.",
           "type": "string",
           "pattern": "^(|\\.\\.?|\\.\\.?/[^\\r\\n\\\\@]+|[^\\s@#]+/[^\\s@#]*(#[^\\s@#]*)?)$"
         },
@@ -39,82 +39,6 @@
         "ignore_unstable": {
           "description": "Ignore declarations in packages with unstable version suffixes; stable package checks remain enabled.",
           "type": "boolean"
-        }
-      },
-      "additionalProperties": false
-    },
-    "issues": {
-      "type": "object",
-      "properties": {
-        "exclude_rules": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "linters": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "enum": [
-                    "MINIMAL",
-                    "BASIC",
-                    "STANDARD",
-                    "COMMENTS",
-                    "UNARY_RPC",
-                    "DIRECTORY_SAME_PACKAGE",
-                    "PACKAGE_DEFINED",
-                    "PACKAGE_DIRECTORY_MATCH",
-                    "PACKAGE_SAME_DIRECTORY",
-                    "PACKAGE_NO_IMPORT_CYCLE",
-                    "ENUM_FIRST_VALUE_ZERO",
-                    "ENUM_NO_ALLOW_ALIAS",
-                    "ENUM_PASCAL_CASE",
-                    "ENUM_VALUE_UPPER_SNAKE_CASE",
-                    "FIELD_LOWER_SNAKE_CASE",
-                    "IMPORT_NO_PUBLIC",
-                    "IMPORT_NO_WEAK",
-                    "IMPORT_USED",
-                    "MESSAGE_PASCAL_CASE",
-                    "ONEOF_LOWER_SNAKE_CASE",
-                    "PACKAGE_LOWER_SNAKE_CASE",
-                    "PACKAGE_SAME_CSHARP_NAMESPACE",
-                    "PACKAGE_SAME_GO_PACKAGE",
-                    "PACKAGE_SAME_JAVA_MULTIPLE_FILES",
-                    "PACKAGE_SAME_JAVA_PACKAGE",
-                    "PACKAGE_SAME_PHP_NAMESPACE",
-                    "PACKAGE_SAME_RUBY_PACKAGE",
-                    "PACKAGE_SAME_SWIFT_PREFIX",
-                    "RPC_PASCAL_CASE",
-                    "SERVICE_PASCAL_CASE",
-                    "SYNTAX_SPECIFIED",
-                    "FIELD_NOT_REQUIRED",
-                    "ENUM_VALUE_PREFIX",
-                    "ENUM_ZERO_VALUE_SUFFIX",
-                    "FILE_LOWER_SNAKE_CASE",
-                    "RPC_REQUEST_RESPONSE_UNIQUE",
-                    "RPC_REQUEST_STANDARD_NAME",
-                    "RPC_RESPONSE_STANDARD_NAME",
-                    "PACKAGE_VERSION_SUFFIX",
-                    "SERVICE_SUFFIX",
-                    "COMMENT_ENUM",
-                    "COMMENT_ENUM_VALUE",
-                    "COMMENT_FIELD",
-                    "COMMENT_MESSAGE",
-                    "COMMENT_ONEOF",
-                    "COMMENT_RPC",
-                    "COMMENT_SERVICE",
-                    "RPC_NO_CLIENT_STREAMING",
-                    "RPC_NO_SERVER_STREAMING"
-                  ]
-                }
-              },
-              "path": {
-                "description": "Relative to the policy providing this issues section. Supports *, ?, character classes and ** directory segments; a literal directory includes its subtree.",
-                "type": "string"
-              }
-            },
-            "additionalProperties": false
-          }
         }
       },
       "additionalProperties": false
@@ -250,31 +174,109 @@
             ]
           }
         },
+        "exclude_rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "linters": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "MINIMAL",
+                    "BASIC",
+                    "STANDARD",
+                    "COMMENTS",
+                    "UNARY_RPC",
+                    "DIRECTORY_SAME_PACKAGE",
+                    "PACKAGE_DEFINED",
+                    "PACKAGE_DIRECTORY_MATCH",
+                    "PACKAGE_SAME_DIRECTORY",
+                    "PACKAGE_NO_IMPORT_CYCLE",
+                    "ENUM_FIRST_VALUE_ZERO",
+                    "ENUM_NO_ALLOW_ALIAS",
+                    "ENUM_PASCAL_CASE",
+                    "ENUM_VALUE_UPPER_SNAKE_CASE",
+                    "FIELD_LOWER_SNAKE_CASE",
+                    "IMPORT_NO_PUBLIC",
+                    "IMPORT_NO_WEAK",
+                    "IMPORT_USED",
+                    "MESSAGE_PASCAL_CASE",
+                    "ONEOF_LOWER_SNAKE_CASE",
+                    "PACKAGE_LOWER_SNAKE_CASE",
+                    "PACKAGE_SAME_CSHARP_NAMESPACE",
+                    "PACKAGE_SAME_GO_PACKAGE",
+                    "PACKAGE_SAME_JAVA_MULTIPLE_FILES",
+                    "PACKAGE_SAME_JAVA_PACKAGE",
+                    "PACKAGE_SAME_PHP_NAMESPACE",
+                    "PACKAGE_SAME_RUBY_PACKAGE",
+                    "PACKAGE_SAME_SWIFT_PREFIX",
+                    "RPC_PASCAL_CASE",
+                    "SERVICE_PASCAL_CASE",
+                    "SYNTAX_SPECIFIED",
+                    "FIELD_NOT_REQUIRED",
+                    "ENUM_VALUE_PREFIX",
+                    "ENUM_ZERO_VALUE_SUFFIX",
+                    "FILE_LOWER_SNAKE_CASE",
+                    "RPC_REQUEST_RESPONSE_UNIQUE",
+                    "RPC_REQUEST_STANDARD_NAME",
+                    "RPC_RESPONSE_STANDARD_NAME",
+                    "PACKAGE_VERSION_SUFFIX",
+                    "SERVICE_SUFFIX",
+                    "COMMENT_ENUM",
+                    "COMMENT_ENUM_VALUE",
+                    "COMMENT_FIELD",
+                    "COMMENT_MESSAGE",
+                    "COMMENT_ONEOF",
+                    "COMMENT_RPC",
+                    "COMMENT_SERVICE",
+                    "RPC_NO_CLIENT_STREAMING",
+                    "RPC_NO_SERVER_STREAMING"
+                  ]
+                }
+              },
+              "path": {
+                "description": "Relative to the policy providing this linters section. Supports *, ?, character classes and ** directory segments; a literal directory includes its subtree.",
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
         "extends": {
-          "description": "Base policy for this section only, applied before local adjustments. Use ./ or ../ for a policy file or directory relative to this file, or a module identity already declared in protobuf.mod and locked in protobuf.lock, optionally with #\u003cpolicy-file-or-directory\u003e. A module reference without # loads that module's easyp.yaml. Versions are not repeated here and no new module or revision is acquired. Remote policies are read from the verified module contents of the consuming module; a base's own relative references stay inside its module. Only the referenced section and linters_settings are inherited: issues.exclude_rules, generation settings and the other section are not. Base breaking.ignore paths and the baseline are applied at this file's location, not in the module cache.",
+          "description": "Base policy for this section only, applied before local adjustments. Use ./ or ../ for a policy file or directory relative to this file, or a module identity already declared in protobuf.mod and locked in protobuf.lock, optionally with #\u003cpolicy-file-or-directory\u003e. A module reference without # loads that module's easyp.yaml. Versions are not repeated here and no new module or revision is acquired. Remote policies are read from the verified module contents of the consuming module; a base's own relative references stay inside its module. Only the referenced section (including linters.settings for linters) is inherited: linters.ignore, linters.exclude_rules, generation settings and the other section are not. Base breaking.ignore paths and the baseline are applied at this file's location, not in the module cache.",
           "type": "string",
           "pattern": "^(|\\.\\.?|\\.\\.?/[^\\r\\n\\\\@]+|[^\\s@#]+/[^\\s@#]*(#[^\\s@#]*)?)$"
-        }
-      },
-      "additionalProperties": false
-    },
-    "linters_settings": {
-      "type": "object",
-      "properties": {
-        "ENUM_ZERO_VALUE_SUFFIX": {
-          "type": "object",
-          "properties": {
-            "suffix": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
         },
-        "SERVICE_SUFFIX": {
+        "ignore": {
+          "description": "Relative to the policy providing this linters section. Files, directories, or globs completely ignored by all linters; supports *, ?, character classes and ** directory segments, and a literal directory includes its subtree.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "settings": {
           "type": "object",
           "properties": {
-            "suffix": {
-              "type": "string"
+            "ENUM_ZERO_VALUE_SUFFIX": {
+              "type": "object",
+              "properties": {
+                "suffix": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            },
+            "SERVICE_SUFFIX": {
+              "type": "object",
+              "properties": {
+                "suffix": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false

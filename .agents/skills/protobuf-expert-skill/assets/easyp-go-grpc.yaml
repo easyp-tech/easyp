@@ -7,12 +7,11 @@ linters:
   default: STANDARD
   enable:
     - COMMENTS
-
-linters_settings:
-  ENUM_ZERO_VALUE_SUFFIX:
-    suffix: _UNSPECIFIED
-  SERVICE_SUFFIX:
-    suffix: Service
+  settings:
+    ENUM_ZERO_VALUE_SUFFIX:
+      suffix: _UNSPECIFIED
+    SERVICE_SUFFIX:
+      suffix: Service
 
 breaking:
   baseline: git:main

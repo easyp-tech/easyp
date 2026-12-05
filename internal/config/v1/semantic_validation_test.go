@@ -23,8 +23,8 @@ func TestSemanticValidationExpandsEnvironmentOnce(t *testing.T) {
 		raw  string
 		bad  bool
 	}{
-		{name: "escaped_policy_setting", file: PolicyFile, raw: "linters_settings:\n  SERVICE_SUFFIX:\n    suffix: '$${R17_SUFFIX:-Service}'\n"},
-		{name: "escaped_incomplete_expression", file: PolicyFile, raw: "linters_settings:\n  SERVICE_SUFFIX:\n    suffix: '$${R17_SUFFIX'\n"},
+		{name: "escaped_policy_setting", file: PolicyFile, raw: "linters:\n  settings:\n    SERVICE_SUFFIX:\n      suffix: '$${R17_SUFFIX:-Service}'\n"},
+		{name: "escaped_incomplete_expression", file: PolicyFile, raw: "linters:\n  settings:\n    SERVICE_SUFFIX:\n      suffix: '$${R17_SUFFIX'\n"},
 		{name: "escaped_baseline_ref", file: PolicyFile, raw: "breaking:\n  baseline: 'git:$${R17_REF:-main}'\n"},
 		{name: "escaped_baseline_cannot_become_valid", file: PolicyFile, raw: "breaking:\n  baseline: '$${R17_BASELINE:-git:main}'\n", bad: true},
 		{name: "escaped_managed_value", file: GenerateFile, raw: "generate:\n  managed:\n    override: [{file_option: go_package_prefix, value: '$${R17_PREFIX:-gen}/{{file_dir}}'}]\n"},
@@ -47,7 +47,7 @@ func TestSemanticValidationExpandsEnvironmentOnce(t *testing.T) {
 					require.NoError(t, err)
 					var want Policy
 					require.NoError(t, yaml.Unmarshal([]byte(strings.ReplaceAll(tt.raw, "$$", "$")), &want))
-					assert.Equal(t, want.LinterSettings, got.LinterSettings)
+					assert.Equal(t, want.Linters.Settings, got.Linters.Settings)
 					assert.Equal(t, want.Breaking, got.Breaking)
 				}
 			} else {

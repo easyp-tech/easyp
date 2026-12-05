@@ -43,14 +43,14 @@ type schema struct {
 const policyExtendsPattern = `^(|\.\.?|\.\.?/[^\r\n\\@]+|[^\s@#]+/[^\s@#]*(#[^\s@#]*)?)$`
 
 // policyExtendsDescription documents the delivery contract shared by both
-// sections. Only linters and linters_settings inherit from a lint base, and only
-// the breaking section inherits from a breaking base; issues.exclude_rules is
-// never inherited.
+// sections. Only inheritable linters fields (including linters.settings) inherit
+// from a lint base, and only breaking inherits from a breaking base;
+// linters.ignore and linters.exclude_rules are never inherited.
 const policyExtendsDescription = "Base policy for this section only, applied before local adjustments. " +
 	"Use ./ or ../ for a policy file or directory relative to this file, or a module identity already declared in protobuf.mod and locked in protobuf.lock, optionally with #<policy-file-or-directory>. " +
 	"A module reference without # loads that module's easyp.yaml. Versions are not repeated here and no new module or revision is acquired. " +
 	"Remote policies are read from the verified module contents of the consuming module; a base's own relative references stay inside its module. " +
-	"Only the referenced section and linters_settings are inherited: issues.exclude_rules, generation settings and the other section are not. " +
+	"Only the referenced section (including linters.settings for linters) is inherited: linters.ignore, linters.exclude_rules, generation settings and the other section are not. " +
 	"Base breaking.ignore paths and the baseline are applied at this file's location, not in the module cache."
 
 // SchemaJSON returns the JSON Schema used to validate a v1 YAML file.
@@ -73,9 +73,9 @@ func documents() map[string]*schema {
 	for _, field := range []string{"enable", "disable"} {
 		policy.Properties["linters"].Properties[field].Items.Enum = rules.AllV1LintUseValues()
 	}
-	policy.Properties["issues"].Properties["exclude_rules"].Items.Properties["linters"].Items.Enum = rules.AllV1LintUseValues()
+	policy.Properties["linters"].Properties["exclude_rules"].Items.Properties["linters"].Items.Enum = rules.AllV1LintUseValues()
 	policy.Properties["linters"].Properties["default"] = &schema{Type: "string", Enum: []string{"NONE", "MINIMAL", "BASIC", "STANDARD", "COMMENTS"}}
-	policy.Properties["linters_settings"] = &schema{
+	policy.Properties["linters"].Properties["settings"] = &schema{
 		Type: "object",
 		Properties: map[string]*schema{
 			"ENUM_ZERO_VALUE_SUFFIX": suffixSettings(),
@@ -83,6 +83,8 @@ func documents() map[string]*schema {
 		},
 		AdditionalProperties: false,
 	}
+	policy.Properties["linters"].Properties["ignore"].Items.MinLength = 1
+	policy.Properties["linters"].Properties["ignore"].Description = "Relative to the policy providing this linters section. Files, directories, or globs completely ignored by all linters; supports *, ?, character classes and ** directory segments, and a literal directory includes its subtree."
 	policy.Properties["breaking"].Properties["baseline"].Pattern = "^(git:.+)?$"
 	policy.Properties["breaking"].Properties["categories"].Items.Enum = config.BreakingProfileNames()
 	policy.Properties["breaking"].Properties["categories"].Description = "Selects FILE, PACKAGE, WIRE_JSON, and/or WIRE compatibility profiles. Multiple profiles apply their union; omitted or empty defaults to FILE."
@@ -93,7 +95,7 @@ func documents() map[string]*schema {
 		extends.Pattern = policyExtendsPattern
 		extends.Description = policyExtendsDescription
 	}
-	policy.Properties["issues"].Properties["exclude_rules"].Items.Properties["path"].Description = "Relative to the policy providing this issues section. Supports *, ?, character classes and ** directory segments; a literal directory includes its subtree."
+	policy.Properties["linters"].Properties["exclude_rules"].Items.Properties["path"].Description = "Relative to the policy providing this linters section. Supports *, ?, character classes and ** directory segments; a literal directory includes its subtree."
 	policy.Properties["breaking"].Properties["ignore_unstable"].Description = "Ignore declarations in packages with unstable version suffixes; stable package checks remain enabled."
 
 	generate := fromType(reflect.TypeFor[Generate]())

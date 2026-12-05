@@ -65,22 +65,38 @@ func TestIssuePathValidation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := ParsePolicy(strings.NewReader(fmt.Sprintf("version: v1\nissues:\n  exclude_rules:\n    - path: %q\n", tt.pattern)))
-			require.ErrorContains(t, err, "issues.exclude_rules[0].path")
-			_, err = (Policy{Issues: IssuePolicy{ExcludeRules: []IssueExcludeRule{{Path: tt.pattern}}}}).LintConfig()
-			require.ErrorContains(t, err, "issues.exclude_rules[0].path")
+			_, err := ParsePolicy(strings.NewReader(fmt.Sprintf("version: v1\nlinters:\n  exclude_rules:\n    - path: %q\n", tt.pattern)))
+			require.ErrorContains(t, err, "linters.exclude_rules[0].path")
+			_, err = (Policy{Linters: LinterPolicy{ExcludeRules: []IssueExcludeRule{{Path: tt.pattern}}}}).LintConfig()
+			require.ErrorContains(t, err, "linters.exclude_rules[0].path")
+			_, err = ParsePolicy(strings.NewReader(fmt.Sprintf("version: v1\nlinters:\n  ignore:\n    - %q\n", tt.pattern)))
+			require.ErrorContains(t, err, "linters.ignore[0]")
+			_, err = (Policy{Linters: LinterPolicy{Ignore: []string{tt.pattern}}}).LintConfig()
+			require.ErrorContains(t, err, "linters.ignore[0]")
 		})
 	}
+	t.Run("empty_ignore_entry", func(t *testing.T) {
+		t.Parallel()
+		_, err := ParsePolicy(strings.NewReader("version: v1\nlinters:\n  ignore:\n    - ''\n"))
+		require.ErrorContains(t, err, "linters.ignore[0]")
+		_, err = (Policy{Linters: LinterPolicy{Ignore: []string{""}}}).LintConfig()
+		require.ErrorContains(t, err, "linters.ignore[0]")
+	})
 }
 
 func TestIssueExclusionsForPath(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name        string
+		ignore      []string
 		rules       []IssueExcludeRule
 		wantLinters []string
 		wantAll     bool
 	}{
+		{name: "ignore_directory", ignore: []string{"api"}, wantAll: true},
+		{name: "ignore_glob", ignore: []string{"api/**/*.proto"}, wantAll: true},
+		{name: "ignore_unmatched", ignore: []string{"other/**"}},
+		{name: "ignore_overrides_named_rule", ignore: []string{"api/**"}, rules: []IssueExcludeRule{{Path: "api/**", Linters: []string{"MINIMAL"}}}, wantAll: true},
 		{name: "omitted_linters", rules: []IssueExcludeRule{{Path: "api/**"}}, wantAll: true},
 		{name: "empty_linters", rules: []IssueExcludeRule{{Path: "api/**", Linters: []string{}}}, wantAll: true},
 		{name: "pathless_all", rules: []IssueExcludeRule{{}}, wantAll: true},
@@ -91,10 +107,10 @@ func TestIssueExclusionsForPath(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			policy := Policy{Issues: IssuePolicy{ExcludeRules: tt.rules}}
+			policy := Policy{Linters: LinterPolicy{Ignore: tt.ignore, ExcludeRules: tt.rules}}
 			_, err := policy.LintConfig()
 			require.NoError(t, err)
-			linters, all, err := policy.Issues.ExclusionsForPath("api/a.proto")
+			linters, all, err := policy.Linters.ExclusionsForPath("api/a.proto")
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantLinters, linters)
 			assert.Equal(t, tt.wantAll, all)

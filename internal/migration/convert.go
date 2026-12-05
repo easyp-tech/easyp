@@ -17,23 +17,21 @@ import (
 )
 
 type policyOutput struct {
-	Version  string                       `yaml:"version"`
-	Linters  linterOutput                 `yaml:"linters"`
-	Settings map[string]map[string]string `yaml:"linters_settings"`
-	Issues   issueOutput                  `yaml:"issues"`
-	Breaking breakingOutput               `yaml:"breaking"`
+	Version  string         `yaml:"version"`
+	Linters  linterOutput   `yaml:"linters"`
+	Breaking breakingOutput `yaml:"breaking"`
 }
 
 type linterOutput struct {
-	Default             string   `yaml:"default"`
-	Enable              []string `yaml:"enable,omitempty"`
-	Disable             []string `yaml:"disable,omitempty"`
-	AllowCommentIgnores bool     `yaml:"allow_comment_ignores"`
+	Default             string                       `yaml:"default"`
+	Enable              []string                     `yaml:"enable,omitempty"`
+	Disable             []string                     `yaml:"disable,omitempty"`
+	AllowCommentIgnores bool                         `yaml:"allow_comment_ignores"`
+	Settings            map[string]map[string]string `yaml:"settings,omitempty"`
+	Ignore              []string                     `yaml:"ignore,omitempty"`
+	ExcludeRules        []exclusionOutput            `yaml:"exclude_rules,omitempty"`
 }
 
-type issueOutput struct {
-	ExcludeRules []exclusionOutput `yaml:"exclude_rules,omitempty"`
-}
 type exclusionOutput struct {
 	Path    string   `yaml:"path"`
 	Linters []string `yaml:"linters,omitempty"`
@@ -80,21 +78,21 @@ func convertPolicy(cfg legacyConfig) ([]byte, error) {
 	output := policyOutput{Version: "v1", Linters: linterOutput{
 		Default: "NONE", Enable: effective, AllowCommentIgnores: cfg.Lint.AllowCommentIgnores,
 	}}
-	output.Settings = make(map[string]map[string]string)
-	if cfg.Lint.EnumZeroValueSuffix != "" {
-		output.Settings["ENUM_ZERO_VALUE_SUFFIX"] = map[string]string{"suffix": cfg.Lint.EnumZeroValueSuffix}
-	}
-	if cfg.Lint.ServiceSuffix != "" {
-		output.Settings["SERVICE_SUFFIX"] = map[string]string{"suffix": cfg.Lint.ServiceSuffix}
+	if cfg.Lint.EnumZeroValueSuffix != "" || cfg.Lint.ServiceSuffix != "" {
+		output.Linters.Settings = make(map[string]map[string]string)
+		if cfg.Lint.EnumZeroValueSuffix != "" {
+			output.Linters.Settings["ENUM_ZERO_VALUE_SUFFIX"] = map[string]string{"suffix": cfg.Lint.EnumZeroValueSuffix}
+		}
+		if cfg.Lint.ServiceSuffix != "" {
+			output.Linters.Settings["SERVICE_SUFFIX"] = map[string]string{"suffix": cfg.Lint.ServiceSuffix}
+		}
 	}
 	for _, ignore := range cfg.Lint.Ignore {
 		paths, err := literalExclusionPaths(ignore)
 		if err != nil {
 			return nil, fmt.Errorf("literalExclusionPaths: %w", err)
 		}
-		for _, pattern := range paths {
-			output.Issues.ExcludeRules = append(output.Issues.ExcludeRules, exclusionOutput{Path: pattern})
-		}
+		output.Linters.Ignore = append(output.Linters.Ignore, paths...)
 	}
 	keys := make([]string, 0, len(cfg.Lint.IgnoreOnly))
 	for key := range cfg.Lint.IgnoreOnly {
@@ -120,7 +118,7 @@ func convertPolicy(cfg legacyConfig) ([]byte, error) {
 				return nil, fmt.Errorf("prefixExclusionPaths: %w", err)
 			}
 			for _, pattern := range patterns {
-				output.Issues.ExcludeRules = append(output.Issues.ExcludeRules, exclusionOutput{Path: pattern, Linters: names})
+				output.Linters.ExcludeRules = append(output.Linters.ExcludeRules, exclusionOutput{Path: pattern, Linters: names})
 			}
 		}
 	}

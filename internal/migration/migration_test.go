@@ -114,13 +114,13 @@ generate:
 	require.NoError(t, err)
 	var policy v1.Policy
 	require.NoError(t, yaml.Unmarshal(outputContent(t, plan, "easyp.yaml"), &policy))
-	assert.Equal(t, "ZERO", policy.LinterSettings["ENUM_ZERO_VALUE_SUFFIX"]["suffix"])
-	assert.Equal(t, "API", policy.LinterSettings["SERVICE_SUFFIX"]["suffix"])
+	assert.Equal(t, "ZERO", policy.Linters.Settings["ENUM_ZERO_VALUE_SUFFIX"]["suffix"])
+	assert.Equal(t, "API", policy.Linters.Settings["SERVICE_SUFFIX"]["suffix"])
 	assert.True(t, *policy.Linters.AllowCommentIgnores)
 	assert.Equal(t, "git:release", policy.Breaking.Baseline)
 	assert.Equal(t, []string{"FILE"}, policy.Breaking.Categories)
 	assert.Equal(t, []string{"old"}, policy.Breaking.Ignore)
-	assert.Contains(t, policy.Issues.ExcludeRules, v1.IssueExcludeRule{Path: "generated"})
+	assert.Contains(t, policy.Linters.Ignore, "generated")
 	var gen v1.Generate
 	require.NoError(t, yaml.Unmarshal(outputContent(t, plan, "easyp.gen.yaml"), &gen))
 	require.Len(t, gen.Plugins, 2)

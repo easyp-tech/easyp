@@ -33,12 +33,12 @@ func TestExclusionsPreserveLegacyLiteralAndPrefixSemantics(t *testing.T) {
 			var p v1.Policy
 			require.NoError(t, yaml.Unmarshal(raw, &p))
 			for _, file := range tt.match {
-				rules, all, err := p.Issues.ExclusionsForPath(file)
+				rules, all, err := p.Linters.ExclusionsForPath(file)
 				require.NoError(t, err)
 				assert.True(t, all || len(rules) > 0, file)
 			}
 			for _, file := range tt.miss {
-				rules, all, err := p.Issues.ExclusionsForPath(file)
+				rules, all, err := p.Linters.ExclusionsForPath(file)
 				require.NoError(t, err)
 				assert.False(t, all || len(rules) > 0, file)
 			}
@@ -52,9 +52,11 @@ func TestPolicyBlocksImplicitInheritance(t *testing.T) {
 	require.NoError(t, err)
 	var mapping map[string]any
 	require.NoError(t, yaml.Unmarshal(raw, &mapping))
-	for _, key := range []string{"linters", "linters_settings", "issues", "breaking"} {
+	for _, key := range []string{"linters", "breaking"} {
 		assert.Contains(t, mapping, key)
 	}
+	assert.NotContains(t, mapping, "linters_settings")
+	assert.NotContains(t, mapping, "issues")
 }
 
 func TestUnknownLegacyFieldsAreReportedAndIgnored(t *testing.T) {

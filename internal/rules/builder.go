@@ -71,7 +71,7 @@ func AllLintUseValues() []string {
 }
 
 // AllV1LintUseValues returns all valid v1 rule and group selector names for
-// linters.enable, linters.disable, and issues.exclude_rules[].linters.
+// linters.enable, linters.disable, and linters.exclude_rules[].linters.
 func AllV1LintUseValues() []string {
 	groups := V1Groups()
 	ruleNames := AllRuleNames()

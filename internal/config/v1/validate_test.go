@@ -36,10 +36,11 @@ func TestValidateFileAcceptsValidConfig(t *testing.T) {
 linters:
   default: STANDARD
   enable: [ENUM_ZERO_VALUE_SUFFIX]
-linters_settings:
-  ENUM_ZERO_VALUE_SUFFIX:
-    suffix: UNSPECIFIED
-issues:
+  settings:
+    ENUM_ZERO_VALUE_SUFFIX:
+      suffix: UNSPECIFIED
+  ignore:
+    - third_party
   exclude_rules:
     - linters: [SERVICE_SUFFIX]
 breaking:
@@ -129,7 +130,6 @@ func TestValidateFileReportsLocatedYAMLIssues(t *testing.T) {
 			filename: PolicyFile,
 			contents: `linters:
   enable: INVALID
-issues:
   exclude_rules:
     - linters: [ENUM_VALUE_PREFIX]
       extra: true
@@ -193,8 +193,8 @@ func TestValidateFileUsesGeneratedSchema(t *testing.T) {
 		{
 			name:     "unknown linter setting",
 			filename: PolicyFile,
-			contents: "linters_settings:\n  UNKNOWN:\n    suffix: BAD\n",
-			path:     "linters_settings.UNKNOWN",
+			contents: "linters:\n  settings:\n    UNKNOWN:\n      suffix: BAD\n",
+			path:     "linters.settings.UNKNOWN",
 		},
 		{
 			name:     "invalid baseline",
