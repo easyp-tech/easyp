@@ -102,7 +102,16 @@ release:
     owner: easyp-tech
     name: easyp
   header: |
-    `easyp` is a free and open-source project built by volunteers.
+    `easyp` is a free and open-source Protocol Buffers toolkit built by volunteers.
+    See **[V1_RELEASE_NOTES.md](https://github.com/easyp-tech/easyp/blob/{{ .Tag }}/V1_RELEASE_NOTES.md)** and **[easyp.tech/docs](https://easyp.tech/docs)** for v1 configuration, CLI exit codes, and migration details.
+  footer: |
+    ### Quick Install
+    ```sh
+    brew install easyp-tech/tap/easyp
+    curl -fsSL https://easyp.tech/install.sh | sh -s -- {{ .Tag }}
+    docker pull ghcr.io/easyp-tech/easyp:{{ .Tag }}
+    go install github.com/easyp-tech/easyp/cmd/easyp@{{ .Tag }}
+    ```
 
 source:
   enabled: true
