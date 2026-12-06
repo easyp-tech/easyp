@@ -123,8 +123,10 @@ dockers_v2:
       - "ghcr.io/easyp-tech/easyp"
     tags:
       - "{{ .Tag }}"
-      # Empty for a prerelease, which GoReleaser skips: nightlies never move latest.
+      # Stable releases update latest; nightly releases update only nightly.
+      # Empty tag templates are skipped by GoReleaser.
       - '{{ if not .Prerelease }}latest{{ end }}'
+      - '{{ if ne (trimprefix .Prerelease "nightly.") .Prerelease }}nightly{{ end }}'
     dockerfile: Dockerfile
     platforms:
       - linux/amd64

@@ -78,10 +78,10 @@ func TestReleaseChannels(t *testing.T) {
 			wantBuild:  "v1.0.0",
 		},
 		{
-			name:       "nightly requires an explicit tag",
+			name:       "nightly updates only its own Docker alias",
 			data:       releaseTemplateData{Tag: "v1.0.0-nightly.20261005.1", Version: "1.0.0-nightly.20261005.1", Prerelease: "nightly.20261005.1"},
 			wantLatest: "false",
-			wantTags:   []string{"v1.0.0-nightly.20261005.1"},
+			wantTags:   []string{"v1.0.0-nightly.20261005.1", "nightly"},
 			wantBuild:  "v1.0.0-nightly.20261005.1",
 		},
 		{
@@ -90,6 +90,20 @@ func TestReleaseChannels(t *testing.T) {
 			wantLatest: "false",
 			wantTags:   []string{"v1.0.0-rc.1"},
 			wantBuild:  "v1.0.0-rc.1",
+		},
+		{
+			name:       "later nightly updates the same Docker alias",
+			data:       releaseTemplateData{Tag: "v1.1.0-nightly.20261206.2", Version: "1.1.0-nightly.20261206.2", Prerelease: "nightly.20261206.2"},
+			wantLatest: "false",
+			wantTags:   []string{"v1.1.0-nightly.20261206.2", "nightly"},
+			wantBuild:  "v1.1.0-nightly.20261206.2",
+		},
+		{
+			name:       "non-nightly prerelease containing nightly cannot update alias",
+			data:       releaseTemplateData{Tag: "v1.1.0-beta.nightly.1", Version: "1.1.0-beta.nightly.1", Prerelease: "beta.nightly.1"},
+			wantLatest: "false",
+			wantTags:   []string{"v1.1.0-beta.nightly.1"},
+			wantBuild:  "v1.1.0-beta.nightly.1",
 		},
 		{
 			name:       "snapshot keeps its build identity",
@@ -160,7 +174,10 @@ func TestReleaseChannels(t *testing.T) {
 func renderReleaseTemplate(t *testing.T, raw string, data releaseTemplateData) string {
 	t.Helper()
 
-	tmpl, err := template.New("release").Option("missingkey=error").Parse(raw)
+	tmpl, err := template.New("release").
+		Funcs(template.FuncMap{"trimprefix": strings.TrimPrefix}).
+		Option("missingkey=error").
+		Parse(raw)
 	require.NoError(t, err)
 	var output bytes.Buffer
 	err = tmpl.Execute(&output, data)
