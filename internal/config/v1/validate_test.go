@@ -52,15 +52,14 @@ breaking:
 			name:     "managed rules and both plugin option formats",
 			filename: GenerateFile,
 			contents: `version: v1
-generate:
-  managed:
-    enabled: true
-    disable:
-      - field_option: jstype
-        field: example.v1.Message.id
-    override:
-      - file_option: go_package_prefix
-        value: example.com/gen
+managed:
+  enabled: true
+  disable:
+    - field_option: jstype
+      field: example.v1.Message.id
+  override:
+    - file_option: go_package_prefix
+      value: example.com/gen
 plugins:
   - name: python
     out: gen/python
@@ -211,8 +210,8 @@ func TestValidateFileUsesGeneratedSchema(t *testing.T) {
 		{
 			name:     "managed override without value",
 			filename: GenerateFile,
-			contents: "generate:\n  managed:\n    override:\n      - file_option: go_package_prefix\n",
-			path:     "generate.managed.override[0].value",
+			contents: "managed:\n  override:\n    - file_option: go_package_prefix\n",
+			path:     "managed.override[0].value",
 		},
 	}
 

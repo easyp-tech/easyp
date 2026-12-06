@@ -34,7 +34,7 @@ func TestDescriptorPreflightDoesNotRunPlugins(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
 			writeDescriptorMarker(t, root)
-			writeV1GenerateFixture(t, root, "easyp.gen.yaml", "version: v1\ngenerate:\n  modules: [a, b]\n"+descriptorMarkerConfig)
+			writeV1GenerateFixture(t, root, "easyp.gen.yaml", "version: v1\ninputs:\n  modules: [a, b]\n"+descriptorMarkerConfig)
 			for _, name := range []string{"a", "b"} {
 				writeV1GenerateFixture(t, root, name+"/protobuf.mod", "module example.com/"+name+"\n")
 			}
@@ -73,7 +73,7 @@ func TestDescriptorDirectoryIsolatesDependenciesAndConsumers(t *testing.T) {
 			root := t.TempDir()
 			writeDescriptorMarker(t, root)
 			for _, project := range []string{"backend", "frontend"} {
-				writeV1GenerateFixture(t, root, project+"/easyp.gen.yaml", "version: v1\ngenerate:\n  modules: [proto/user, proto/order]\noptions:\n  go:\n    package_prefix: example.com/"+project+"/gen\n"+descriptorMarkerConfig)
+				writeV1GenerateFixture(t, root, project+"/easyp.gen.yaml", "version: v1\ninputs:\n  modules: [proto/user, proto/order]\nmanaged:\n  go:\n    package_prefix: example.com/"+project+"/gen\n"+descriptorMarkerConfig)
 			}
 			for i, module := range []string{"user", "order"} {
 				version := fmt.Sprintf("v1.%d.0", i)
@@ -134,7 +134,7 @@ func TestDescriptorConflictExplainsConsumerOptions(t *testing.T) {
 	writeV1GenerateFixture(t, root, "proto/protobuf.mod", "module example.com/item\n")
 	writeV1GenerateFixture(t, root, "proto/item.proto", "syntax = \"proto3\"; package item; message Item {}")
 	for _, project := range []string{"backend", "frontend"} {
-		writeV1GenerateFixture(t, root, project+"/easyp.gen.yaml", "version: v1\ngenerate:\n  modules: [proto]\noptions:\n  go:\n    package_prefix: example.com/"+project+"\n"+descriptorMarkerConfig)
+		writeV1GenerateFixture(t, root, project+"/easyp.gen.yaml", "version: v1\ninputs:\n  modules: [proto]\nmanaged:\n  go:\n    package_prefix: example.com/"+project+"\n"+descriptorMarkerConfig)
 	}
 	err := Run(t.Context(), logger.NewNop(), nil, Request{AllProjects: true, WorkDir: root, DescriptorSetOut: "all.pb"})
 	for _, want := range []string{"conflicting descriptor", "item.proto", "backend", "frontend", "example.com/item", "options.go_package", "descriptor_set_out_dir"} {

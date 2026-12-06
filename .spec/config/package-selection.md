@@ -1,13 +1,13 @@
 # Protobuf package and path selection
 
-A nonempty generate.packages selects exact protobuf package names within the
+A nonempty inputs.packages selects exact protobuf package names within the
 modules selected by a generation project. Empty or omitted means all packages
-within generate.paths; without either filter, all module sources participate. Names follow protobuf identifier
+within inputs.paths; without either filter, all module sources participate. Names follow protobuf identifier
 syntax; they are not prefixes, filesystem paths, globs or expressions.
 
 ~~~yaml
 version: v1
-generate:
+inputs:
   modules: [proto/orders, proto/users]
   packages: [orders.v1, users.v1]
 plugins:
@@ -44,7 +44,7 @@ the selected module graph; local replacements remain forbidden in frozen mode.
 
 ## Literal paths
 
-<code>generate.paths</code> selects exact module-relative files or directory
+<code>inputs.paths</code> selects exact module-relative files or directory
 subtrees across the project's selected modules. Empty means all module sources;
 <code>.</code> explicitly selects all. Matching is component-bounded: <code>mcp</code>
 does not select <code>mcp-copy</code>. Canonical relative paths are required;
@@ -64,7 +64,7 @@ Global filters remain available without listing a module.
 
 ~~~yaml
 version: v1
-generate:
+inputs:
   paths: [mcp]
 plugins:
   - name: go
@@ -88,8 +88,8 @@ Git generation inputs remain rejected. Future same-package build copies outside
 a selected directory do not widen that directory's targets. Package fallback
 previews still warn that future files declaring selected packages participate.
 The sole local module is inferred from the generator's location rather than
-repeated in <code>generate.modules</code>. Migration does not add an unconfigured
-<code>options.go.package_prefix</code>; omitted values retain normal inheritance.
+repeated in <code>inputs.modules</code>. Migration does not add an unconfigured
+<code>managed.go.package_prefix</code>; omitted values retain normal inheritance.
 
 Regressions verify exact/prefix distinction, multiple files, multiple modules,
 no-plugin failures, invalid unselected/required sources, custom options, per-

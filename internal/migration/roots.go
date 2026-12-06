@@ -118,7 +118,7 @@ func tryLocalPathSelection(inputs []legacyDirectory, legacy, current map[string]
 	}
 	paths := slices.Sorted(maps.Keys(pathSet))
 	// Invalid optional path syntax does not invalidate a previously supported
-	// package proof. Public generate.paths validation remains strict.
+	// package proof. Public inputs.paths validation remains strict.
 	if v1.ValidatePathSelectors(paths) != nil {
 		return localSourceSelection{}, false
 	}

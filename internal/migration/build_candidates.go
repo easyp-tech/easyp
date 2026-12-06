@@ -89,7 +89,7 @@ func (p *Plan) finalizeOutputs(cfg legacyConfig, selection migrationSelections, 
 	if lock != nil {
 		for index, entry := range p.git.entries {
 			if !slices.Equal(entry.Paths, selection.entries[index].Paths) {
-				p.warnings = append(p.warnings, fmt.Sprintf("Dependency %s: verified legacy sub_directory %v translates to module-relative generate.modules paths %v.", entry.Module, selection.entries[index].Paths, entry.Paths))
+				p.warnings = append(p.warnings, fmt.Sprintf("Dependency %s: verified legacy sub_directory %v translates to module-relative inputs.modules paths %v.", entry.Module, selection.entries[index].Paths, entry.Paths))
 			}
 		}
 		generateBytes, err := convertGenerate(cfg, p.git.entries, selection.packages, selection.paths)

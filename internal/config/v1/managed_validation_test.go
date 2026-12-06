@@ -57,11 +57,11 @@ func TestManagedValidationRejectsInvalidRules(t *testing.T) {
 		for _, enabled := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s/enabled_%t", tt.name, enabled), func(t *testing.T) {
 				t.Parallel()
-				raw := fmt.Sprintf("generate:\n  managed:\n    enabled: %t\n    %s\nplugins:\n  - command: [must-not-run]\n    out: gen\n", enabled, tt.rule)
+				raw := fmt.Sprintf("managed:\n  enabled: %t\n  %s\nplugins:\n  - command: [must-not-run]\n    out: gen\n", enabled, tt.rule)
 				issues := ValidateGenerateYAML([]byte(raw))
 				require.True(t, config.HasErrors(issues), "%+v", issues)
-				assert.Contains(t, issues[0].Message, "generate.managed."+tt.path)
-				assert.Equal(t, 4, issues[0].Line)
+				assert.Contains(t, issues[0].Message, "managed."+tt.path)
+				assert.Equal(t, 3, issues[0].Line)
 				assert.Positive(t, issues[0].Column)
 
 				got, err := ParseGenerate(strings.NewReader(raw))
@@ -120,14 +120,14 @@ func TestManagedValidationAcceptsSupportedRules(t *testing.T) {
 			if field == "" {
 				field = "file_option"
 			}
-			raw := fmt.Sprintf("generate:\n  managed:\n    enabled: false\n    disable:\n      - %s: %s\n      - module: example.com/api\n      - package: acme.v1\n      - path: proto/\n      - field_option: jstype\n        field: acme.v1.Message.id\n    override:\n      - %s: %s\n        value: %s\n        module: example.com/api\n        package: acme.v1\n        path: proto/\n", field, tt.name, field, tt.name, tt.value)
+			raw := fmt.Sprintf("managed:\n  enabled: false\n  disable:\n    - %s: %s\n    - module: example.com/api\n    - package: acme.v1\n    - path: proto/\n    - field_option: jstype\n      field: acme.v1.Message.id\n  override:\n    - %s: %s\n      value: %s\n      module: example.com/api\n      package: acme.v1\n      path: proto/\n", field, tt.name, field, tt.name, tt.value)
 			assert.Empty(t, ValidateGenerateYAML([]byte(raw)))
 			got, err := ParseGenerate(strings.NewReader(raw))
 			require.NoError(t, err)
-			assert.Nil(t, got.Options.Go.PackagePrefix, "omitted Go prefix must still allow inheritance")
-			assert.False(t, got.Generate.Managed.Enabled)
-			require.Len(t, got.Generate.Managed.Override, 1)
-			assert.Equal(t, "example.com/api", got.Generate.Managed.Override[0].Module)
+			assert.Nil(t, got.Managed.Go.PackagePrefix, "omitted Go prefix must still allow inheritance")
+			assert.False(t, got.Managed.EffectiveEnabled())
+			require.Len(t, got.Managed.Override, 1)
+			assert.Equal(t, "example.com/api", got.Managed.Override[0].Module)
 		})
 	}
 }
@@ -138,13 +138,13 @@ func TestManagedValidationPreservesSelectorAndInheritanceValues(t *testing.T) {
 		name string
 		raw  string
 	}{
-		{name: "no_selectors", raw: "generate:\n  managed:\n    override: [{file_option: go_package, value: gen}]\n"},
-		{name: "empty_optional_selectors", raw: "generate:\n  managed:\n    disable: [{file_option: go_package, field: '', module: ''}]\n    override: [{file_option: go_package, value: '', field: '', path: ''}]\n"},
-		{name: "field_with_context", raw: "generate:\n  managed:\n    override: [{field_option: jstype, value: JS_STRING, field: acme.v1.Message.id, module: example.com/api, package: acme.v1, path: proto/api.proto}]\n"},
-		{name: "selectors_retain_existing_matching", raw: "generate:\n  managed:\n    override: [{file_option: go_package, value: gen, module: 'some/module', package: 'acme.*', path: 'api/**'}]\n"},
-		{name: "empty_override_list", raw: "generate:\n  managed:\n    override: []\n"},
-		{name: "explicit_empty_prefix", raw: "options:\n  go:\n    package_prefix: ''\n"},
-		{name: "explicit_prefix", raw: "options:\n  go:\n    package_prefix: example.com/gen\n"},
+		{name: "no_selectors", raw: "managed:\n  override: [{file_option: go_package, value: gen}]\n"},
+		{name: "empty_optional_selectors", raw: "managed:\n  disable: [{file_option: go_package, field: '', module: ''}]\n  override: [{file_option: go_package, value: '', field: '', path: ''}]\n"},
+		{name: "field_with_context", raw: "managed:\n  override: [{field_option: jstype, value: JS_STRING, field: acme.v1.Message.id, module: example.com/api, package: acme.v1, path: proto/api.proto}]\n"},
+		{name: "selectors_retain_existing_matching", raw: "managed:\n  override: [{file_option: go_package, value: gen, module: 'some/module', package: 'acme.*', path: 'api/**'}]\n"},
+		{name: "empty_override_list", raw: "managed:\n  override: []\n"},
+		{name: "explicit_empty_prefix", raw: "managed:\n  go:\n    package_prefix: ''\n"},
+		{name: "explicit_prefix", raw: "managed:\n  go:\n    package_prefix: example.com/gen\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -154,8 +154,8 @@ func TestManagedValidationPreservesSelectorAndInheritanceValues(t *testing.T) {
 			require.NoError(t, err)
 			var want Generate
 			require.NoError(t, yaml.Unmarshal([]byte(tt.raw), &want))
-			assert.Equal(t, want.Generate, got.Generate)
-			assert.Equal(t, want.Options, got.Options)
+			assert.Equal(t, want.Inputs, got.Inputs)
+			assert.Equal(t, want.Managed, got.Managed)
 		})
 	}
 }
@@ -172,12 +172,12 @@ func TestManagedValidationRejectsBeforeDescriptorApplication(t *testing.T) {
 			t.Parallel()
 			fd := &descriptorpb.FileDescriptorProto{Name: proto.String("api.proto"), Package: proto.String("acme.v1")}
 			before := proto.Clone(fd)
-			raw := "generate:\n  managed:\n    enabled: true\n    override: [{" + tt.rule + "}]\n"
+			raw := "managed:\n  enabled: true\n  override: [{" + tt.rule + "}]\n"
 			got, err := ParseGenerate(strings.NewReader(raw))
 			if err == nil {
 				// Follow the runtime boundary: application is only reachable after parsing succeeds.
-				managed := core.ManagedModeConfig{Enabled: got.Generate.Managed.Enabled}
-				for _, rule := range got.Generate.Managed.Override {
+				managed := core.ManagedModeConfig{Enabled: got.Managed.EffectiveEnabled()}
+				for _, rule := range got.Managed.Override {
 					managed.Override = append(managed.Override, core.ManagedOverrideRule{FileOption: core.FileOptionType(rule.FileOption), FieldOption: core.FieldOptionType(rule.FieldOption), Value: rule.Value})
 				}
 				require.NoError(t, core.ApplyManagedMode([]*descriptorpb.FileDescriptorProto{fd}, managed, nil))

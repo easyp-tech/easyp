@@ -107,10 +107,10 @@ func Run(ctx context.Context, log logger.Logger, cache modules.Cache, request Re
 		if err := inheritV1GenerateOptions(request.WorkspaceRoot, configPath, &gen); err != nil {
 			return fmt.Errorf("inheritV1GenerateOptions: %w", err)
 		}
-		if len(gen.Plugins) == 0 && !gen.Generate.HasSourceSelectors() && !exportDescriptors && !request.Frozen {
+		if len(gen.Plugins) == 0 && !gen.Inputs.HasSourceSelectors() && !exportDescriptors && !request.Frozen {
 			continue
 		}
-		modules, err := selectV1Modules(request.WorkspaceRoot, filepath.Dir(configPath), gen.Generate.Modules)
+		modules, err := selectV1Modules(request.WorkspaceRoot, filepath.Dir(configPath), gen.Inputs.Modules)
 		if err != nil {
 			return fmt.Errorf("%s: %w", configPath, err)
 		}
@@ -121,8 +121,8 @@ func Run(ctx context.Context, log logger.Logger, cache modules.Cache, request Re
 	if request.AllProjects {
 		selected := descriptorTargets[:0]
 		for _, target := range descriptorTargets {
-			if len(target.config.Plugins) == 0 && len(target.config.Generate.Modules) == 0 &&
-				!target.config.Generate.HasSourceSelectors() {
+			if len(target.config.Plugins) == 0 && len(target.config.Inputs.Modules) == 0 &&
+				!target.config.Inputs.HasSourceSelectors() {
 				inherited, err := isOptionsOnlyParent(target.configPath, target.config, configs)
 				if err != nil {
 					return fmt.Errorf("isOptionsOnlyParent: %w", err)
@@ -232,8 +232,8 @@ func isOptionsOnlyParent(configPath string, gen v1.Generate, configs []string) (
 
 	// A thin options-only ancestor is not an implicit module. Unrelated proto
 	// files (for example a legacy tree) must not make it a generation target.
-	if gen.Options.Go.PackagePrefix != nil && !gen.InheritedGoPackagePrefix &&
-		!gen.Generate.Managed.Enabled && len(gen.Generate.Managed.Override) == 0 && len(gen.Generate.Managed.Disable) == 0 {
+	if gen.Managed.Go.PackagePrefix != nil && !gen.InheritedGoPackagePrefix &&
+		!gen.Managed.EffectiveEnabled() && len(gen.Managed.Override) == 0 && len(gen.Managed.Disable) == 0 {
 		return true, nil
 	}
 

@@ -89,14 +89,14 @@ func TestGenerateSelectedV1ModuleReadsDependencyMetadata(t *testing.T) {
 			}
 			writeV1GenerateFixture(t, root, "protobuf.mod", manifest)
 			gen, err := v1.ParseGenerate(strings.NewReader(fmt.Sprintf(`version: v1
-generate:
+inputs:
   modules: [%s]
-  managed:
-    enabled: true
-    override:
-      - module: %s
-        file_option: go_package_prefix
-        value: example.com/selected
+managed:
+  enabled: true
+  override:
+    - module: %s
+      file_option: go_package_prefix
+      value: example.com/selected
 `, source, source)))
 			require.NoError(t, err)
 
@@ -191,7 +191,7 @@ func TestGenerateSelectedV1ModuleUsesGeneratorSiblingRequirements(t *testing.T) 
 			writeV1GenerateFixture(t, configDir, "protobuf.mod", tt.siblingManifest)
 			writeV1GenerateFixture(t, dependency, "buf.yaml", "version: v2\nmodules:\n  - path: proto\n")
 			writeV1GenerateFixture(t, dependency, "proto/dep/v1/dep.proto", "syntax = \"proto3\"; package dep.v1; message Dep {}\n")
-			gen, err := v1.ParseGenerate(strings.NewReader("version: v1\ngenerate:\n  modules: [example.com/dep]\n"))
+			gen, err := v1.ParseGenerate(strings.NewReader("version: v1\ninputs:\n  modules: [example.com/dep]\n"))
 			require.NoError(t, err)
 
 			descriptors := generateV1Descriptors(t, root, func(request Request) error {
@@ -212,7 +212,7 @@ func TestSelectV1ModulesExplainsMissingLocalModule(t *testing.T) {
 
 	_, err := selectV1Modules(root, configDir, []v1.GenerateModule{{Module: "."}})
 
-	require.ErrorContains(t, err, "generate.modules entry \".\" is a local path")
+	require.ErrorContains(t, err, "inputs.modules entry \".\" is a local path")
 	require.ErrorContains(t, err, "protobuf.mod")
-	require.ErrorContains(t, err, "omit generate.modules")
+	require.ErrorContains(t, err, "omit inputs.modules")
 }

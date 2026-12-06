@@ -15,7 +15,7 @@ var packageSelector = regexp.MustCompile(PackageSelectorPattern)
 func ValidatePackageSelectors(packages []string) error {
 	for index, name := range packages {
 		if !packageSelector.MatchString(name) {
-			return fmt.Errorf("generate.packages[%d]: %q is not an exact protobuf package name", index, name)
+			return fmt.Errorf("inputs.packages[%d]: %q is not an exact protobuf package name", index, name)
 		}
 	}
 	return nil

@@ -19,7 +19,7 @@ func TestDescriptorOutputRejectsDirectoryAliases(t *testing.T) {
 	writeV1GenerateFixture(t, root, "proto/protobuf.mod", "module example.com/item\n")
 	writeV1GenerateFixture(t, root, "proto/item.proto", "syntax = \"proto3\"; package item; message Item {}")
 	for _, project := range []string{"backend", "frontend"} {
-		writeV1GenerateFixture(t, root, project+"/easyp.gen.yaml", "generate:\n  modules: [proto]\noptions:\n  go:\n    package_prefix: example.com/"+project+"\n"+descriptorMarkerConfig)
+		writeV1GenerateFixture(t, root, project+"/easyp.gen.yaml", "inputs:\n  modules: [proto]\nmanaged:\n  go:\n    package_prefix: example.com/"+project+"\n"+descriptorMarkerConfig)
 	}
 	out := filepath.Join(root, "sets")
 	require.NoError(t, os.MkdirAll(filepath.Join(out, "backend"), 0o755))

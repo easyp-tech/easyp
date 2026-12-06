@@ -33,7 +33,7 @@ func TestManifestBackupAndCombinedDependencies(t *testing.T) {
 	require.NoError(t, err)
 	var generation v1.Generate
 	require.NoError(t, yaml.Unmarshal(outputContent(t, plan, "easyp.gen.yaml"), &generation))
-	assert.Equal(t, []v1.GenerateModule{{Module: "example.com/acme/c"}}, generation.Generate.Modules)
+	assert.Equal(t, []v1.GenerateModule{{Module: "example.com/acme/c"}}, generation.Inputs.Modules)
 	candidate := string(outputContent(t, plan, "protobuf.mod"))
 	assert.Contains(t, candidate, "require example.com/acme/a v1.0.0")
 	assert.Contains(t, candidate, "require example.com/acme/b v1.0.0 // indirect")

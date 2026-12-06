@@ -24,7 +24,7 @@ func TestRunReportsImportCollisionBeforeCompileError(t *testing.T) {
 		writeV1GenerateFixture(t, root, "proto/app/v1/app.proto", "syntax = \"proto3\"; package app.v1; message {\n")
 		config := "version: v1\n"
 		if managed {
-			config += "generate:\n  managed:\n    enabled: true\n"
+			config += "managed:\n  enabled: true\n"
 		}
 		writeV1GenerateFixture(t, root, "easyp.gen.yaml", config)
 

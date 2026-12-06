@@ -132,7 +132,7 @@ selected file, and module paths keep their module/workspace coordinates.
 Options still inherit only from canonical <code>easyp.gen.yaml</code> files in
 ancestor directories; a canonical sibling is an independent profile.
 
-Generation targets come from <code>generate.modules</code>, or from the local module enclosing the selected generator when the list is empty. Native <code>protobuf.mod</code> supplies roots and dependencies; <code>generate.inputs</code> is removed. Plugin output directories are relative to the generator file. Relative descriptor destinations are relative to the working directory. Export still runs configured plugins; an empty plugin list permits descriptor-only export.
+Generation targets come from <code>inputs.modules</code>, or from the local module enclosing the selected generator when the list is empty. Native <code>protobuf.mod</code> supplies roots and dependencies; <code>generate.inputs</code> is removed. Plugin output directories are relative to the generator file. Relative descriptor destinations are relative to the working directory. Export still runs configured plugins; an empty plugin list permits descriptor-only export.
 
 All selected descriptor graphs are prepared before plugin execution. A single combined export rejects conflicting definitions with the same import path; separate per-project/module exports retain independent graphs. See [descriptor exports](config/descriptor-export.md) for stable filenames and output guarantees, and the implementations in [internal/generation/discovery.go](../internal/generation/discovery.go), [selection.go](../internal/generation/selection.go), and [descriptor_set.go](../internal/generation/descriptor_set.go).
 
@@ -185,7 +185,7 @@ start at the replacement directory. Producer manifests retain their own
 manifest-relative roots; the Git adapter rebases those paths into its snapshot.
 
 Generation selects the required module separately through
-<code>generate.modules</code>; path/package filters do not change import roots.
+<code>inputs.modules</code>; path/package filters do not change import roots.
 
 ### <code>easyp mod &lt;subcommand&gt;</code>
 
@@ -256,7 +256,7 @@ easyp migrate --dir . --module github.com/acme/contracts --resolve-lock --write
 
 Flag-only invocation previews without file writes unless <code>--write</code> is supplied. If dependency integrity checks are required, application remains blocked until <code>--resolve-lock</code> authorizes them. Existing native outputs are not overwritten with conflicting candidates; legacy replaced files receive <code>.v0.bak</code> backups and <code>easyp.lock</code> is retained unchanged. Legacy <code>version</code> metadata such as <code>v1alpha</code> is accepted and omitted with a warning; <code>deps: null</code> means an empty dependency list. Keys that the v0 parser ignored are also omitted with source-path warnings instead of being assigned invented v1 semantics, while the byte-identical v0 backup preserves them. Known fields with invalid or ambiguous values still block migration. The plan rechecks observed files before applying and rolls back ordinary write failures, but multiple replacements are not process-crash atomic. See [internal/migration/migration.go](../internal/migration/migration.go), [apply.go](../internal/migration/apply.go), and [migration review context](config/review-migration-and-polish.md).
 
-Local directory selection may become literal <code>generate.paths</code> selectors
+Local directory selection may become literal <code>inputs.paths</code> selectors
 without moving sources. The plan compares whole roots, then the original
 module-directory-relative paths, then complete protobuf packages for cases
 that cannot be represented by literal paths.
@@ -390,7 +390,7 @@ Configuration selection is command-local: <code>lint</code>, <code>breaking</cod
 
 The cache path is resolved to an absolute path by [internal/api/runtime.go](../internal/api/runtime.go). Import consumers may install missing locked sources in that cache. Native dependency declarations belong in <code>protobuf.mod</code>, not the removed generation input configuration.
 
-Current feature boundaries remain explicit: <code>generate.packages</code> selects exact protobuf names; FILE/PACKAGE/WIRE_JSON/WIRE are selectable breaking profiles. Unknown-import-to-Git-module discovery is intentionally excluded. Local replacement overlays apply in normal mode; explicit <code>--frozen</code> rejects them. Current parsing, execution, and schemas must all be consulted before documenting further support; see [policy.go](../internal/config/v1/policy.go), [generate.go](../internal/config/v1/generate.go), and [schema.go](../internal/config/v1/schema.go).
+Current feature boundaries remain explicit: <code>inputs.packages</code> selects exact protobuf names; FILE/PACKAGE/WIRE_JSON/WIRE are selectable breaking profiles. Unknown-import-to-Git-module discovery is intentionally excluded. Local replacement overlays apply in normal mode; explicit <code>--frozen</code> rejects them. Current parsing, execution, and schemas must all be consulted before documenting further support; see [policy.go](../internal/config/v1/policy.go), [generate.go](../internal/config/v1/generate.go), and [schema.go](../internal/config/v1/schema.go).
 
 ## Exit Codes and Error Flow
 

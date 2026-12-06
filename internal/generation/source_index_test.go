@@ -35,16 +35,16 @@ func TestGenerationSelectsIndexedDependencyInputs(t *testing.T) {
 	slices.Sort(names)
 	writeV1GenerateFixture(t, root, v1.ModuleFile, "module example.test/consumer\nrequire "+source+" v1.0.0\n")
 	writeV1GenerateFixture(t, root, v1.GenerateFile, `version: v1
-generate:
+inputs:
   modules:
     - module: example.test/dependency
       paths: [proto/api/item.proto]
-  managed:
-    enabled: true
-    override:
-      - module: example.test/dependency
-        file_option: go_package_prefix
-        value: example.test/generated
+managed:
+  enabled: true
+  override:
+    - module: example.test/dependency
+      file_option: go_package_prefix
+      value: example.test/generated
 `)
 	entry := v1.LockedModule{Source: source, Version: "v1.0.0", Commit: strings.Repeat("a", 40), Hash: "h1:" + strings.Repeat("A", 43) + "="}
 	require.NoError(t, writeTestLock(root, v1.Lock{Version: 1, Modules: []v1.LockedModule{entry}}))

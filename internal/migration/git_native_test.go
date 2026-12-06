@@ -47,7 +47,7 @@ func TestMigrationGitHintsMatchNativeRootAuthority(t *testing.T) {
 			require.NoError(t, err)
 			gen, err := v1.ParseGenerate(bytes.NewReader(outputContent(t, plan, v1.GenerateFile)))
 			require.NoError(t, err)
-			assert.Equal(t, []v1.GenerateModule{{Module: repository}}, gen.Generate.Modules)
+			assert.Equal(t, []v1.GenerateModule{{Module: repository}}, gen.Inputs.Modules)
 			var lock v1.Lock
 			require.NoError(t, yaml.Unmarshal(outputContent(t, plan, v1.LockFile), &lock))
 			require.Len(t, lock.Modules, 1)
@@ -104,7 +104,7 @@ func TestMigrationDefaultNativeGitInputKeepsBufArchiveNames(t *testing.T) {
 	require.NoError(t, err)
 	gen, err := v1.ParseGenerate(bytes.NewReader(outputContent(t, plan, v1.GenerateFile)))
 	require.NoError(t, err)
-	assert.Equal(t, []v1.GenerateModule{{Module: repository}}, gen.Generate.Modules)
+	assert.Equal(t, []v1.GenerateModule{{Module: repository}}, gen.Inputs.Modules)
 	var lock v1.Lock
 	require.NoError(t, yaml.Unmarshal(outputContent(t, plan, v1.LockFile), &lock))
 	require.Len(t, lock.Modules, 1)
@@ -167,7 +167,7 @@ func TestMigrationNativeAuthorityKeepsProducerArchiveRootRewriting(t *testing.T)
 					require.NoError(t, err)
 					gen, err := v1.ParseGenerate(bytes.NewReader(outputContent(t, plan, v1.GenerateFile)))
 					require.NoError(t, err)
-					assert.Equal(t, []v1.GenerateModule{{Module: repository, Paths: []string{"api/service"}}}, gen.Generate.Modules)
+					assert.Equal(t, []v1.GenerateModule{{Module: repository, Paths: []string{"api/service"}}}, gen.Inputs.Modules)
 					var lock v1.Lock
 					require.NoError(t, yaml.Unmarshal(outputContent(t, plan, v1.LockFile), &lock))
 					require.Len(t, lock.Modules, 1)

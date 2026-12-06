@@ -61,8 +61,8 @@ func prepareDescriptorTargets(ctx context.Context, log logger.Logger, cache modu
 	seen := make(map[string]v1ModuleSelection)
 	requested := make(map[string]*sourceSelectorMatches)
 	for _, target := range targets {
-		if target.config.Generate.HasSourceSelectors() {
-			requested[target.configPath] = newSourceSelectorMatches(target.config.Generate.Packages, target.config.Generate.Paths)
+		if target.config.Inputs.HasSourceSelectors() {
+			requested[target.configPath] = newSourceSelectorMatches(target.config.Inputs.Packages, target.config.Inputs.Paths)
 		}
 	}
 	for _, target := range targets {
@@ -76,7 +76,7 @@ func prepareDescriptorTargets(ctx context.Context, log logger.Logger, cache modu
 		key := filepath.Clean(target.configPath) + "\x00" + filepath.Clean(selected.directory)
 		if previous, exists := seen[key]; exists {
 			if !sameSourceSelectors(previous.packages, target.module.packages) || !sameSourceSelectors(previous.paths, target.module.paths) {
-				return nil, fmt.Errorf("%s: generate.modules[%d] and generate.modules[%d] select module %q with conflicting filters", target.configPath, previous.index, target.module.index, selected.module.Name)
+				return nil, fmt.Errorf("%s: inputs.modules[%d] and inputs.modules[%d] select module %q with conflicting filters", target.configPath, previous.index, target.module.index, selected.module.Name)
 			}
 			continue
 		}
@@ -84,7 +84,7 @@ func prepareDescriptorTargets(ctx context.Context, log logger.Logger, cache modu
 		moduleSelectors := newSourceSelectorMatches(target.module.packages, target.module.paths)
 		// Options-only selections still validate their graph in frozen mode, but
 		// have no generation work unless descriptor export was requested.
-		if len(target.config.Plugins) == 0 && !target.config.Generate.HasSourceSelectors() && request.DescriptorSetOut == "" && request.DescriptorSetOutDir == "" {
+		if len(target.config.Plugins) == 0 && !target.config.Inputs.HasSourceSelectors() && request.DescriptorSetOut == "" && request.DescriptorSetOutDir == "" {
 			continue
 		}
 		var files []string
@@ -93,7 +93,7 @@ func prepareDescriptorTargets(ctx context.Context, log logger.Logger, cache modu
 			if err != nil {
 				return nil, fmt.Errorf("selectedSourceFiles for %s: %w", target.configPath, err)
 			}
-			if err := moduleSelectors.validateMatches(fmt.Sprintf("generate.modules[%d]", target.module.index)); err != nil {
+			if err := moduleSelectors.validateMatches(fmt.Sprintf("inputs.modules[%d]", target.module.index)); err != nil {
 				return nil, fmt.Errorf("%s: %w", target.configPath, err)
 			}
 			if len(files) == 0 {
@@ -131,7 +131,7 @@ func prepareDescriptorTargets(ctx context.Context, log logger.Logger, cache modu
 	}
 	for _, path := range slices.Sorted(maps.Keys(requested)) {
 		selectors := requested[path]
-		if err := selectors.validateMatches("generate"); err != nil {
+		if err := selectors.validateMatches("inputs"); err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 	}

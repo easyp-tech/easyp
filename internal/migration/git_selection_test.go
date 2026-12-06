@@ -53,9 +53,9 @@ func TestMigrationGitSelectionPreservesPinnedNamesAndSources(t *testing.T) {
 			require.NoError(t, err)
 			gen, err := v1.ParseGenerate(bytes.NewReader(outputContent(t, plan, v1.GenerateFile)))
 			require.NoError(t, err)
-			require.Equal(t, []v1.GenerateModule{{Module: repository, Paths: tt.paths}}, gen.Generate.Modules)
-			assert.Empty(t, gen.Generate.Paths)
-			assert.Empty(t, gen.Generate.Packages)
+			require.Equal(t, []v1.GenerateModule{{Module: repository, Paths: tt.paths}}, gen.Inputs.Modules)
+			assert.Empty(t, gen.Inputs.Paths)
+			assert.Empty(t, gen.Inputs.Packages)
 			manifest, err := v1.ParseModule(bytes.NewReader(outputContent(t, plan, v1.ModuleFile)))
 			require.NoError(t, err)
 			assert.Equal(t, []v1.Requirement{{Module: repository, Version: "v0.4.0"}}, manifest.Requires)
@@ -95,9 +95,9 @@ func TestMigrationGitSelectorsKeepLocalAndRemoteScopeIndependent(t *testing.T) {
 	require.NoError(t, err)
 	gen, err := v1.ParseGenerate(bytes.NewReader(outputContent(t, plan, v1.GenerateFile)))
 	require.NoError(t, err)
-	assert.Equal(t, []v1.GenerateModule{{Module: "example.test/consumer", Paths: []string{"mcp"}}, {Module: repository, Paths: []string{"api/service"}}}, gen.Generate.Modules)
-	assert.Empty(t, gen.Generate.Paths)
-	assert.Empty(t, gen.Generate.Packages)
+	assert.Equal(t, []v1.GenerateModule{{Module: "example.test/consumer", Paths: []string{"mcp"}}, {Module: repository, Paths: []string{"api/service"}}}, gen.Inputs.Modules)
+	assert.Empty(t, gen.Inputs.Paths)
+	assert.Empty(t, gen.Inputs.Packages)
 }
 
 func TestMigrationGitSubdirectoryTranslatesVerifiedArchivePaths(t *testing.T) {
@@ -117,7 +117,7 @@ func TestMigrationGitSubdirectoryTranslatesVerifiedArchivePaths(t *testing.T) {
 	require.NoError(t, err)
 	gen, err := v1.ParseGenerate(bytes.NewReader(outputContent(t, plan, v1.GenerateFile)))
 	require.NoError(t, err)
-	assert.Equal(t, []v1.GenerateModule{{Module: repository, Paths: []string{"api/service"}}}, gen.Generate.Modules)
+	assert.Equal(t, []v1.GenerateModule{{Module: repository, Paths: []string{"api/service"}}}, gen.Inputs.Modules)
 	var lock v1.Lock
 	require.NoError(t, yaml.Unmarshal(outputContent(t, plan, v1.LockFile), &lock))
 	require.Len(t, lock.Modules, 1)
@@ -148,7 +148,7 @@ func TestMigrationUnfilteredEmptyGitModuleRetainsItsScope(t *testing.T) {
 	require.NoError(t, err)
 	gen, err := v1.ParseGenerate(bytes.NewReader(outputContent(t, plan, v1.GenerateFile)))
 	require.NoError(t, err)
-	assert.Equal(t, []v1.GenerateModule{{Module: repository}}, gen.Generate.Modules)
+	assert.Equal(t, []v1.GenerateModule{{Module: repository}}, gen.Inputs.Modules)
 }
 
 func TestMigrationGitReachableImportsKeepSourceBindings(t *testing.T) {
@@ -240,7 +240,7 @@ func TestMigrationGitSubdirectoryExcludesUnselectedProducerFilteredFiles(t *test
 			require.NoError(t, err)
 			gen, err := v1.ParseGenerate(bytes.NewReader(outputContent(t, plan, v1.GenerateFile)))
 			require.NoError(t, err)
-			assert.Equal(t, []v1.GenerateModule{{Module: repository, Paths: []string{"service"}}}, gen.Generate.Modules)
+			assert.Equal(t, []v1.GenerateModule{{Module: repository, Paths: []string{"service"}}}, gen.Inputs.Modules)
 			var lock v1.Lock
 			require.NoError(t, yaml.Unmarshal(outputContent(t, plan, v1.LockFile), &lock))
 			require.Len(t, lock.Modules, 1)

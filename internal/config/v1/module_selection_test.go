@@ -11,18 +11,18 @@ import (
 
 func TestParseGenerateModuleSelectors(t *testing.T) {
 	t.Parallel()
-	gen, err := ParseGenerate(strings.NewReader("generate:\n  modules:\n    - proto/user\n    - module: example.com/contracts\n      paths: [proto/api]\n      packages: [api.v1]\n  paths: [.]\n  packages: [api.v1]\n"))
+	gen, err := ParseGenerate(strings.NewReader("inputs:\n  modules:\n    - proto/user\n    - module: example.com/contracts\n      paths: [proto/api]\n      packages: [api.v1]\n  paths: [.]\n  packages: [api.v1]\n"))
 	require.NoError(t, err)
-	require.Len(t, gen.Generate.Modules, 2)
-	raw, err := yaml.Marshal(gen.Generate.Modules[1])
+	require.Len(t, gen.Inputs.Modules, 2)
+	raw, err := yaml.Marshal(gen.Inputs.Modules[1])
 	require.NoError(t, err)
 	var module map[string]any
 	require.NoError(t, yaml.Unmarshal(raw, &module))
 	assert.Equal(t, "example.com/contracts", module["module"])
 	assert.Equal(t, []any{"proto/api"}, module["paths"])
 	assert.Equal(t, []any{"api.v1"}, module["packages"])
-	assert.Equal(t, []string{"."}, gen.Generate.Paths)
-	assert.Equal(t, []string{"api.v1"}, gen.Generate.Packages)
+	assert.Equal(t, []string{"."}, gen.Inputs.Paths)
+	assert.Equal(t, []string{"api.v1"}, gen.Inputs.Packages)
 }
 
 func TestParseGenerateRejectsInvalidModuleSelectors(t *testing.T) {
@@ -38,7 +38,7 @@ func TestParseGenerateRejectsInvalidModuleSelectors(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := ParseGenerate(strings.NewReader("generate:\n  modules: [" + tt.entry + "]\n"))
+			_, err := ParseGenerate(strings.NewReader("inputs:\n  modules: [" + tt.entry + "]\n"))
 			require.Error(t, err)
 		})
 	}

@@ -60,17 +60,16 @@ func TestGenerateV1ManagedRulesMatchModuleIdentities(t *testing.T) {
 			writeV1GenerateFixture(t, root, "protobuf.mod", manifest)
 			writeV1GenerateFixture(t, root, "proto/root/v1/root.proto", "syntax = \"proto3\"; package root.v1; import \"dep/v1/dep.proto\"; message Root { dep.v1.Dep value = 1; }\n")
 			gen, err := v1.ParseGenerate(strings.NewReader(fmt.Sprintf(`version: v1
-generate:
-  managed:
-    enabled: true
-    disable:
-      - module: %s
-    override:
-      - file_option: go_package_prefix
-        value: example.com/global
-      - module: example.com/root
-        file_option: go_package_prefix
-        value: example.com/current
+managed:
+  enabled: true
+  disable:
+    - module: %s
+  override:
+    - file_option: go_package_prefix
+      value: example.com/global
+    - module: example.com/root
+      file_option: go_package_prefix
+      value: example.com/current
 `, source)))
 			require.NoError(t, err)
 			descriptors := generateV1Descriptors(t, root, func(request Request) error {
@@ -82,6 +81,87 @@ generate:
 			assert.Equal(t, "example.com/current/root/v1;rootv1", descriptors["root/v1/root.proto"].GetOptions().GetGoPackage())
 		})
 	}
+}
+
+func TestGenerateV1ManagedAutoEnableAndGoPackageOnly(t *testing.T) {
+	t.Parallel()
+
+	t.Run("override_without_enabled_activates_managed_mode", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		writeV1GenerateFixture(t, root, "protobuf.mod", "module example.com/app\nroots proto\n")
+		writeV1GenerateFixture(t, root, "proto/app/v1/app.proto", "syntax = \"proto3\"; package app.v1; option java_package = \"orig.java\"; message App {}\n")
+		writeV1GenerateFixture(t, root, "easyp.gen.yaml", `version: v1
+managed:
+  override:
+    - file_option: go_package_prefix
+      value: example.com/gen
+    - file_option: java_package_prefix
+      value: com.acme
+`)
+		descriptors := generateV1Descriptors(t, root, func(request Request) error {
+			request.WorkDir = root
+			request.WorkspaceRoot = root
+			return Run(t.Context(), logger.NewNop(), nil, request)
+		})
+		require.Contains(t, descriptors, "app/v1/app.proto")
+		assert.Equal(t, "example.com/gen/app/v1;appv1", descriptors["app/v1/app.proto"].GetOptions().GetGoPackage())
+		assert.Equal(t, "com.acme.app.v1", descriptors["app/v1/app.proto"].GetOptions().GetJavaPackage())
+	})
+
+	t.Run("explicit_enabled_false_disables_overrides", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		writeV1GenerateFixture(t, root, "protobuf.mod", "module example.com/app\nroots proto\n")
+		writeV1GenerateFixture(t, root, "proto/app/v1/app.proto", "syntax = \"proto3\"; package app.v1; option go_package = \"orig/go\"; option java_package = \"orig.java\"; message App {}\n")
+		writeV1GenerateFixture(t, root, "easyp.gen.yaml", `version: v1
+managed:
+  enabled: false
+  override:
+    - file_option: go_package_prefix
+      value: example.com/gen
+    - file_option: java_package_prefix
+      value: com.acme
+`)
+		descriptors := generateV1Descriptors(t, root, func(request Request) error {
+			request.WorkDir = root
+			request.WorkspaceRoot = root
+			return Run(t.Context(), logger.NewNop(), nil, request)
+		})
+		require.Contains(t, descriptors, "app/v1/app.proto")
+		assert.Equal(t, "orig/go", descriptors["app/v1/app.proto"].GetOptions().GetGoPackage())
+		assert.Equal(t, "orig.java", descriptors["app/v1/app.proto"].GetOptions().GetJavaPackage())
+	})
+
+	t.Run("go_package_prefix_with_disable_stays_go_only_and_inherits", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		writeV1GenerateFixture(t, root, "easyp.gen.yaml", `version: v1
+managed:
+  go:
+    package_prefix: example.com/shared
+`)
+		writeV1GenerateFixture(t, root, "svc/protobuf.mod", "module example.com/svc\nroots proto\n")
+		writeV1GenerateFixture(t, root, "svc/proto/svc/v1/svc.proto", "syntax = \"proto3\"; package svc.v1; option java_package = \"orig.java\"; message Svc {}\n")
+		writeV1GenerateFixture(t, root, "svc/proto/legacy/v1/old.proto", "syntax = \"proto3\"; package legacy.v1; option go_package = \"orig/legacy\"; option java_package = \"orig.legacy\"; message Old {}\n")
+		writeV1GenerateFixture(t, root, "svc/easyp.gen.yaml", `version: v1
+managed:
+  disable:
+    - file_option: go_package
+      path: legacy/
+`)
+		descriptors := generateV1Descriptors(t, root, func(request Request) error {
+			request.WorkDir = filepath.Join(root, "svc")
+			request.WorkspaceRoot = root
+			return Run(t.Context(), logger.NewNop(), nil, request)
+		})
+		require.Contains(t, descriptors, "svc/v1/svc.proto")
+		require.Contains(t, descriptors, "legacy/v1/old.proto")
+		assert.Equal(t, "example.com/shared/svc/v1;svcv1", descriptors["svc/v1/svc.proto"].GetOptions().GetGoPackage())
+		assert.Equal(t, "orig.java", descriptors["svc/v1/svc.proto"].GetOptions().GetJavaPackage())
+		assert.Equal(t, "orig/legacy", descriptors["legacy/v1/old.proto"].GetOptions().GetGoPackage())
+		assert.Equal(t, "orig.legacy", descriptors["legacy/v1/old.proto"].GetOptions().GetJavaPackage())
+	})
 }
 
 func writeV1GenerateFixture(t *testing.T, root, name, content string) {

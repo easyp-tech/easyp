@@ -22,12 +22,12 @@ func TestScopedSelectorsValidateWithoutPlugins(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
 			writeV1GenerateFixture(t, root, "protobuf.mod", "module example.com/app\n")
-			writeV1GenerateFixture(t, root, "easyp.gen.yaml", "generate:\n  modules:\n    - module: .\n      "+tt.field+": [missing]\n")
+			writeV1GenerateFixture(t, root, "easyp.gen.yaml", "inputs:\n  modules:\n    - module: .\n      "+tt.field+": [missing]\n")
 			writeV1GenerateFixture(t, root, "item.proto", "syntax = \"proto3\"; package item.v1; message Item {}")
 
 			err := Run(t.Context(), logger.NewNop(), nil, Request{WorkDir: root})
 
-			require.ErrorContains(t, err, "generate.modules[0]."+tt.field)
+			require.ErrorContains(t, err, "inputs.modules[0]."+tt.field)
 		})
 	}
 }
@@ -36,14 +36,14 @@ func TestAllChecksScopedParentSelectorsBeforeChildPlugins(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	writeV1GenerateFixture(t, root, "protobuf.mod", "module example.com/parent\n")
-	writeV1GenerateFixture(t, root, "easyp.gen.yaml", "generate:\n  modules: [{module: ., paths: [missing]}]\n")
+	writeV1GenerateFixture(t, root, "easyp.gen.yaml", "inputs:\n  modules: [{module: ., paths: [missing]}]\n")
 	writeV1GenerateFixture(t, root, "child/protobuf.mod", "module example.com/child\n")
 	writeV1GenerateFixture(t, root, "child/easyp.gen.yaml", "plugins: [{command: [sh, -c, 'touch plugin-ran'], out: gen}]\n")
 	writeV1GenerateFixture(t, root, "child/item.proto", "syntax = \"proto3\"; package child.v1; message Item {}")
 
 	err := Run(t.Context(), logger.NewNop(), nil, Request{WorkDir: root, AllProjects: true})
 
-	require.ErrorContains(t, err, "generate.modules[0].paths")
+	require.ErrorContains(t, err, "inputs.modules[0].paths")
 	assert.NoFileExists(t, filepath.Join(root, "child/plugin-ran"))
 }
 
@@ -62,7 +62,7 @@ func TestModuleDuplicateFiltersAreUnambiguous(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
-			writeV1GenerateFixture(t, root, "easyp.gen.yaml", fmt.Sprintf("generate:\n  modules: [%s, %s]\n", tt.first, tt.second))
+			writeV1GenerateFixture(t, root, "easyp.gen.yaml", fmt.Sprintf("inputs:\n  modules: [%s, %s]\n", tt.first, tt.second))
 			writeV1GenerateFixture(t, root, "contracts/protobuf.mod", "module example.com/contracts\nroots proto\n")
 			writeV1GenerateFixture(t, root, "contracts/proto/api/first.proto", "syntax = \"proto3\"; package api.v1; message First {}")
 			writeV1GenerateFixture(t, root, "contracts/proto/api/second.proto", "syntax = \"proto3\"; package api.v1; message Second {}")
@@ -73,7 +73,7 @@ func TestModuleDuplicateFiltersAreUnambiguous(t *testing.T) {
 			err := Run(t.Context(), logger.NewNop(), nil, Request{WorkDir: root, DescriptorSetOut: out})
 
 			if tt.conflict {
-				require.ErrorContains(t, err, "generate.modules[0] and generate.modules[1]")
+				require.ErrorContains(t, err, "inputs.modules[0] and inputs.modules[1]")
 				require.ErrorContains(t, err, "conflicting filters")
 				actual, readErr := os.ReadFile(out)
 				require.NoError(t, readErr)
@@ -99,7 +99,7 @@ func TestModulePathsUseLogicalRootAlias(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
 			writeV1GenerateFixture(t, root, "protobuf.mod", "module example.com/app\nroots proto\n")
-			writeV1GenerateFixture(t, root, "easyp.gen.yaml", "generate:\n  modules: [{module: ., paths: ["+tt.path+"]}]\n")
+			writeV1GenerateFixture(t, root, "easyp.gen.yaml", "inputs:\n  modules: [{module: ., paths: ["+tt.path+"]}]\n")
 			writeV1GenerateFixture(t, root, "source/api/model.proto", "syntax = \"proto3\"; package api.v1; message Model {}")
 			require.NoError(t, os.Symlink("source", filepath.Join(root, "proto")))
 			out := filepath.Join(root, "selected.pb")
@@ -107,7 +107,7 @@ func TestModulePathsUseLogicalRootAlias(t *testing.T) {
 			err := Run(t.Context(), logger.NewNop(), nil, Request{WorkDir: root, DescriptorSetOut: out})
 
 			if tt.reject {
-				require.ErrorContains(t, err, "generate.modules[0].paths")
+				require.ErrorContains(t, err, "inputs.modules[0].paths")
 				assert.NoFileExists(t, out)
 				return
 			}
@@ -121,7 +121,7 @@ func TestModuleFiltersIntersectGlobalSelectors(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	files := map[string]string{
-		"easyp.gen.yaml":                 "version: v1\ngenerate:\n  modules:\n    - module: first\n      paths: [proto/api/first.proto]\n      packages: [first.v1]\n    - module: second\n      paths: [proto/api/second.proto]\n      packages: [second.v1]\n  paths: [proto/api]\n  packages: [first.v1, second.v1]\n",
+		"easyp.gen.yaml":                 "version: v1\ninputs:\n  modules:\n    - module: first\n      paths: [proto/api/first.proto]\n      packages: [first.v1]\n    - module: second\n      paths: [proto/api/second.proto]\n      packages: [second.v1]\n  paths: [proto/api]\n  packages: [first.v1, second.v1]\n",
 		"first/protobuf.mod":             "module example.com/first\nroots proto\n",
 		"second/protobuf.mod":            "module example.com/second\nroots proto\n",
 		"first/proto/api/first.proto":    "syntax = \"proto3\"; package first.v1; import \"common/type.proto\"; message First { common.v1.Type value = 1; }",
@@ -145,7 +145,7 @@ func TestModuleFiltersIntersectGlobalSelectors(t *testing.T) {
 func TestModuleFilterCannotMatchAnotherModule(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	writeV1GenerateFixture(t, root, "easyp.gen.yaml", "generate:\n  modules:\n    - module: first\n      paths: [proto/api/second.proto]\n    - second\nplugins: [{command: [sh, -c, 'touch plugin-ran'], out: gen}]\n")
+	writeV1GenerateFixture(t, root, "easyp.gen.yaml", "inputs:\n  modules:\n    - module: first\n      paths: [proto/api/second.proto]\n    - second\nplugins: [{command: [sh, -c, 'touch plugin-ran'], out: gen}]\n")
 	for _, module := range []string{"first", "second"} {
 		writeV1GenerateFixture(t, root, module+"/protobuf.mod", "module example.com/"+module+"\nroots proto\n")
 		writeV1GenerateFixture(t, root, module+"/proto/api/"+module+".proto", "syntax = \"proto3\"; package "+module+".v1; message Item {}")
@@ -156,7 +156,7 @@ func TestModuleFilterCannotMatchAnotherModule(t *testing.T) {
 
 	err := Run(t.Context(), logger.NewNop(), nil, Request{WorkDir: root, DescriptorSetOut: out})
 
-	require.ErrorContains(t, err, "generate.modules[0].paths")
+	require.ErrorContains(t, err, "inputs.modules[0].paths")
 	assert.NoFileExists(t, filepath.Join(root, "plugin-ran"))
 	actual, readErr := os.ReadFile(out)
 	require.NoError(t, readErr)
@@ -167,7 +167,7 @@ func TestGlobalPathsUseModuleDirectoryWithoutExplicitModule(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	writeV1GenerateFixture(t, root, "protobuf.mod", "module example.com/service\nroots api\n")
-	writeV1GenerateFixture(t, root, "easyp.gen.yaml", "generate:\n  paths: [api/easyp]\n")
+	writeV1GenerateFixture(t, root, "easyp.gen.yaml", "inputs:\n  paths: [api/easyp]\n")
 	writeV1GenerateFixture(t, root, "api/easyp/generator/v1/generator.proto", "syntax = \"proto3\"; package easyp.generator.v1; message Generator {}")
 	writeV1GenerateFixture(t, root, "api/other/bad.proto", "package invalid.v1; message {")
 	out := filepath.Join(root, "selected.pb")

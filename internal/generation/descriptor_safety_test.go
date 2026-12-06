@@ -43,7 +43,7 @@ func TestDescriptorOutputPreflight(t *testing.T) {
 			if tt.duplicateTarget {
 				modules = "[a, a]"
 			}
-			writeV1GenerateFixture(t, root, "easyp.gen.yaml", "version: v1\ngenerate:\n  modules: "+modules+"\n"+descriptorMarkerConfig)
+			writeV1GenerateFixture(t, root, "easyp.gen.yaml", "version: v1\ninputs:\n  modules: "+modules+"\n"+descriptorMarkerConfig)
 			for _, module := range []string{"a", "b"} {
 				identity := module + ".example.com/same"
 				if tt.sameIdentity {
@@ -83,7 +83,7 @@ func TestDescriptorExportUsesPreparedGraph(t *testing.T) {
 	root := t.TempDir()
 	writeDescriptorMarker(t, root)
 	writeV1GenerateFixture(t, root, "marker.sh", "#!/bin/sh\ncat >/dev/null\nprintf x >> plugin-ran.txt\nprintf invalid > b/item.proto\n")
-	writeV1GenerateFixture(t, root, "easyp.gen.yaml", "version: v1\ngenerate:\n  modules: [a, b]\n"+descriptorMarkerConfig)
+	writeV1GenerateFixture(t, root, "easyp.gen.yaml", "version: v1\ninputs:\n  modules: [a, b]\n"+descriptorMarkerConfig)
 	for _, module := range []string{"a", "b"} {
 		writeV1GenerateFixture(t, root, module+"/protobuf.mod", "module example.com/"+module+"\n")
 		writeV1GenerateFixture(t, root, module+"/item.proto", "syntax = \"proto3\"; package "+module+"; message Item {}")

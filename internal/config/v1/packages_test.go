@@ -19,11 +19,11 @@ func TestPackageSelectorValidation(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			raw := "version: v1\ngenerate:\n  packages: [\"" + tt.name + "\"]\n"
+			raw := "version: v1\ninputs:\n  packages: [\"" + tt.name + "\"]\n"
 			_, err := ParseGenerate(strings.NewReader(raw))
 			assert.Equal(t, tt.valid, err == nil)
 			if !tt.valid {
-				require.ErrorContains(t, err, "generate.packages")
+				require.ErrorContains(t, err, "inputs.packages")
 			}
 		})
 	}

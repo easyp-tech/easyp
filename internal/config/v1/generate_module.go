@@ -20,14 +20,14 @@ func (m *GenerateModule) UnmarshalYAML(node *yaml.Node) error {
 	switch node.Kind {
 	case yaml.ScalarNode:
 		if node.Tag != "!!str" {
-			return fmt.Errorf("generate.modules entries must be strings or module objects")
+			return fmt.Errorf("inputs.modules entries must be strings or module objects")
 		}
 		*m = GenerateModule{Module: node.Value}
 	case yaml.MappingNode:
 		for i := 0; i < len(node.Content); i += 2 {
 			name := node.Content[i].Value
 			if name != "module" && name != "paths" && name != "packages" {
-				return fmt.Errorf("unknown generate.modules field %q", name)
+				return fmt.Errorf("unknown inputs.modules field %q", name)
 			}
 		}
 		type plain GenerateModule
@@ -35,7 +35,7 @@ func (m *GenerateModule) UnmarshalYAML(node *yaml.Node) error {
 			return fmt.Errorf("Decode: %w", err)
 		}
 	default:
-		return fmt.Errorf("generate.modules entries must be strings or module objects")
+		return fmt.Errorf("inputs.modules entries must be strings or module objects")
 	}
 	return nil
 }

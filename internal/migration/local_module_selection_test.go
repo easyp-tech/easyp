@@ -33,10 +33,10 @@ func TestMigrationLocalSelectionUsesModuleRelativePaths(t *testing.T) {
 			require.NoError(t, err)
 			gen, err := v1.ParseGenerate(bytes.NewReader(outputContent(t, plan, v1.GenerateFile)))
 			require.NoError(t, err)
-			assert.Empty(t, gen.Generate.Modules, "the generator must infer its sole local module")
-			assert.Empty(t, gen.Generate.Packages, "literal physical paths must preserve mixed-root input scope")
-			assert.Equal(t, tt.paths, gen.Generate.Paths)
-			assert.Nil(t, gen.Options.Go.PackagePrefix)
+			assert.Empty(t, gen.Inputs.Modules, "the generator must infer its sole local module")
+			assert.Empty(t, gen.Inputs.Packages, "literal physical paths must preserve mixed-root input scope")
+			assert.Equal(t, tt.paths, gen.Inputs.Paths)
+			assert.Nil(t, gen.Managed.Go.PackagePrefix)
 		})
 	}
 }
