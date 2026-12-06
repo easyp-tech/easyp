@@ -118,7 +118,7 @@ For comprehensive usage information, consult EasyP's [documentation](https://eas
 * [`easyp breaking`](https://easyp.tech/docs/cli/breaking-changes) - Breaking change detection
 * [`easyp mod`](https://easyp.tech/docs/cli/package-manager) - Package management
 * [`easyp generate`](https://easyp.tech/docs/cli/generator) - Code generation
-* `easyp validate-config` - Validate `easyp.yaml` structure and types (JSON or text output)
+* `easyp validate-config` - Validate `easyp.yaml`, `easyp.gen.yaml`, `protobuf.mod`, and `protobuf.lock` (JSON or text output)
 * Global flag: `--format, -f` / env `EASYP_FORMAT` (`text` or `json`) for commands that support formatted output
 
 ## Key Features
@@ -155,7 +155,7 @@ While Protocol Buffers offer significant technical advantages over REST/JSON, ac
 
 ## Configuration
 
-The development version of EasyP v1.0 uses `protobuf.mod` for module identity, source roots, and dependencies. `easyp.gen.yaml` selects modules and plugins; `easyp.yaml` configures lint and breaking checks. Run `easyp get <module>[@version|@tag|@commit]` from the module directory to add a direct requirement and record its transitive dependencies as `// indirect`. Named Git tags are resolved to full commits before the requirement is written. The command writes pinned commits and content hashes to `protobuf.lock`; `easyp mod tidy` resolves requirements already in the manifest.
+EasyP v1 uses `protobuf.mod` for module identity, source roots, and dependencies. `easyp.gen.yaml` selects modules and plugins; `easyp.yaml` configures lint and breaking checks. Run `easyp get <module>[@version|@tag|@commit]` from the module directory to add a direct requirement and record its transitive dependencies as `// indirect`. Named Git tags are resolved to full commits before the requirement is written. The command writes pinned commits and content hashes to `protobuf.lock`; `easyp mod tidy` resolves requirements already in the manifest.
 
 Git dependencies using Buf can resolve known BSR dependencies through fixed Git snapshots, including the Googleapis dependency of grpc-gateway and grpc-federation. The lock retains the original BSR reference, commit and digest with `resolution: compatibility_snapshot`; the CLI explicitly reports that BSR revision equivalence and digest verification are not guaranteed. Frozen commands reuse the recorded mapping. Unknown BSR modules fail explicitly. See [supported mappings and resolver boundaries](.spec/config/dependency.md#bsr-compatibility-snapshots).
 
@@ -210,10 +210,10 @@ version: v1
 linters:
   default: STANDARD
 breaking:
-  baseline: git:main
+  baseline: main
 ```
 
-# Configuration validation
+## Configuration validation
 
 `easyp validate-config` recursively validates every `easyp.yaml`, `easyp.gen.yaml`, `protobuf.mod`, and `protobuf.lock` under the current directory, plus named profiles matching `*.easyp.yaml` and `*.easyp.gen.yaml`. Use `--config` to validate one file or all matching files under a selected directory. Errors include the file path and, for YAML structure errors, the line and column. The command exits with a non-zero status when errors are found.
 
@@ -227,6 +227,17 @@ easyp --format text validate-config --config easyp.gen.yaml
 # Validate every matching file below a directory
 easyp validate-config --config ./services
 ```
+
+## Migrating from v0
+
+Run `easyp migrate` in a terminal for the interactive migration wizard, or preview non-interactively before writing files:
+
+```sh
+easyp migrate --module github.com/acme/contracts
+easyp migrate --module github.com/acme/contracts --write
+```
+
+See the [EasyP v1.0 release notes](V1_RELEASE_NOTES.md) for the full v1 contract and migration details.
 
 ## Community
 
@@ -250,47 +261,3 @@ EasyP is released under the [Apache License 2.0](LICENSE).
 ---
 
 *Built with ❤️ for the Protocol Buffers community*
-
-
-### Working with the v1 pilot
-
-The implementation and `.spec` tree define the current unreleased v1 contract. Some earlier pilot RFC examples were intentionally superseded; see [v1.0 pre-release contract notes](V1_RELEASE_NOTES.md) before treating an old RFC example as a compatibility requirement.
-
-The repository's native configuration has a runnable local example. Run
-<code>task proto:check</code> to validate it, lint it and verify repeatable
-generation without altering the source checkout. User configuration is split
-between <code>easyp.yaml</code>, <code>easyp.gen.yaml</code> and
-<code>protobuf.mod</code>/<code>protobuf.lock</code>.
-
-For a v0 project, <code>easyp migrate --module github.com/acme/contracts</code>
-previews conversion; it does not write or execute plugins. See the
-[documented migration contract](.spec/config/review-migration-and-polish.md)
-before applying it with <code>--write</code>.
-
-Run <code>easyp migrate</code> in a terminal for a guided migration, or add
-<code>--interactive</code> to use the wizard with prefilled flags. Dependency
-access and applying files require separate confirmations, both defaulting to no.
-Explicit <code>--module</code> without the wizard keeps the preview-first script
-interface; <code>--interactive=false</code> disables automatic prompting.
-
-Legacy directory inputs can migrate without moving sources through literal
-<code>inputs.paths</code> selectors. Paths select files or directory subtrees
-relative to proto import roots; they do not change <code>protobuf.mod</code> roots
-or import access. Empty or omitted roots still mean <code>.</code>. For example,
-<code>paths: [mcp]</code> keeps Gradle copies of the same package outside the
-selected directory out of generation. Complete package selectors remain a
-fallback for representable mixed-root configurations. The wizard proves exact
-file/import equality and rechecks the fixed selection before applying it.
-Historical <code>easyp.lock</code> entries
-such as <code>v0.4.0^{}</code> are verified as the corresponding annotated Git tag,
-including the original content hash, while the old lock remains unchanged.
-The migration verifies released v0's proto archive hashes before calculating
-the native materialized-snapshot hash; Git archive attributes must preserve proto paths
-and contents.
-Internal file, directory, import-root and metadata symlinks are supported.
-Logical paths keep their protobuf import names. Git targets resolve only from
-the pinned tree; installed snapshots contain regular resolved bytes and work
-with <code>core.symlinks=false</code>. Selected inputs cannot escape their owner,
-cross undeclared nested repositories/submodules or form cycles. Invalid unused
-auxiliary links are omitted. Migration verifies historical archive contents
-separately; it never substitutes the new snapshot hash for a v0 input hash.
