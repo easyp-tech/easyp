@@ -9,7 +9,7 @@ separate easyp-tech/docs repository.
 | Channel | Selection | Published by |
 |---|---|---|
 | Stable | Tag v1.X.Y on main: GitHub Latest, Homebrew easyp, Go @latest, Docker latest | release.yml, on explicit tag push |
-| Nightly | Exact v1.X.Y-nightly.YYYYMMDD.N tag only | release.yml, on explicit tag push |
+| Nightly | Exact v1.X.Y-nightly.YYYYMMDD.N tag and Docker nightly | release.yml, on explicit tag push |
 | Local snapshot | goreleaser release --snapshot --clean | Local artifacts only |
 
 One GoReleaser configuration serves both channels; the tag decides:
@@ -17,8 +17,9 @@ One GoReleaser configuration serves both channels; the tag decides:
 - release.prerelease is auto, so a SemVer prerelease (every nightly) is marked
   as one, and release.make_latest is true only when the tag is not a
   prerelease.
-- Docker always gets the exact tag; the latest tag template renders empty for
-  a prerelease, which GoReleaser skips. There is no floating nightly tag.
+- Docker always gets the exact tag; stable releases also update latest, and
+  nightly releases also update nightly. Other prereleases update neither alias.
+  GoReleaser skips empty tag templates.
 - The Homebrew formula (easyp-tech/homebrew-tap, Formula/easyp.rb, installing
   easyp and easyp-mcp) uses skip_upload: auto, so nightlies never reach it.
 
@@ -117,7 +118,8 @@ install and ordinary source builds keep embedded module/VCS version fallback.
 Snapshots receive the snapshot version rather than an older stable tag.
 
 Docker publishes ghcr.io/easyp-tech/easyp:<exact-tag> for linux/amd64 and
-linux/arm64, plus latest for a stable release. The root Dockerfile builds the CLI from source and receives
+linux/arm64, plus latest for a stable release or nightly for a nightly release.
+The root Dockerfile builds the CLI from source and receives
 RELEASE_VERSION from GoReleaser, so its --version matches the release. There is
 no MCP container. Local task docker:build never pushes and does not require a
 release version. Runtime APK versions remain pinned in Dockerfile.
@@ -140,8 +142,9 @@ GoReleaser prefers homebrew_casks, but the tap ships a formula that macOS and
 Linux users already upgrade through, and moving it to a cask is a separate
 migration. Any other finding fails the check.
 
-The scripts package checks the channel split (Docker latest, GitHub
-prerelease/latest and Homebrew only for stable tags), version linker flags,
+The scripts package checks the channel split (Docker latest for stable tags,
+Docker nightly for nightly tags, GitHub prerelease/latest and Homebrew only
+for stable tags), version linker flags,
 supported tag forms and source branches, and validation before publishing
 credentials.
 
