@@ -1,264 +1,164 @@
 package core
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/pluginpb"
 )
 
+func insertionFile(point, content string) *pluginpb.CodeGeneratorResponse_File {
+	return &pluginpb.CodeGeneratorResponse_File{
+		Name:           proto.String("orders/v1/orders.pb.go"),
+		InsertionPoint: proto.String(point),
+		Content:        proto.String(content),
+	}
+}
+
 func TestWriteInsertionPoint(t *testing.T) {
 	t.Parallel()
-	// \u205F is "Medium Mathematical Space"
-	whitespacePrefix := "\u205F\t\t\t"
-	targetFileContent := `This is a test file
-// @@protoc_insertion_point(ip1)
 
-that has more than one insertion point
-    // @@protoc_insertion_point(ip2)
+	const generated = "package ordersv1\n" +
+		"\n" +
+		"// @@protoc_insertion_point(imports)\n" +
+		"\n" +
+		"type Order struct {\n" +
+		"\t// @@protoc_insertion_point(struct_fields)\n" +
+		"}\n"
 
-at varied indentation levels
-` + whitespacePrefix + "// @@protoc_insertion_point(ip3)\n"
-	targetFileName := "test.proto"
-	insertionPointContent := "!!! this content was inserted; こんにちは"
+	tests := []struct {
+		name    string
+		target  string
+		point   string
+		content string
+		want    string
+	}{
+		{
+			name:    "inserts above the marker without indentation",
+			target:  generated,
+			point:   "imports",
+			content: "import \"time\"",
+			want: "package ordersv1\n" +
+				"\n" +
+				"import \"time\"\n" +
+				"// @@protoc_insertion_point(imports)\n" +
+				"\n" +
+				"type Order struct {\n" +
+				"\t// @@protoc_insertion_point(struct_fields)\n" +
+				"}",
+		},
+		{
+			name:    "every inserted line gets the indentation of the marker line",
+			target:  generated,
+			point:   "struct_fields",
+			content: "CreatedAt time.Time\nUpdatedAt time.Time\n",
+			want: "package ordersv1\n" +
+				"\n" +
+				"// @@protoc_insertion_point(imports)\n" +
+				"\n" +
+				"type Order struct {\n" +
+				"\tCreatedAt time.Time\n" +
+				"\tUpdatedAt time.Time\n" +
+				"\t// @@protoc_insertion_point(struct_fields)\n" +
+				"}",
+		},
+		{
+			name:    "non-ASCII whitespace counts as indentation",
+			target:  "def build():\n　 # @@protoc_insertion_point(body)\n",
+			point:   "body",
+			content: "return Заказ()",
+			want:    "def build():\n　 return Заказ()\n　 # @@protoc_insertion_point(body)",
+		},
+		{
+			name:    "CRLF line endings are normalised to LF",
+			target:  "a\r\n  // @@protoc_insertion_point(p)\r\nb\r\n",
+			point:   "p",
+			content: "x\r\ny",
+			want:    "a\n  x\n  y\n  // @@protoc_insertion_point(p)\nb",
+		},
+		{
+			name:    "content is inserted at every marker with that name",
+			target:  "// @@protoc_insertion_point(p)\nmid\n    // @@protoc_insertion_point(p)",
+			point:   "p",
+			content: "z",
+			want:    "z\n// @@protoc_insertion_point(p)\nmid\n    z\n    // @@protoc_insertion_point(p)",
+		},
+		{
+			name:    "empty content leaves the file unchanged apart from the final line break",
+			target:  generated,
+			point:   "imports",
+			content: "",
+			want:    strings.TrimSuffix(generated, "\n"),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := writeInsertionPoint(t.Context(), insertionFile(tt.point, tt.content), strings.NewReader(tt.target))
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, string(got))
+		})
+	}
+}
 
-	t.Run("basic", func(t *testing.T) {
+func TestWriteInsertionPointErrors(t *testing.T) {
+	t.Parallel()
+
+	t.Run("unknown insertion point", func(t *testing.T) {
 		t.Parallel()
-		insertionPointName := "ip1"
-		insertionPointConsumer := &pluginpb.CodeGeneratorResponse_File{
-			Name:           &targetFileName,
-			InsertionPoint: &insertionPointName,
-			Content:        &insertionPointContent,
-		}
-
-		postInsertionContent, err := writeInsertionPoint(
-			context.Background(),
-			insertionPointConsumer,
-			strings.NewReader(targetFileContent),
-		)
-		require.NoError(t, err)
-		expectContent := []byte(`This is a test file
-!!! this content was inserted; こんにちは
-// @@protoc_insertion_point(ip1)
-
-that has more than one insertion point
-    // @@protoc_insertion_point(ip2)
-
-at varied indentation levels
-` + whitespacePrefix + "// @@protoc_insertion_point(ip3)")
-
-		assert.Equal(t, expectContent, postInsertionContent)
+		_, err := writeInsertionPoint(t.Context(), insertionFile("enum_values", "X = 1;"), strings.NewReader("// @@protoc_insertion_point(imports)\n"))
+		require.EqualError(t, err, `could not find insertion point "enum_values" in "orders/v1/orders.pb.go"`)
 	})
-	t.Run("basic_indent", func(t *testing.T) {
+	t.Run("marker name must match exactly", func(t *testing.T) {
 		t.Parallel()
-		insertionPointName := "ip2"
-		insertionPointConsumer := &pluginpb.CodeGeneratorResponse_File{
-			Name:           &targetFileName,
-			InsertionPoint: &insertionPointName,
-			Content:        &insertionPointContent,
-		}
-
-		postInsertionContent, err := writeInsertionPoint(
-			context.Background(),
-			insertionPointConsumer,
-			strings.NewReader(targetFileContent),
-		)
-		require.NoError(t, err)
-		expectContent := []byte(`This is a test file
-// @@protoc_insertion_point(ip1)
-
-that has more than one insertion point
-    !!! this content was inserted; こんにちは
-    // @@protoc_insertion_point(ip2)
-
-at varied indentation levels
-` + whitespacePrefix + "// @@protoc_insertion_point(ip3)")
-
-		assert.Equal(t, expectContent, postInsertionContent)
-	})
-	t.Run("basic_unicode_indent", func(t *testing.T) {
-		t.Parallel()
-		insertionPointName := "ip3"
-		insertionPointConsumer := &pluginpb.CodeGeneratorResponse_File{
-			Name:           &targetFileName,
-			InsertionPoint: &insertionPointName,
-			Content:        &insertionPointContent,
-		}
-
-		postInsertionContent, err := writeInsertionPoint(
-			context.Background(),
-			insertionPointConsumer,
-			strings.NewReader(targetFileContent),
-		)
-		require.NoError(t, err)
-		expectContent := []byte(`This is a test file
-// @@protoc_insertion_point(ip1)
-
-that has more than one insertion point
-    // @@protoc_insertion_point(ip2)
-
-at varied indentation levels
-` +
-			whitespacePrefix +
-			"!!! this content was inserted; こんにちは" + "\n" +
-			whitespacePrefix +
-			"// @@protoc_insertion_point(ip3)")
-
-		assert.Equal(t, expectContent, postInsertionContent)
-	})
-	t.Run("invalid_empty", func(t *testing.T) {
-		t.Parallel()
-		insertionPointName := "missing"
-		insertionPointContent := ""
-		insertionPointConsumer := &pluginpb.CodeGeneratorResponse_File{
-			Name:           &targetFileName,
-			InsertionPoint: &insertionPointName,
-			Content:        &insertionPointContent,
-		}
-		_, err := writeInsertionPoint(
-			context.Background(),
-			insertionPointConsumer,
-			strings.NewReader(targetFileContent),
-		)
+		_, err := writeInsertionPoint(t.Context(), insertionFile("imports", "x"), strings.NewReader("// @@protoc_insertion_point(imports_extra)\n"))
 		require.ErrorContains(t, err, "could not find insertion point")
 	})
-	t.Run("invalid_not_found", func(t *testing.T) {
+	t.Run("empty target", func(t *testing.T) {
 		t.Parallel()
-		insertionPointName := "not_found"
-		insertionPointConsumer := &pluginpb.CodeGeneratorResponse_File{
-			Name:           &targetFileName,
-			InsertionPoint: &insertionPointName,
-			Content:        &insertionPointContent,
-		}
-		_, err := writeInsertionPoint(
-			context.Background(),
-			insertionPointConsumer,
-			strings.NewReader(targetFileContent),
-		)
+		_, err := writeInsertionPoint(t.Context(), insertionFile("imports", "x"), strings.NewReader(""))
 		require.ErrorContains(t, err, "could not find insertion point")
 	})
-	t.Run("long_inserted_and_target_lines_over_64KiB", func(t *testing.T) {
+	t.Run("reader error is returned as is", func(t *testing.T) {
 		t.Parallel()
-		longInserted := strings.Repeat("x", 128*1024)
-		longTarget := strings.Repeat("y", 128*1024)
-		target := longTarget + "\n    // @@protoc_insertion_point(ip_long)\n"
-		insertionPointName := "ip_long"
-		content := longInserted + "\ntail"
-		consumer := &pluginpb.CodeGeneratorResponse_File{
-			Name:           &targetFileName,
-			InsertionPoint: &insertionPointName,
-			Content:        &content,
-		}
-
-		got, err := writeInsertionPoint(t.Context(), consumer, strings.NewReader(target))
-		require.NoError(t, err)
-		want := longTarget + "\n    " + longInserted + "\n    tail\n    // @@protoc_insertion_point(ip_long)"
-		assert.Equal(t, []byte(want), got)
-	})
-	t.Run("propagates_reader_error", func(t *testing.T) {
-		t.Parallel()
-		sentinel := errors.New("boom")
-		insertionPointName := "ip1"
-		consumer := &pluginpb.CodeGeneratorResponse_File{
-			Name:           &targetFileName,
-			InsertionPoint: &insertionPointName,
-			Content:        &insertionPointContent,
-		}
-		_, err := writeInsertionPoint(t.Context(), consumer, errReader{err: sentinel})
-		require.ErrorIs(t, err, sentinel)
+		readErr := errors.New("disk is gone")
+		_, err := writeInsertionPoint(t.Context(), insertionFile("imports", "x"), failingReader{err: readErr})
+		require.ErrorIs(t, err, readErr)
 	})
 }
 
-type errReader struct{ err error }
+func TestWriteInsertionPointLongLines(t *testing.T) {
+	t.Parallel()
+	head := strings.Repeat("h", 200*1024)
+	inserted := strings.Repeat("i", 150*1024)
+	target := head + "\n  // @@protoc_insertion_point(big)\n"
 
-func (r errReader) Read([]byte) (int, error) { return 0, r.err }
+	got, err := writeInsertionPoint(t.Context(), insertionFile("big", inserted+"\nend"), strings.NewReader(target))
+	require.NoError(t, err)
+	assert.Equal(t, head+"\n  "+inserted+"\n  end\n  // @@protoc_insertion_point(big)", string(got))
+}
+
+type failingReader struct{ err error }
+
+func (r failingReader) Read([]byte) (int, error) { return 0, r.err }
 
 func BenchmarkWriteInsertionPoint(b *testing.B) {
-	// \u205F is "Medium Mathematical Space"
-	whitespacePrefix := "\u205F\t\t\t"
-	targetFileContent := `This is a test file
-// @@protoc_insertion_point(ip1)
-
-that has more than one insertion point
-    // @@protoc_insertion_point(ip2)
-
-at varied indentation levels` + whitespacePrefix + "// @@protoc_insertion_point(ip3)\n"
-	targetFileName := "test.proto"
-	insertionPointContent := "!!! this content was inserted; こんにちは"
-	// Our generated files in private/gen/proto are on average 1100 lines.
-	inflatedLines := 1100
-
-	inflatedTargetFileContent := targetFileContent
-	for range inflatedLines - 1 {
-		inflatedTargetFileContent += "// this is just extra garbage\n"
+	var target strings.Builder
+	target.WriteString("package bench\n\n// @@protoc_insertion_point(imports)\n")
+	for i := 0; i < 2000; i++ {
+		target.WriteString("var generatedValue = \"some generated line of a typical length\"\n")
 	}
-	// no trailing newline
-	inflatedTargetFileContent += "// this is just extra garbage"
+	content := target.String()
+	file := insertionFile("imports", "import \"strings\"\nimport \"time\"")
 
-	b.Run("basic", func(b *testing.B) {
-		var postInsertionContent []byte
-		insertionPointName := "ip1"
-		insertionPointConsumer := &pluginpb.CodeGeneratorResponse_File{
-			Name:           &targetFileName,
-			InsertionPoint: &insertionPointName,
-			Content:        &insertionPointContent,
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := writeInsertionPoint(b.Context(), file, strings.NewReader(content)); err != nil {
+			b.Fatal(err)
 		}
-		expectContent := []byte(`This is a test file
-!!! this content was inserted; こんにちは
-// @@protoc_insertion_point(ip1)
-
-that has more than one insertion point
-    // @@protoc_insertion_point(ip2)
-
-at varied indentation levels` + whitespacePrefix + "// @@protoc_insertion_point(ip3)")
-
-		for i := 0; i < b.N; i++ {
-			b.ReportAllocs()
-
-			postInsertionContent, _ = writeInsertionPoint(
-				context.Background(),
-				insertionPointConsumer,
-				strings.NewReader(targetFileContent),
-			)
-		}
-		assert.Equal(b, expectContent, postInsertionContent)
-	})
-
-	b.Run("inflated", func(b *testing.B) {
-		insertionPointName := "ip1"
-		insertionPointConsumer := &pluginpb.CodeGeneratorResponse_File{
-			Name:           &targetFileName,
-			InsertionPoint: &insertionPointName,
-			Content:        &insertionPointContent,
-		}
-		inflatedExpectContent := []byte(`This is a test file
-!!! this content was inserted; こんにちは
-// @@protoc_insertion_point(ip1)
-
-that has more than one insertion point
-    // @@protoc_insertion_point(ip2)
-
-at varied indentation levels` + whitespacePrefix + "// @@protoc_insertion_point(ip3)\n")
-		for range inflatedLines - 1 {
-			inflatedExpectContent = append(inflatedExpectContent, []byte("// this is just extra garbage\n")...)
-		}
-		// no trailing newline
-		inflatedExpectContent = append(inflatedExpectContent, []byte("// this is just extra garbage")...)
-
-		var postInsertionContent []byte
-		for i := 0; i < b.N; i++ {
-			b.ReportAllocs()
-
-			postInsertionContent, _ = writeInsertionPoint(
-				context.Background(),
-				insertionPointConsumer,
-				strings.NewReader(inflatedTargetFileContent),
-			)
-		}
-		assert.Equal(b, inflatedExpectContent, postInsertionContent)
-	})
+	}
 }
