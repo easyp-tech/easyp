@@ -8,6 +8,7 @@ import (
 
 	"github.com/urfave/cli/v2"
 
+	"github.com/easyp-tech/easyp/internal/adapters/plugin"
 	"github.com/easyp-tech/easyp/internal/flags"
 	"github.com/easyp-tech/easyp/internal/migration"
 )
@@ -29,7 +30,7 @@ func (m Migrate) Command() *cli.Command {
 			&cli.StringFlag{Name: "module", Usage: "canonical identity for the local protobuf module"},
 			&cli.BoolFlag{Name: "interactive", DefaultText: "automatic on a terminal without --module", Usage: "use the terminal wizard; --interactive=false disables automatic prompting"},
 			&cli.BoolFlag{Name: "write", Usage: "apply the validated candidates with historical backups"},
-			&cli.BoolFlag{Name: "resolve-lock", Usage: "explicitly allow dependency resolution/integrity verification and cache writes, including during preview"},
+			&cli.BoolFlag{Name: "resolve-lock", Usage: "explicitly allow dependency verification, unpinned remote plugin resolution, and cache writes, including during preview"},
 		},
 		Action: m.Action,
 	}
@@ -51,8 +52,10 @@ func (Migrate) Action(ctx *cli.Context) error {
 	options := migration.Options{Dir: ctx.String("dir"), Module: ctx.String("module"), ResolveLock: ctx.Bool("resolve-lock")}
 	if interactive {
 		wizard := migrationWizard{
-			prompt: newMigrationPrompt(reader, writer), writer: writer,
-			repository: func() (migration.Repository, error) { return migrationRepository(ctx) },
+			prompt:         newMigrationPrompt(reader, writer),
+			writer:         writer,
+			repository:     func() (migration.Repository, error) { return migrationRepository(ctx) },
+			pluginResolver: func() migration.PluginResolver { return plugin.NewRemoteVersionResolver() },
 		}
 		return wizard.run(ctx.Context, options, ctx.IsSet("dir"), ctx.IsSet("module"))
 	}
@@ -64,6 +67,7 @@ func (Migrate) Action(ctx *cli.Context) error {
 		if err != nil {
 			return fmt.Errorf("migrationRepository: %w", err)
 		}
+		options.PluginResolver = plugin.NewRemoteVersionResolver()
 	}
 	plan, err := migration.Build(ctx.Context, options)
 	if err != nil {

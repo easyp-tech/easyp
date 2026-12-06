@@ -27,13 +27,21 @@ import (
 	"github.com/easyp-tech/easyp/internal/modules"
 )
 
+// PluginResolver resolves the latest published semantic version for an unpinned
+// remote plugin reference (<host>/<group>/<name>).
+type PluginResolver interface {
+	ResolveLatestVersion(ctx context.Context, remote string) (string, error)
+}
+
 // Options identifies the legacy project and explicitly authorizes optional
-// dependency resolution. Repository is unused unless ResolveLock is true.
+// dependency and remote plugin resolution. Repository and PluginResolver are
+// unused unless ResolveLock is true.
 type Options struct {
-	Dir         string
-	Module      string
-	ResolveLock bool
-	Repository  Repository
+	Dir            string
+	Module         string
+	ResolveLock    bool
+	Repository     Repository
+	PluginResolver PluginResolver
 }
 
 // Output is one complete candidate file, including historical backups.
@@ -145,6 +153,7 @@ func Build(ctx context.Context, options Options) (*Plan, error) {
 	if err != nil {
 		return nil, fmt.Errorf("preflightCandidates: %w", err)
 	}
+	p.warnings = append(p.warnings, candidates.pluginWarnings...)
 	lockInputs, err := p.tx.lockPrerequisites(candidates.module)
 	if err != nil {
 		return nil, fmt.Errorf("lockPrerequisites: %w", err)
@@ -152,9 +161,28 @@ func Build(ctx context.Context, options Options) (*Plan, error) {
 	if lockInputs.historical {
 		p.warnings = append(p.warnings, "easyp.lock is retained byte-for-byte as a historical backup; it is never rewritten or removed.")
 	}
+	var resolvedPlugins map[int]string
+	if len(candidates.unpinnedRemotes) > 0 {
+		if !options.ResolveLock {
+			p.blocked = "dependency integrity/lock verification and remote plugin version resolution are required before writing; preview again with --resolve-lock (this explicitly permits network and cache access)"
+			for _, u := range candidates.unpinnedRemotes {
+				p.warnings = append(p.warnings, fmt.Sprintf("generate.plugins[%d].remote %q has no pinned version; re-run with --resolve-lock (or confirm in the wizard) to resolve the latest version.", u.index, u.bareRemote))
+			}
+		} else {
+			resolvedPlugins, err = resolveLegacyRemotePlugins(ctx, candidates.unpinnedRemotes, options.PluginResolver)
+			if err != nil {
+				return nil, fmt.Errorf("resolveLegacyRemotePlugins: %w", err)
+			}
+			for _, u := range candidates.unpinnedRemotes {
+				p.warnings = append(p.warnings, fmt.Sprintf("generate.plugins[%d].remote %q was pinned to latest version %s.", u.index, u.bareRemote, resolvedPlugins[u.index]))
+			}
+		}
+	}
 	var lock *v1.Lock
 	if lockInputs.needsLock && !options.ResolveLock {
-		p.blocked = "dependency integrity/lock verification is required before writing; preview again with --resolve-lock (this explicitly permits repository/cache access)"
+		if p.blocked == "" {
+			p.blocked = "dependency integrity/lock verification is required before writing; preview again with --resolve-lock (this explicitly permits repository/cache access)"
+		}
 		p.warnings = append(p.warnings, "protobuf.lock cannot be prepared without --resolve-lock; --write is blocked until every required pin and legacy hash is verified.")
 	} else if lockInputs.needsLock {
 		verified, fetched, err := migrateSelectionLock(ctx, candidates.module, lockInputs.pins, lockInputs.historical, options.Repository, selection.git)
@@ -166,11 +194,47 @@ func Build(ctx context.Context, options Options) (*Plan, error) {
 		}
 		lock = &verified
 	}
-	if err := p.finalizeOutputs(cfg, selection, candidates, lockInputs, lock); err != nil {
+	if err := p.finalizeOutputs(cfg, selection, candidates, lockInputs, lock, resolvedPlugins); err != nil {
 		return nil, fmt.Errorf("finalizeOutputs: %w", err)
 	}
 	p.warnings = append(p.warnings, "Relative paths and variable placeholders are preserved; no plugin is executed. Stop other writers before applying; multiple file replacements are not process-crash atomic.")
 	return p, nil
+}
+
+func resolveLegacyRemotePlugins(ctx context.Context, unpinned []unpinnedRemotePlugin, resolver PluginResolver) (map[int]string, error) {
+	if resolver == nil {
+		var errs []error
+		for _, u := range unpinned {
+			errs = append(errs, fmt.Errorf("generate.plugins[%d].remote %q needs a pinned semantic version (remote:version); no remote plugin resolver is configured", u.index, u.bareRemote))
+		}
+		return nil, errors.Join(errs...)
+	}
+	cache := make(map[string]string, len(unpinned))
+	errCache := make(map[string]error, len(unpinned))
+	resolved := make(map[int]string, len(unpinned))
+	var errs []error
+	for _, u := range unpinned {
+		if ver, ok := cache[u.bareRemote]; ok {
+			resolved[u.index] = ver
+			continue
+		}
+		if err, failed := errCache[u.bareRemote]; failed {
+			errs = append(errs, fmt.Errorf("generate.plugins[%d].remote %q: %w", u.index, u.bareRemote, err))
+			continue
+		}
+		ver, err := resolver.ResolveLatestVersion(ctx, u.bareRemote)
+		if err != nil {
+			errCache[u.bareRemote] = err
+			errs = append(errs, fmt.Errorf("generate.plugins[%d].remote %q: %w", u.index, u.bareRemote, err))
+			continue
+		}
+		cache[u.bareRemote] = ver
+		resolved[u.index] = ver
+	}
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	return resolved, nil
 }
 
 func captureMigrationProject(options Options) (*Plan, legacyConfig, error) {

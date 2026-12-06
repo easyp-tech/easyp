@@ -337,3 +337,36 @@ func TestMigrationWizardDoesNotResolveChangedDependencies(t *testing.T) {
 	require.ErrorContains(t, err, "changed")
 	assert.NoFileExists(t, filepath.Join(root, v1.ModuleFile))
 }
+
+type interactivePluginResolver struct {
+	versions map[string]string
+	calls    int
+}
+
+func (r *interactivePluginResolver) ResolveLatestVersion(_ context.Context, remote string) (string, error) {
+	r.calls++
+	return r.versions[remote], nil
+}
+
+func TestMigrationWizardResolvesUnpinnedRemotePluginsAfterConsent(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	original := []byte("lint:\n  use: [MINIMAL, BASIC, DEFAULT]\ngenerate:\n  inputs: [{directory: .}]\n  plugins:\n    - remote: plugins.beta.easyp.tech/grpc/go\n      out: gen\n")
+	require.NoError(t, os.WriteFile(filepath.Join(root, v1.PolicyFile), original, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "a.proto"), []byte("syntax = \"proto3\";\npackage acme.v1;\n"), 0o644))
+
+	resolver := &interactivePluginResolver{versions: map[string]string{"plugins.easyp.tech/grpc/go": "v1.6.2"}}
+	var out bytes.Buffer
+	wizard := migrationWizard{
+		prompt:         newMigrationPrompt(strings.NewReader("yes\nyes\n"), &out),
+		writer:         &out,
+		pluginResolver: func() migration.PluginResolver { return resolver },
+	}
+	require.NoError(t, wizard.run(t.Context(), migration.Options{Dir: root, Module: "example.com/app"}, true, true))
+	assert.Equal(t, 1, resolver.calls)
+	assert.Contains(t, out.String(), "Verified migration preview:")
+	genRaw, err := os.ReadFile(filepath.Join(root, v1.GenerateFile))
+	require.NoError(t, err)
+	assert.Contains(t, string(genRaw), "remote: plugins.easyp.tech/grpc/go")
+	assert.Contains(t, string(genRaw), "version: v1.6.2")
+}

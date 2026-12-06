@@ -12,8 +12,10 @@ import (
 )
 
 type migrationCandidates struct {
-	module         v1.Module
-	deferGenerator bool
+	module          v1.Module
+	deferGenerator  bool
+	unpinnedRemotes []unpinnedRemotePlugin
+	pluginWarnings  []string
 }
 
 // preflightCandidates rejects known metadata/output conflicts before any
@@ -52,7 +54,15 @@ func (t *transaction) preflightCandidates(cfg legacyConfig, local *localSelectio
 	if err != nil {
 		return migrationCandidates{}, fmt.Errorf("convertPolicy: %w", err)
 	}
-	generateBytes, err := convertGenerate(cfg, selection.entries, selection.packages, selection.paths)
+	remoteInspection := inspectLegacyRemotePlugins(cfg)
+	var preflightResolved map[int]string
+	if len(remoteInspection.unpinned) > 0 {
+		preflightResolved = make(map[int]string, len(remoteInspection.unpinned))
+		for _, u := range remoteInspection.unpinned {
+			preflightResolved[u.index] = "v0.0.0"
+		}
+	}
+	generateBytes, err := convertGenerateWithResolved(cfg, selection.entries, selection.packages, selection.paths, preflightResolved)
 	if err != nil {
 		return migrationCandidates{}, fmt.Errorf("convertGenerate: %w", err)
 	}
@@ -62,11 +72,11 @@ func (t *transaction) preflightCandidates(cfg legacyConfig, local *localSelectio
 	if err := validateGenerate(generateBytes); err != nil {
 		return migrationCandidates{}, fmt.Errorf("validateGenerate: %w", err)
 	}
-	deferGenerator := resolveLock && t.expected[v1.GenerateFile].exists && slices.ContainsFunc(selection.entries, func(entry v1.GenerateModule) bool {
+	deferGenerator := len(remoteInspection.unpinned) > 0 || (resolveLock && t.expected[v1.GenerateFile].exists && slices.ContainsFunc(selection.entries, func(entry v1.GenerateModule) bool {
 		_, git := selection.git[entry.Module]
 		return git && len(entry.Paths) > 0
-	})
-	if deferGenerator {
+	}))
+	if deferGenerator && t.expected[v1.GenerateFile].exists {
 		if err := validateGenerate(t.expected[v1.GenerateFile].data); err != nil {
 			return migrationCandidates{}, fmt.Errorf("validateGenerate: %w", err)
 		}
@@ -82,30 +92,43 @@ func (t *transaction) preflightCandidates(cfg legacyConfig, local *localSelectio
 	if err := t.addOutput(v1.ModuleFile, moduleBytes, manifest.exists && !nativeManifest); err != nil {
 		return migrationCandidates{}, fmt.Errorf("addOutput: %w", err)
 	}
-	return migrationCandidates{module: module, deferGenerator: deferGenerator}, nil
+	return migrationCandidates{
+		module:          module,
+		deferGenerator:  deferGenerator,
+		unpinnedRemotes: remoteInspection.unpinned,
+		pluginWarnings:  remoteInspection.warnings,
+	}, nil
 }
 
-func (p *Plan) finalizeOutputs(cfg legacyConfig, selection migrationSelections, candidates migrationCandidates, lockInputs migrationLockInputs, lock *v1.Lock) error {
+func (p *Plan) finalizeOutputs(cfg legacyConfig, selection migrationSelections, candidates migrationCandidates, lockInputs migrationLockInputs, lock *v1.Lock, resolvedPlugins map[int]string) error {
+	if lock != nil || len(resolvedPlugins) > 0 {
+		entries := selection.entries
+		if lock != nil {
+			for index, entry := range p.git.entries {
+				if !slices.Equal(entry.Paths, selection.entries[index].Paths) {
+					p.warnings = append(p.warnings, fmt.Sprintf("Dependency %s: verified legacy sub_directory %v translates to module-relative inputs.modules paths %v.", entry.Module, selection.entries[index].Paths, entry.Paths))
+				}
+			}
+			entries = p.git.entries
+		}
+		if len(candidates.unpinnedRemotes) == 0 || len(resolvedPlugins) > 0 {
+			generateBytes, err := convertGenerateWithResolved(cfg, entries, selection.packages, selection.paths, resolvedPlugins)
+			if err != nil {
+				return fmt.Errorf("convertGenerate: %w", err)
+			}
+			if err := validateGenerate(generateBytes); err != nil {
+				return fmt.Errorf("validateGenerate: %w", err)
+			}
+			if candidates.deferGenerator {
+				if err := p.tx.addOutput(v1.GenerateFile, generateBytes, false); err != nil {
+					return fmt.Errorf("addOutput: %w", err)
+				}
+			} else if err := p.tx.replaceCandidate(v1.GenerateFile, generateBytes); err != nil {
+				return fmt.Errorf("replaceCandidate: %w", err)
+			}
+		}
+	}
 	if lock != nil {
-		for index, entry := range p.git.entries {
-			if !slices.Equal(entry.Paths, selection.entries[index].Paths) {
-				p.warnings = append(p.warnings, fmt.Sprintf("Dependency %s: verified legacy sub_directory %v translates to module-relative inputs.modules paths %v.", entry.Module, selection.entries[index].Paths, entry.Paths))
-			}
-		}
-		generateBytes, err := convertGenerate(cfg, p.git.entries, selection.packages, selection.paths)
-		if err != nil {
-			return fmt.Errorf("convertGenerate: %w", err)
-		}
-		if err := validateGenerate(generateBytes); err != nil {
-			return fmt.Errorf("validateGenerate: %w", err)
-		}
-		if candidates.deferGenerator {
-			if err := p.tx.addOutput(v1.GenerateFile, generateBytes, false); err != nil {
-				return fmt.Errorf("addOutput: %w", err)
-			}
-		} else if err := p.tx.replaceCandidate(v1.GenerateFile, generateBytes); err != nil {
-			return fmt.Errorf("replaceCandidate: %w", err)
-		}
 		content, err := yaml.Marshal(lock)
 		if err != nil {
 			return fmt.Errorf("Marshal: %w", err)

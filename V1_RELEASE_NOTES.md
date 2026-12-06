@@ -143,7 +143,7 @@ The current command behavior is documented in [`.spec/CLI.md`](.spec/CLI.md):
 
 ## Migration
 
-`easyp migrate` is the supported v0-to-v1 transition path. It accepts the documented legacy compatibility metadata, preserves legacy inputs until apply succeeds, and does not silently reinterpret a pilot-RFC file as a native v1 manifest.
+`easyp migrate` is the supported v0-to-v1 transition path. It accepts the documented legacy compatibility metadata, preserves legacy inputs until apply succeeds, folds equivalent legacy lint selections into canonical v1 presets (`STANDARD`, `BASIC`, `MINIMAL`, or `NONE`), rewrites `plugins.beta.easyp.tech` hosts to `plugins.easyp.tech`, resolves unpinned `<host>/<group>/<name>` (or `:latest`) remote plugins to their highest published semver version when `--resolve-lock` (or wizard network access) is confirmed, and does not silently reinterpret a pilot-RFC file as a native v1 manifest.
 
 Legacy Git inputs become requirements and generation module selections. Custom
 `root` is a checked resolution hint; `sub_directory` becomes module-local paths

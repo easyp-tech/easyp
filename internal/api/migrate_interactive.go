@@ -17,9 +17,10 @@ import (
 )
 
 type migrationWizard struct {
-	prompt     *migrationPrompt
-	writer     io.Writer
-	repository func() (migration.Repository, error)
+	prompt         *migrationPrompt
+	writer         io.Writer
+	repository     func() (migration.Repository, error)
+	pluginResolver func() migration.PluginResolver
 }
 
 func (w migrationWizard) run(ctx context.Context, options migration.Options, directorySet, moduleSet bool) error {
@@ -50,20 +51,25 @@ func (w migrationWizard) run(ctx context.Context, options migration.Options, dir
 		return nil
 	}
 	if plan.NeedsLockResolution() {
-		allowed, err := w.prompt.confirm(ctx, "Allow dependency resolution and cache writes (may access the network)?")
+		allowed, err := w.prompt.confirm(ctx, "Allow dependency resolution, remote plugin version lookup, and cache writes (may access the network)?")
 		if err != nil {
 			return fmt.Errorf("confirm: %w", err)
 		}
 		if !allowed {
-			return w.cancelled("Dependencies were not resolved.")
+			return w.cancelled("Dependencies and remote plugins were not resolved.")
 		}
 		if err := plan.CheckUnchanged(); err != nil {
 			return fmt.Errorf("CheckUnchanged: %w", err)
 		}
 		originalPlan := plan
-		options.Repository, err = w.repository()
-		if err != nil {
-			return fmt.Errorf("repository: %w", err)
+		if w.repository != nil {
+			options.Repository, err = w.repository()
+			if err != nil {
+				return fmt.Errorf("repository: %w", err)
+			}
+		}
+		if w.pluginResolver != nil {
+			options.PluginResolver = w.pluginResolver()
 		}
 		options.ResolveLock = true
 		plan, err = migration.Build(ctx, options)

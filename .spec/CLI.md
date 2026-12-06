@@ -217,19 +217,20 @@ Outside frozen mode, with local replacements, <code>tidy</code> validates the ep
 
 ### <code>easyp init [flags]</code>
 
-Initializes <code>protobuf.mod</code>, <code>easyp.yaml</code>, and <code>easyp.gen.yaml</code>. The policy starts with <code>linters.default: STANDARD</code> and <code>breaking.baseline: main</code>; generation starts with <code>plugins: []</code>. It does not create a lock or prompt for lint rule groups.
+Initializes <code>protobuf.mod</code>, <code>easyp.yaml</code>, and <code>easyp.gen.yaml</code>, then prints the selected module identity and per-file status (`created`, `updated`, `unchanged`, or `skipped`). The policy starts with <code>linters.default: STANDARD</code> and <code>breaking.baseline</code> inferred from the local Git repository's default branch (falling back to <code>main</code>); generation starts with <code>plugins: []</code>. It does not create a lock or prompt for lint rule groups.
 
 | Flag | Type | Default | Meaning |
 |---|---|---|---|
 | <code>--dir</code>, <code>-d</code> | string | <code>.</code> | Directory to initialize; also set by <code>EASYP_INIT_DIR</code>. |
 | <code>--module</code> | string | inferred or prompted | Canonical module identity. |
+| <code>--root</code>, <code>-r</code> | string (repeatable) | omitted (default root <code>.</code>) | Module-relative protobuf import root written into <code>protobuf.mod</code>. |
 
-Identity precedence is explicit <code>--module</code>, an existing native manifest, workspace Git identity, then an interactive prompt. Git inference applies when the target is the repository root and derives the identity from the literal <code>remote.origin.url</code>, before any transport URL rewrite. The result is validated as one module identity before preparing the manifest. Different existing file contents require individual overwrite confirmation; all choices are collected before writing. Identical files remain unchanged. Existing <code>buf.yaml</code> or <code>buf.yml</code> is rejected because Buf-to-Git dependency mapping is not implemented.
+Identity precedence is explicit <code>--module</code>, an existing native manifest, workspace Git identity, then an interactive prompt. Git inference applies when the target is the repository root and derives the identity from the literal <code>remote.origin.url</code>, before any transport URL rewrite. The result is validated as one module identity before preparing the manifest. Different existing file contents require individual overwrite confirmation; all choices are collected before writing. Identical files remain unchanged. Existing <code>buf.yaml</code> or <code>buf.yml</code> is rejected because Buf-to-Git dependency mapping is not implemented, and legacy EasyP v0 configurations (v0 <code>easyp.yaml</code> or orphaned <code>easyp.lock</code>) are rejected with guidance to run <code>easyp migrate</code>.
 
 Prompts require both input and output to be terminals. Noninteractive initialization works with an explicit or inferred valid identity and no required overwrite confirmations; missing identity or a conflicting existing file returns an error instead of opening a controlling terminal.
 
 ~~~bash
-easyp init --dir . --module github.com/acme/contracts
+easyp init --dir . --module github.com/acme/contracts --root api
 ~~~
 
 See [internal/api/init.go](../internal/api/init.go), [init_v1.go](../internal/api/init_v1.go), [init_prompt.go](../internal/api/init_prompt.go), and [gitmodules/identity.go](../internal/adapters/gitmodules/identity.go).
@@ -243,10 +244,10 @@ Prepares actual v1 candidates from legacy configuration without executing plugin
 | <code>--dir</code> | string | <code>.</code> | Directory containing legacy <code>easyp.yaml</code>. |
 | <code>--module</code> | string | unset | Canonical local module identity; required in flag-only mode. |
 | <code>--interactive</code> | bool | automatic on a terminal without explicit module | Request the terminal wizard; <code>--interactive=false</code> disables automatic prompting. |
-| <code>--resolve-lock</code> | bool | <code>false</code> | In flag-only mode, authorize dependency resolution/integrity verification and cache writes, including during preview. |
+| <code>--resolve-lock</code> | bool | <code>false</code> | In flag-only mode, authorize dependency integrity verification, latest-version resolution for unpinned remote plugins, and cache writes, including during preview. |
 | <code>--write</code> | bool | <code>false</code> | In flag-only mode, apply validated candidates with historical backups. |
 
-The wizard requires both input and output to be terminals. It collects missing directory/identity values, displays an initial local preview, separately asks for dependency/cache access if required, displays the verified preview, and asks before applying files. Enter means no for both confirmations; prefilled flags never bypass them. EOF is cancellation, not consent. Explicit <code>--module</code> preserves flag-only preview unless interactive mode is explicitly requested.
+The wizard requires both input and output to be terminals. It collects missing directory/identity values, displays an initial local preview, separately asks for network/cache access when dependencies or unpinned remote plugins require resolution, displays the verified preview, and asks before applying files. Enter means no for both confirmations; prefilled flags never bypass them. EOF is cancellation, not consent. Explicit <code>--module</code> preserves flag-only preview unless interactive mode is explicitly requested.
 
 ~~~bash
 easyp migrate
@@ -254,7 +255,7 @@ easyp migrate --dir . --module github.com/acme/contracts
 easyp migrate --dir . --module github.com/acme/contracts --resolve-lock --write
 ~~~
 
-Flag-only invocation previews without file writes unless <code>--write</code> is supplied. If dependency integrity checks are required, application remains blocked until <code>--resolve-lock</code> authorizes them. Existing native outputs are not overwritten with conflicting candidates; legacy replaced files receive <code>.v0.bak</code> backups and <code>easyp.lock</code> is retained unchanged. Legacy <code>version</code> metadata such as <code>v1alpha</code> is accepted and omitted with a warning; <code>deps: null</code> means an empty dependency list. Keys that the v0 parser ignored are also omitted with source-path warnings instead of being assigned invented v1 semantics, while the byte-identical v0 backup preserves them. Known fields with invalid or ambiguous values still block migration. The plan rechecks observed files before applying and rolls back ordinary write failures, but multiple replacements are not process-crash atomic. See [internal/migration/migration.go](../internal/migration/migration.go), [apply.go](../internal/migration/apply.go), and [migration review context](config/review-migration-and-polish.md).
+Flag-only invocation previews without file writes unless <code>--write</code> is supplied. If dependency integrity checks or unpinned remote plugin resolution are required, application remains blocked until <code>--resolve-lock</code> authorizes them. Legacy <code>plugins.beta.easyp.tech</code> plugin hosts are rewritten to <code>plugins.easyp.tech</code> with a warning, and unpinned <code>&lt;host&gt;/&lt;group&gt;/&lt;name&gt;</code> (or <code>:latest</code>) remote plugins are pinned to their highest published semantic version when <code>--resolve-lock</code> is active. Equivalent legacy lint rule sets are folded into canonical v1 presets (<code>STANDARD</code>, <code>BASIC</code>, <code>MINIMAL</code>, or <code>NONE</code>) with minimal <code>enable</code>/<code>disable</code> adjustments preserving exact rule parity. Existing native outputs are not overwritten with conflicting candidates; legacy replaced files receive <code>.v0.bak</code> backups and <code>easyp.lock</code> is retained unchanged. Legacy <code>version</code> metadata such as <code>v1alpha</code> is accepted and omitted with a warning; <code>deps: null</code> means an empty dependency list. Keys that the v0 parser ignored are also omitted with source-path warnings instead of being assigned invented v1 semantics, while the byte-identical v0 backup preserves them. Known fields with invalid or ambiguous values still block migration. The plan rechecks observed files before applying and rolls back ordinary write failures, but multiple replacements are not process-crash atomic. See [internal/migration/migration.go](../internal/migration/migration.go), [apply.go](../internal/migration/apply.go), and [migration review context](config/review-migration-and-polish.md).
 
 Local directory selection may become literal <code>inputs.paths</code> selectors
 without moving sources. The plan compares whole roots, then the original

@@ -10,6 +10,7 @@ import (
 
 	v1 "github.com/easyp-tech/easyp/internal/config/v1"
 	"github.com/easyp-tech/easyp/internal/core/path_helpers"
+	"github.com/easyp-tech/easyp/internal/rules"
 )
 
 func TestBreakingIgnorePreservesLegacyLiteralSemantics(t *testing.T) {
@@ -119,6 +120,81 @@ func TestLegacyCompatibilityMetadata(t *testing.T) {
 			assert.Len(t, cfg.Deps, tt.wantDeps)
 			require.NotEmpty(t, warnings)
 			assert.Contains(t, strings.Join(warnings, "\n"), tt.want)
+		})
+	}
+}
+
+func TestConvertPolicyFoldsCanonicalPresetsWithExactRuleParity(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		input       string
+		wantDefault string
+		wantEnable  []string
+		wantDisable []string
+	}{
+		{
+			name:        "empty stays NONE",
+			input:       "lint: {}\n",
+			wantDefault: "NONE",
+		},
+		{
+			name:        "single rule stays NONE",
+			input:       "lint: {use: [SERVICE_SUFFIX]}\n",
+			wantDefault: "NONE",
+			wantEnable:  []string{"SERVICE_SUFFIX"},
+		},
+		{
+			name:        "minimal group",
+			input:       "lint: {use: [MINIMAL]}\n",
+			wantDefault: "MINIMAL",
+		},
+		{
+			name:        "minimal plus basic",
+			input:       "lint: {use: [MINIMAL, BASIC]}\n",
+			wantDefault: "BASIC",
+		},
+		{
+			name:        "full standard",
+			input:       "lint: {use: [MINIMAL, BASIC, DEFAULT]}\n",
+			wantDefault: "STANDARD",
+		},
+		{
+			name:        "standard plus comments and unary_rpc",
+			input:       "lint: {use: [MINIMAL, BASIC, DEFAULT, COMMENTS, UNARY_RPC]}\n",
+			wantDefault: "STANDARD",
+			wantEnable:  []string{"COMMENTS", "UNARY_RPC"},
+		},
+		{
+			name:        "standard with two disabled rules and unary_rpc",
+			input:       "lint: {use: [MINIMAL, BASIC, DEFAULT, UNARY_RPC], except: [PACKAGE_DIRECTORY_MATCH, PACKAGE_SAME_DIRECTORY]}\n",
+			wantDefault: "STANDARD",
+			wantEnable:  []string{"UNARY_RPC"},
+			wantDisable: []string{"PACKAGE_DIRECTORY_MATCH", "PACKAGE_SAME_DIRECTORY"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			legacy, _, err := parseLegacy([]byte(tt.input))
+			require.NoError(t, err)
+			raw, err := convertPolicy(legacy)
+			require.NoError(t, err)
+			var p v1.Policy
+			require.NoError(t, yaml.Unmarshal(raw, &p))
+			assert.Equal(t, tt.wantDefault, p.Linters.Default)
+			assert.Equal(t, tt.wantEnable, p.Linters.Enable)
+			assert.Equal(t, tt.wantDisable, p.Linters.Disable)
+
+			actualCfg, err := p.LintConfig()
+			require.NoError(t, err)
+			actualRules, _, err := rules.New(actualCfg)
+			require.NoError(t, err)
+			expectedRules, _, err := rules.New(legacy.Lint)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, ruleNames(expectedRules), ruleNames(actualRules))
 		})
 	}
 }
