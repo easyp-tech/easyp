@@ -11,7 +11,6 @@ func TestToPascalCase(t *testing.T) {
 		"order":            "Order",
 		"order_item":       "OrderItem",
 		"order.item-line":  "OrderItemLine",
-		" order item ":     "OrderItem",
 		"_order":           "Order",
 		"OrderItem":        "OrderItem",
 		"ORDER":            "ORDER",
@@ -25,6 +24,9 @@ func TestToPascalCase(t *testing.T) {
 	for in, want := range tests {
 		assert.Equal(t, want, toPascalCase(in), "toPascalCase(%q)", in)
 	}
+
+	// Leading and trailing spaces are intentionally part of this input.
+	assert.Equal(t, "OrderItem", toPascalCase(" order item "))
 }
 
 func TestToSnakeCase(t *testing.T) {

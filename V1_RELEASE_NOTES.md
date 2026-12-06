@@ -85,7 +85,8 @@ produce a partial generator candidate.
 v1 is published from `main` by `v1.X.Y` tags as the stable release: GitHub
 Latest, the Homebrew formula (now installing `easyp` and `easyp-mcp`), Go
 `@latest` and the Docker `latest` tag. Prereleases use exact
-`v1.X.Y-nightly.YYYYMMDD.N` tags and update none of those channels. See
+<code>v1.X.Y-nightly.YYYYMMDD.N</code> tags, also update the Docker
+<code>nightly</code> tag, and update none of the stable channels. See
 [installation](README.md#installation) and [release operations](.spec/DEPLOYMENT.md).
 
 The Go module path remains `github.com/easyp-tech/easyp`: v0 and v1 share a path,

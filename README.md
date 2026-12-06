@@ -70,8 +70,10 @@ requiring v1 raises the selected version through
 
 Prerelease builds are published as `v1.X.Y-nightly.YYYYMMDD.N` tags on
 [GitHub Releases](https://github.com/easyp-tech/easyp/releases) and as
-`ghcr.io/easyp-tech/easyp:<nightly-tag>`. They are installed only by their exact
-tag and never update Homebrew, GitHub Latest or the Docker `latest` tag.
+<code>ghcr.io/easyp-tech/easyp:&lt;nightly-tag&gt;</code> and the floating
+<code>ghcr.io/easyp-tech/easyp:nightly</code> tag. Pin the exact tag for
+reproducible builds. Nightlies never update Homebrew, GitHub Latest or the
+Docker <code>latest</code> tag.
 
 ## Quick Start
 
