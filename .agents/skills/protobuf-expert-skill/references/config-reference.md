@@ -64,7 +64,7 @@ easyp mod tidy                                            # after hand edits: re
 
 ```yaml
 # protobuf.lock - GENERATED FILE, DO NOT EDIT MANUALLY
-version: 1
+version: v1
 modules:
   - source: github.com/googleapis/googleapis
     version: 03a91044136a014466d4293eb1fe91f2b02075d2
@@ -74,7 +74,7 @@ modules:
 
 | Field | Meaning |
 |---|---|
-| `version: 1` | Lock format version (integer). |
+| `version: v1` | Lock format version (string `"v1"`, matching `easyp.yaml` and `easyp.gen.yaml`). |
 | `modules[].source` | Module identity. |
 | `modules[].version` | Requested semver or the commit. |
 | `modules[].commit` | Full commit hash. |
@@ -148,7 +148,7 @@ Presets (`linters.default`):
 ```yaml
 version: v1
 
-generate:
+inputs:
   modules:                       # what to generate; empty = the local module enclosing this file
     - github.com/acme/contracts  # module identity (local or a required dependency)
     - module: github.com/googleapis/googleapis
@@ -156,13 +156,16 @@ generate:
       packages: [google.api]     # per-module package filter
   packages: [acme.orders.v1]     # global exact protobuf package filter
   paths: [proto/orders]          # global module-relative file/dir filter
-  managed:
-    enabled: true
-    disable:
-      - module: github.com/googleapis/googleapis
-    override:
-      - file_option: go_package_prefix
-        value: github.com/acme/contracts/gen/go
+
+managed:
+  # enabled: true                # auto-enabled when override is non-empty (or disable without go.package_prefix); set false to disable
+  go:
+    package_prefix: github.com/acme/contracts/gen/go   # derive go_package from protobuf package (Go-only unless managed.enabled is active; inheritable)
+  disable:
+    - module: github.com/googleapis/googleapis
+  override:
+    - file_option: go_package_prefix
+      value: github.com/acme/contracts/gen/go
 
 plugins:
   - name: go                     # protoc-gen-go from PATH; builtins: python, java, kotlin, cpp, csharp, objc, php, ruby, grpc_*
@@ -184,10 +187,6 @@ plugins:
   - command: ["go", "run", "./cmd/protoc-gen-mcp"]
     out: .
     with_imports: false          # also generate for imported files
-
-options:
-  go:
-    package_prefix: github.com/acme/contracts/gen/go   # derive go_package from the protobuf package
 ```
 
 Plugin rules:
@@ -197,8 +196,8 @@ Plugin rules:
 - `opts` values may be scalars or lists; a list repeats the option.
 
 Generation rules:
-- Dependencies are available for imports, but are generated only when listed in `generate.modules`.
-- `managed` has the same shape as in v0: `enabled`, `disable[]` selectors (`module`, `package`, `path`, `file_option`, `field_option`, `field`), and `override[]` (`file_option` or `field_option` + `value`, optionally scoped).
+- Dependencies are available for imports, but are generated only when listed in `inputs.modules`.
+- `managed` lives at top level with `enabled`, `go.package_prefix`, `disable[]` selectors (`module`, `package`, `path`, `file_option`, `field_option`, `field`), and `override[]` (`file_option` or `field_option` + `value`, optionally scoped). When `enabled` is omitted, `override` rules (or `disable` rules without `go.package_prefix`) automatically enable managed mode; set `enabled: false` to disable rules explicitly. `managed.go.package_prefix` alone activates Go-only mode without turning on defaults for other languages and inherits from ancestor `easyp.gen.yaml` files (`package_prefix: ""` blocks inheritance).
 - `easyp generate` picks the nearest ancestor `easyp.gen.yaml`. `--config FILE` selects one named profile (such as `private.easyp.gen.yaml`, exclusive with `--project`/`--all`); `--project DIR` (repeatable) selects other project directories; `--all` runs every `easyp.gen.yaml` below the working directory.
 
 ## Layouts
@@ -221,7 +220,7 @@ contracts/ (producer)            service/ (consumer)
 ├── protobuf.mod                 ├── protobuf.mod   # module github.com/acme/service
 ├── protobuf.lock                │                  # require github.com/acme/contracts v1.4.0
 ├── easyp.yaml                   ├── protobuf.lock
-└── proto/...                    └── easyp.gen.yaml # generate.modules: [github.com/acme/contracts]
+└── proto/...                    └── easyp.gen.yaml # inputs.modules: [github.com/acme/contracts]
 ```
 
 Monorepo: one `protobuf.mod` per module directory. Generators sit next to the consumers (`services/billing/easyp.gen.yaml`); run them with `easyp generate --all` or `--project services/billing`.

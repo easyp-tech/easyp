@@ -170,7 +170,7 @@ linters:
 ```yaml
 version: v1
 
-generate:
+inputs:
   paths: [proto]
 
 plugins:

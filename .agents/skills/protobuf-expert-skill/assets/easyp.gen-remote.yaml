@@ -3,12 +3,10 @@
 # Requires googleapis and grpc-gateway in protobuf.mod (see protobuf-example.mod).
 version: v1
 
-generate:
-  managed:
-    enabled: true
-    override:
-      - file_option: go_package_prefix
-        value: github.com/acme/contracts/gen/go   # change to your module
+managed:
+  override:
+    - file_option: go_package_prefix
+      value: github.com/acme/contracts/gen/go   # change to your module
 
 plugins:
   - remote: plugins.easyp.tech/protocolbuffers/go

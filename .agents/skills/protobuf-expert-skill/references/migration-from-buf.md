@@ -6,7 +6,7 @@ The EasyP v1 layout is close to buf's:
 |---|---|
 | module identity in `buf.yaml` | `protobuf.mod` (`module`, `roots`, `require`) |
 | `buf.lock` | `protobuf.lock` |
-| `buf.yaml` lint/breaking | `easyp.yaml` (`linters`, `issues`, `breaking`) |
+| `buf.yaml` lint/breaking | `easyp.yaml` (`linters`, `breaking`) |
 | `buf.gen.yaml` | `easyp.gen.yaml` |
 
 The main differences:
@@ -99,29 +99,29 @@ breaking:                             breaking:
 ```yaml
 # buf.gen.yaml (v2)                    # easyp.gen.yaml
 version: v2                            version: v1
-managed:                               generate:
-  enabled: true                          managed:
-  override:                                enabled: true
-    - file_option: go_package_prefix       override:
-      value: github.com/acme/gen/go          - file_option: go_package_prefix
-plugins:                                       value: github.com/acme/gen/go
-  - local: protoc-gen-go               plugins:
-    out: gen/go                          - name: go
-    opt: paths=source_relative             out: gen/go
-  - remote: buf.build/grpc/go:v1.6.2       opts:
-    out: gen/go                              paths: source_relative
-    opt:                                 - remote: plugins.easyp.tech/grpc/go
-      - paths=source_relative              version: v1.6.2
-      - require_unimplemented_servers=false out: gen/go
-inputs:                                    opts:
-  - directory: proto                         paths: source_relative
-                                             require_unimplemented_servers: false
+managed:                               managed:
+  enabled: true                          override:           # auto-enables managed mode
+  override:                                - file_option: go_package_prefix
+    - file_option: go_package_prefix         value: github.com/acme/gen/go
+      value: github.com/acme/gen/go    plugins:
+plugins:                                 - name: go
+  - local: protoc-gen-go                   out: gen/go
+    out: gen/go                            opts:
+    opt: paths=source_relative               paths: source_relative
+  - remote: buf.build/grpc/go:v1.6.2     - remote: plugins.easyp.tech/grpc/go
+    out: gen/go                            version: v1.6.2
+    opt:                                   out: gen/go
+      - paths=source_relative              opts:
+      - require_unimplemented_servers=false  paths: source_relative
+inputs:                                      require_unimplemented_servers: false
+  - directory: proto                   inputs:
+                                         paths: [proto]
 ```
 
 - `local: protoc-gen-X` → `name: X`. `local: ./bin/x` → `path: ./bin/x`.
 - `remote: buf.build/…:v` → an EasyP remote plus a separate `version`; or a local plugin.
 - `opt` strings → the `opts` map: `a=b` becomes `a: b`; a repeated key becomes a list.
-- `inputs` → targets come from the local module (`protobuf.mod` roots). Use `generate.paths` / `generate.packages` / `generate.modules` to narrow or add targets.
+- `inputs` → targets come from the local module (`protobuf.mod` roots) by default. Use `inputs.paths` / `inputs.packages` / `inputs.modules` to narrow or add targets.
 
 ## Dependency management differences
 

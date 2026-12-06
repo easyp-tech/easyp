@@ -46,7 +46,7 @@ func NewRemotePluginExecutor(logger logger.Logger) *RemotePluginExecutor {
 
 // Execute executes a remote plugin via gRPC
 func (e *RemotePluginExecutor) Execute(ctx context.Context, plugin Info, request *pluginpb.CodeGeneratorRequest) (*pluginpb.CodeGeneratorResponse, error) {
-	// Парсим URL плагина для извлечения хоста и информации о плагине
+	// Parse plugin URL to extract host, plugin name, and version.
 	host, pluginName, version, err := e.parsePluginURL(plugin.Source)
 	if err != nil {
 		return nil, fmt.Errorf("parse plugin URL %s: %w", plugin.Source, err)
@@ -100,13 +100,13 @@ func (e *RemotePluginExecutor) Execute(ctx context.Context, plugin Info, request
 		}
 	}()
 
-	// Создаем gRPC клиент
+	// Create gRPC client.
 	client := plugingeneratorv1.NewGeneratorAPIClient(conn)
 
-	// Формируем информацию о плагине в формате "name:version"
+	// Build plugin identifier in "name:version" format.
 	pluginInfo := fmt.Sprintf("%s:%s", pluginName, version)
 
-	// Подготавливаем параметры плагина
+	// Prepare plugin options.
 	if parameter, ok := flattenOptions(plugin.Options); ok {
 		request.Parameter = proto.String(parameter)
 	}
