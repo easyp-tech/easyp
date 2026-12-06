@@ -128,7 +128,7 @@ func (p *Plan) finalizeOutputs(cfg legacyConfig, selection migrationSelections, 
 		}
 		return nil
 	}
-	content, err := yaml.Marshal(v1.Lock{Version: 1, Modules: []v1.LockedModule{}})
+	content, err := yaml.Marshal(v1.Lock{Version: "v1", Modules: []v1.LockedModule{}})
 	if err != nil {
 		return fmt.Errorf("Marshal: %w", err)
 	}

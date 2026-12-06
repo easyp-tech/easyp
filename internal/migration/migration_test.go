@@ -269,7 +269,7 @@ func TestNativeNoOpValidation(t *testing.T) {
 		{name: "bad_plugin", gen: "version: v1\nplugins: [{name: go}]\n", wantError: true},
 		{name: "unknown_preset", policy: "version: v1\nlinters: {default: MADE_UP}\n", wantError: true},
 		{name: "missing_lock", manifest: "module example.com/acme/api\nrequire example.com/acme/dep v2.0.0\n", wantError: true},
-		{name: "mismatched_lock", manifest: "module example.com/acme/api\nrequire example.com/acme/dep v2.0.0\n", lock: "version: 1\nmodules:\n  - {source: example.com/acme/dep, version: v1.0.0, commit: '" + testCommit + "', hash: '" + testHash + "'}\n", wantError: true},
+		{name: "mismatched_lock", manifest: "module example.com/acme/api\nrequire example.com/acme/dep v2.0.0\n", lock: "version: v1\nmodules:\n  - {source: example.com/acme/dep, version: v1.0.0, commit: '" + testCommit + "', hash: '" + testHash + "'}\n", wantError: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

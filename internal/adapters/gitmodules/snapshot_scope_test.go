@@ -22,7 +22,7 @@ func TestNativeSnapshotOmitsUnrelatedFiles(t *testing.T) {
 	cache := New(t.TempDir())
 	fetched, err := cache.Fetch(t.Context(), repository, "")
 	require.NoError(t, err)
-	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 	installed, _, err := cache.Cached(fetched.Lock)
 	require.NoError(t, err)
 	files, err := snapshotV1Files(installed)

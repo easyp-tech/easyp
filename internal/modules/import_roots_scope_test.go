@@ -30,7 +30,7 @@ func TestUnchangedPinRetainsOmittedDefaultRoots(t *testing.T) {
 			cache := gitmodules.New(t.TempDir())
 			fetched, err := cache.Fetch(t.Context(), repository, commit)
 			require.NoError(t, err)
-			writeRootScopeLock(t, root, v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}})
+			writeRootScopeLock(t, root, v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}})
 			before, err := modules.EnsureFrozenSources(t.Context(), root, cache)
 			require.NoError(t, err)
 			beforeNames, err := before.FileModules()

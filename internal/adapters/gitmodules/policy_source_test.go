@@ -23,7 +23,7 @@ func TestPinnedPolicySourceReadsArbitraryConfigNames(t *testing.T) {
 	cache := New(t.TempDir())
 	fetched, err := cache.Fetch(t.Context(), repository, "")
 	require.NoError(t, err)
-	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 	files := cache.PolicyFiles(fetched.Lock, ".")
 	got, err := files.Read(t.Context(), "alias/base.rules")
 	require.NoError(t, err)
@@ -40,7 +40,7 @@ func TestPinnedPolicySourceMissingObjectsIsReadOnlyAndDownloadRepairs(t *testing
 	cache := New(t.TempDir())
 	fetched, err := cache.Fetch(t.Context(), repository, "")
 	require.NoError(t, err)
-	lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}
+	lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}
 	require.NoError(t, cache.Install(t.Context(), lock))
 	require.NoError(t, os.RemoveAll(filepath.Join(cache.root, "objects")))
 	_, err = cache.PolicyFiles(fetched.Lock, ".").Read(t.Context(), "base.rules")
@@ -59,7 +59,7 @@ func TestPinnedPolicySourceRejectsTamperedObject(t *testing.T) {
 	cache := New(t.TempDir())
 	fetched, err := cache.Fetch(t.Context(), repository, "")
 	require.NoError(t, err)
-	lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}
+	lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}
 	require.NoError(t, cache.Install(t.Context(), lock))
 	hash := strings.TrimSpace(runTestGit(t, repository, "rev-parse", "HEAD:base.rules"))
 	objectRepository := filepath.Join(cache.root, "objects", v1CacheSourceKey(repository))
@@ -108,7 +108,7 @@ func TestExplicitDownloadRepairsMissingPolicyBlob(t *testing.T) {
 	cache := New(t.TempDir())
 	fetched, err := cache.Fetch(t.Context(), repository, "")
 	require.NoError(t, err)
-	lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}
+	lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}
 	require.NoError(t, cache.Install(t.Context(), lock))
 	objectRepository := filepath.Join(cache.root, "objects", v1CacheSourceKey(repository))
 	policyTestLooseObjects(t, objectRepository)
@@ -128,7 +128,7 @@ func TestNativeCacheRemainsUsableOfflineWithoutUnselectedPolicyObjects(t *testin
 	cache := New(t.TempDir())
 	fetched, err := cache.Fetch(t.Context(), repository, "")
 	require.NoError(t, err)
-	lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}
+	lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}
 	require.NoError(t, cache.Install(t.Context(), lock))
 	require.NoError(t, os.RemoveAll(filepath.Join(cache.root, "objects")))
 	require.NoError(t, os.Rename(repository, repository+"-offline"))

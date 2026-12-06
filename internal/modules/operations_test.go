@@ -32,7 +32,7 @@ func TestTidyPreservesFilesOnDependencyFailure(t *testing.T) {
 			root := t.TempDir()
 			original := []byte("module example.com/app\nrequire example.com/dep v1.0.0 // keep\n")
 			require.NoError(t, os.WriteFile(filepath.Join(root, v1.ModuleFile), original, 0o600))
-			lock := []byte("version: 1\nmodules: []\n")
+			lock := []byte("version: v1\nmodules: []\n")
 			require.NoError(t, os.WriteFile(filepath.Join(root, v1.LockFile), lock, 0o600))
 			repository := &fakeRepository{fetchErr: tt.fetchErr, installErr: tt.installErr, cachedErr: tt.cachedErr}
 
@@ -68,7 +68,7 @@ func TestTidyPreservesFilesOnReachableImportFailure(t *testing.T) {
 			for _, existingLock := range []bool{false, true} {
 				root, dependency := t.TempDir(), t.TempDir()
 				original := "module example.com/app\nrequire example.com/dep v1.0.0 // keep\n"
-				lock := "# keep existing lock\nversion: 1\nmodules: []\n"
+				lock := "# keep existing lock\nversion: v1\nmodules: []\n"
 				writeV1GenerateFixture(t, root, v1.ModuleFile, original)
 				if existingLock {
 					writeV1GenerateFixture(t, root, v1.LockFile, lock)
@@ -139,7 +139,7 @@ func TestAugmentManifestClassifiesTransitiveImports(t *testing.T) {
 			writeV1GenerateFixture(t, dependency, "proto/dep.proto", "syntax = \"proto3\";")
 			original := []byte("module example.com/app // keep\n")
 			module := v1.Module{Name: "example.com/app", Roots: []string{"."}}
-			lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{{Source: "example.com/dep", Version: "v1.0.0"}}}
+			lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{{Source: "example.com/dep", Version: "v1.0.0"}}}
 			repository := &fakeRepository{directory: dependency, module: v1.Module{Name: "example.com/dep", Roots: []string{"proto"}}}
 
 			updated, err := augmentV1ManifestRequirements(original, root, module, lock, repository)
@@ -199,8 +199,8 @@ func TestDownloadRejectsStaleLockBeforeInstallation(t *testing.T) {
 		name string
 		lock string
 	}{
-		{name: "missing requirement", lock: "version: 1\nmodules: []\n"},
-		{name: "older version", lock: "version: 1\nmodules:\n  - source: example.com/dep\n    version: v1.0.0\n    commit: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    hash: h1:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\n"},
+		{name: "missing requirement", lock: "version: v1\nmodules: []\n"},
+		{name: "older version", lock: "version: v1\nmodules:\n  - source: example.com/dep\n    version: v1.0.0\n    commit: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    hash: h1:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\n"},
 	}
 	for _, tt := range tests {
 		tt := tt

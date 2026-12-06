@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/easyp-tech/easyp/internal/config/v1"
 	"github.com/easyp-tech/easyp/internal/modules"
 )
 
@@ -19,6 +20,6 @@ func TestEmptyHistoricalLockGetsNativeLock(t *testing.T) {
 	require.NoError(t, plan.Apply())
 	lock, err := modules.ReadLock(filepath.Join(root, "protobuf.lock"))
 	require.NoError(t, err)
-	require.Equal(t, 1, lock.Version)
+	require.Equal(t, v1.LockVersion, lock.Version)
 	require.Empty(t, lock.Modules)
 }

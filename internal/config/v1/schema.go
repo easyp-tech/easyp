@@ -193,7 +193,7 @@ func documents() map[string]*schema {
 
 	lock := fromType(reflect.TypeFor[Lock]())
 	lock.Required = []string{"version"}
-	lock.Properties["version"] = &schema{Type: "integer", Const: 1}
+	lock.Properties["version"] = &schema{Type: "string", Const: "v1"}
 	entry := lock.Properties["modules"].Items
 	entry.Required = []string{"source", "version", "commit", "hash"}
 	entry.Properties["source"].MinLength = 1

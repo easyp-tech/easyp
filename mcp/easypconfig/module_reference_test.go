@@ -68,8 +68,8 @@ func TestLockReferenceUsesActualSchemaAndValidExamples(t *testing.T) {
 	assert.Equal(t, "string", field.Fields[0].Type)
 	version, err := Describe(DescribeInput{File: v1.LockFile, Path: "version"})
 	require.NoError(t, err)
-	assert.Equal(t, "integer", version.Fields[0].Type)
-	assert.Equal(t, float64(1), version.Schema["const"])
+	assert.Equal(t, "string", version.Fields[0].Type)
+	assert.Equal(t, v1.LockVersion, version.Schema["const"])
 }
 
 func TestModuleReferenceSelectionAndFlags(t *testing.T) {

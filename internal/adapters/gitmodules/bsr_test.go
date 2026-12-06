@@ -81,7 +81,7 @@ func TestFetchBSRDependencies(t *testing.T) {
 				assert.Equal(t, backend.calls[i], binding.Dependency)
 				assert.Equal(t, backend.git, binding.Git)
 			}
-			assert.NoError(t, (v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}).Validate())
+			assert.NoError(t, (v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}).Validate())
 		})
 	}
 }
@@ -168,7 +168,7 @@ func TestFetchMigrationBSRBindings(t *testing.T) {
 			require.Len(t, fetched.Lock.BSR, 1)
 			assert.Equal(t, "buf.build/googleapis/googleapis", fetched.Lock.BSR[0].Dependency.Module)
 			assert.Equal(t, backend.git, fetched.Lock.BSR[0].Git)
-			assert.NoError(t, (v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}).Validate())
+			assert.NoError(t, (v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}).Validate())
 		})
 	}
 }
@@ -196,7 +196,7 @@ func TestCachedBSRBindings(t *testing.T) {
 			cache := NewWithBSRResolver(t.TempDir(), backend)
 			fetched, err := cache.Fetch(t.Context(), remote, "v1.0.0")
 			require.NoError(t, err)
-			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 			entry := fetched.Lock
 			entry.BSR = slices.Clone(entry.BSR)
 			switch tt.change {

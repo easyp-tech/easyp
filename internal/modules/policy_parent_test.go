@@ -50,7 +50,7 @@ func parentPolicyPin(name, version string) v1.LockedModule {
 }
 func parentPolicyLock(t *testing.T, root string, entries ...v1.LockedModule) {
 	t.Helper()
-	raw, err := yaml.Marshal(v1.Lock{Version: 1, Modules: entries})
+	raw, err := yaml.Marshal(v1.Lock{Version: "v1", Modules: entries})
 	require.NoError(t, err)
 	parentPolicyWrite(t, filepath.Join(root, v1.LockFile), string(raw))
 }

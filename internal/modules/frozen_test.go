@@ -23,14 +23,14 @@ func TestEnsureFrozenSourcesPreflight(t *testing.T) {
 		lock     string
 		wantErr  string
 	}{
-		{name: "missing_manifest", lock: "version: 1\nmodules: []\n", wantErr: "protobuf.mod"},
-		{name: "legacy_manifest", manifest: "direct (\nexample.com/a v1.0.0\n)\n", lock: "version: 1\nmodules: []\n", wantErr: "legacy"},
+		{name: "missing_manifest", lock: "version: v1\nmodules: []\n", wantErr: "protobuf.mod"},
+		{name: "legacy_manifest", manifest: "direct (\nexample.com/a v1.0.0\n)\n", lock: "version: v1\nmodules: []\n", wantErr: "legacy"},
 		{name: "missing_empty_lock", manifest: "module example.com/app\n", wantErr: "run easyp mod tidy without --frozen"},
 		{name: "malformed_empty_lock", manifest: "module example.com/app\n", lock: "version: 99\n", wantErr: "unsupported protobuf.lock"},
-		{name: "empty_lock", manifest: "module example.com/app\n", lock: "version: 1\nmodules: []\n"},
+		{name: "empty_lock", manifest: "module example.com/app\n", lock: "version: v1\nmodules: []\n"},
 		{name: "unreachable_replace_before_lock", manifest: "module example.com/app\nreplace example.com/unused => ./missing\n", lock: "invalid yaml: [", wantErr: "replace"},
-		{name: "required_replace_before_cache", manifest: "module example.com/app\nrequire example.com/a v1.0.0\nreplace example.com/a => ./missing\n", lock: "version: 1\nmodules: []\n", wantErr: "replace"},
-		{name: "missing_direct_requirement", manifest: "module example.com/app\nrequire example.com/a v1.0.0\n", lock: "version: 1\nmodules: []\n", wantErr: "does not satisfy example.com/a"},
+		{name: "required_replace_before_cache", manifest: "module example.com/app\nrequire example.com/a v1.0.0\nreplace example.com/a => ./missing\n", lock: "version: v1\nmodules: []\n", wantErr: "replace"},
+		{name: "missing_direct_requirement", manifest: "module example.com/app\nrequire example.com/a v1.0.0\n", lock: "version: v1\nmodules: []\n", wantErr: "does not satisfy example.com/a"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -97,7 +97,7 @@ func TestEnsureFrozenSourcesGraph(t *testing.T) {
 			root := t.TempDir()
 			manifest := "// retain comments\nmodule example.com/app\nrequire example.com/a " + tt.requirement + "\n"
 			writeV1GenerateFixture(t, root, v1.ModuleFile, manifest)
-			lock := v1.Lock{Version: 1}
+			lock := v1.Lock{Version: "v1"}
 			cache := &frozenTestRepository{modules: make(map[string]v1.Module), directories: make(map[string]string)}
 			var wantRoots SourceRoots
 			for _, name := range tt.locked {
@@ -149,7 +149,7 @@ func TestEnsureFrozenSourcesStaleEmptyGraph(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	writeV1GenerateFixture(t, root, v1.ModuleFile, "module example.com/app\n")
-	lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{{Source: "example.com/stale", Version: "v1.0.0", Commit: versionlessCommitA, Hash: versionlessHash}}}
+	lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{{Source: "example.com/stale", Version: "v1.0.0", Commit: versionlessCommitA, Hash: versionlessHash}}}
 	raw, err := yaml.Marshal(lock)
 	require.NoError(t, err)
 	writeV1GenerateFixture(t, root, v1.LockFile, string(raw))
@@ -168,7 +168,7 @@ func TestEnsureFrozenSourcesCacheErrors(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
 			writeV1GenerateFixture(t, root, v1.ModuleFile, "module example.com/app\nrequire example.com/a v1.0.0\n")
-			lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{{Source: "example.com/a", Version: "v1.0.0", Commit: versionlessCommitA, Hash: versionlessHash}}}
+			lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{{Source: "example.com/a", Version: "v1.0.0", Commit: versionlessCommitA, Hash: versionlessHash}}}
 			raw, err := yaml.Marshal(lock)
 			require.NoError(t, err)
 			writeV1GenerateFixture(t, root, v1.LockFile, string(raw))

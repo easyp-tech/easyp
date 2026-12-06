@@ -40,7 +40,7 @@ func TestMajorGitLayouts(t *testing.T) {
 				require.Equal(t, source, fetched.Module.Name)
 				require.Equal(t, commit, fetched.Lock.Commit)
 				require.Equal(t, []string{filepath.Join(tt.physical, "proto")}, fetched.Module.Roots)
-				lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}
+				lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}
 				require.NoError(t, cache.Install(t.Context(), lock))
 				_, module, err := cache.Cached(fetched.Lock)
 				require.NoError(t, err)

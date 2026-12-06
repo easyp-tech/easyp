@@ -135,14 +135,14 @@ Defined in <code>internal/config/v1/lock.go</code>:
 
 | Type / field | Go type | YAML key |
 |--------------|---------|----------|
-| <code>Lock.Version</code> | <code>int</code> | <code>version</code> |
+| <code>Lock.Version</code> | <code>string</code> | <code>version</code> |
 | <code>Lock.Modules</code> | <code>[]LockedModule</code> | <code>modules</code> |
 | <code>LockedModule.Source</code> | <code>string</code> | <code>source</code> |
 | <code>LockedModule.Version</code> | <code>string</code> | <code>version</code> |
 | <code>LockedModule.Commit</code> | <code>string</code> | <code>commit</code> |
 | <code>LockedModule.Hash</code> | <code>string</code> | <code>hash</code> |
 
-<code>protobuf.lock</code> is one strict YAML document with numeric <code>version: 1</code>. Every locked source is unique. <code>Version</code> must be a semantic version or a full Git commit; <code>Commit</code> is a 40- or 64-character hexadecimal ID. A commit-valued version must equal <code>Commit</code> ignoring case. <code>Hash</code> is <code>h1:</code> plus a base64-encoded 32-byte digest. Parsing validates the document; installation verifies the actual Git-backed contents against it. A legacy <code>easyp.lock</code> is a different format and must be migrated with integrity verification, not renamed.
+<code>protobuf.lock</code> is one strict YAML document with <code>version: v1</code>. Every locked source is unique. <code>Version</code> must be a semantic version or a full Git commit; <code>Commit</code> is a 40- or 64-character hexadecimal ID. A commit-valued version must equal <code>Commit</code> ignoring case. <code>Hash</code> is <code>h1:</code> plus a base64-encoded 32-byte digest. Parsing validates the document; installation verifies the actual Git-backed contents against it. A legacy <code>easyp.lock</code> is a different format and must be migrated with integrity verification, not renamed.
 
 ### Resolved Metadata and Source Ownership
 

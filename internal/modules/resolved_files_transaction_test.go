@@ -216,12 +216,12 @@ func TestResolvedWriterPreservesMetadataAliasesAndModes(t *testing.T) {
 	original := []byte("module example.test/consumer\n")
 	require.NoError(t, os.Mkdir(filepath.Join(root, "metadata"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "metadata/mod"), original, 0o600))
-	require.NoError(t, os.WriteFile(filepath.Join(root, "metadata/lock"), []byte("version: 1\nmodules: []\n"), 0o640))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "metadata/lock"), []byte("version: v1\nmodules: []\n"), 0o640))
 	require.NoError(t, os.Symlink("metadata/mod", filepath.Join(root, v1.ModuleFile)))
 	require.NoError(t, os.Symlink("metadata/lock", filepath.Join(root, v1.LockFile)))
 	updated := []byte("module example.test/consumer // keep\n")
 
-	err := writeV1ResolvedFiles(root, original, updated, v1.Lock{Version: 1})
+	err := writeV1ResolvedFiles(root, original, updated, v1.Lock{Version: "v1"})
 
 	require.NoError(t, err)
 	for _, name := range []string{v1.ModuleFile, v1.LockFile} {
@@ -249,7 +249,7 @@ func TestResolvedWriterRejectsChangedOriginalManifest(t *testing.T) {
 	concurrent := []byte("module example.test/concurrent\n")
 	require.NoError(t, os.WriteFile(filepath.Join(root, v1.ModuleFile), concurrent, 0o600))
 
-	err := writeV1ResolvedFiles(root, original, original, v1.Lock{Version: 1})
+	err := writeV1ResolvedFiles(root, original, original, v1.Lock{Version: "v1"})
 
 	require.ErrorIs(t, err, sourceview.ErrChanged)
 	assert.NoFileExists(t, filepath.Join(root, v1.LockFile))

@@ -92,7 +92,7 @@ func TestGenerateExplicitConfigPreservesSourceAndOutputPaths(t *testing.T) {
 			}
 			lock, err := os.ReadFile(filepath.Join(root, v1.LockFile))
 			require.NoError(t, err)
-			require.Equal(t, "version: 1\nmodules: []\n", string(lock))
+			require.Equal(t, "version: v1\nmodules: []\n", string(lock))
 		})
 	}
 }
@@ -249,7 +249,7 @@ func explicitGenerateFixture(t *testing.T) string {
 	require.NoError(t, err)
 	require.NoError(t, os.Mkdir(filepath.Join(root, ".git"), 0o755))
 	writeV1GenerateFixture(t, root, v1.ModuleFile, "module example.test/app\nroots proto\n")
-	writeV1GenerateFixture(t, root, v1.LockFile, "version: 1\nmodules: []\n")
+	writeV1GenerateFixture(t, root, v1.LockFile, "version: v1\nmodules: []\n")
 	writeV1GenerateFixture(t, root, "proto/item.proto", "syntax = \"proto3\"; package private.v1; message Item { string id = 1; }\n")
 	return root
 }

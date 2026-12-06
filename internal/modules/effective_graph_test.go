@@ -42,7 +42,7 @@ func TestEffectiveGraphRemoteRequirements(t *testing.T) {
 			var lock []byte
 			if tt.pin != nil {
 				var err error
-				lock, err = yaml.Marshal(v1.Lock{Version: 1, Modules: []v1.LockedModule{*tt.pin}})
+				lock, err = yaml.Marshal(v1.Lock{Version: "v1", Modules: []v1.LockedModule{*tt.pin}})
 				require.NoError(t, err)
 				require.NoError(t, os.WriteFile(filepath.Join(root, v1.LockFile), lock, 0o600))
 			}

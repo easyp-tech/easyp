@@ -58,7 +58,7 @@ func TestBufExcludesSnapshotAcrossCacheOperations(t *testing.T) {
 			delete(files, test.root+"/preview/schema.proto")
 			delete(files, test.root+"/preview/malformed.proto")
 			assert.Equal(t, snapshotTestHash(t, files), fetched.Lock.Hash)
-			lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}
+			lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}
 
 			for _, operation := range []struct {
 				name  string
@@ -120,8 +120,8 @@ func TestBufExcludedFileChangePreservesSnapshotHash(t *testing.T) {
 	assert.NotEqual(t, first.Lock.Commit, second.Lock.Commit)
 	assert.Equal(t, first.Lock.Hash, second.Lock.Hash)
 	assert.Equal(t, first.Module, second.Module)
-	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{first.Lock}}))
-	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{second.Lock}}))
+	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{first.Lock}}))
+	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{second.Lock}}))
 	firstFiles, err := cache.SourceFiles(first.Lock)
 	require.NoError(t, err)
 	secondFiles, err := cache.SourceFiles(second.Lock)
@@ -146,7 +146,7 @@ func TestSnapshotWithoutProducerMetadataAcrossCacheOperations(t *testing.T) {
 	assert.Equal(t, snapshotTestHash(t, files), fetched.Lock.Hash)
 
 	cold := New(t.TempDir())
-	lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}
+	lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}
 	require.NoError(t, cold.Install(t.Context(), lock))
 	installed, module, err := (&Cache{root: cold.root}).Cached(fetched.Lock)
 	require.NoError(t, err)
