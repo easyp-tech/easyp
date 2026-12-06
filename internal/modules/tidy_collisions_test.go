@@ -53,7 +53,7 @@ func TestTidyDuplicateImportClosure(t *testing.T) {
 				beforeProducer := importRootsRead(t, fixture.producer, "api/service/v1/service.proto")
 				beforeCommon := importRootsRead(t, fixture.common, "proto/common/v1/types.proto")
 				// Even invalid/old lock bytes must remain untouched in replacement mode.
-				const localLock = "version: 1\nmodules: []\n# local developer lock\n"
+				const localLock = "version: v1\nmodules: []\n# local developer lock\n"
 				if mode == "local replace" {
 					importRootsWrite(t, fixture.consumer, v1.LockFile, localLock)
 				}
@@ -272,7 +272,7 @@ func TestTidyDuplicateComparisonRechecksInputs(t *testing.T) {
 					}
 					manifest = strings.Replace(manifest, "replace "+remote+" => "+remote+"\n", "", 1)
 					importRootsWrite(t, fixture.consumer, v1.ModuleFile, manifest)
-					importRootsWrite(t, fixture.consumer, v1.LockFile, "version: 1\nmodules: []\n")
+					importRootsWrite(t, fixture.consumer, v1.LockFile, "version: v1\nmodules: []\n")
 				}
 				require.NoError(t, modules.Tidy(t.Context(), fixture.consumer, fixture.cache))
 				manifest, lock := importRootsRead(t, fixture.consumer, v1.ModuleFile), importRootsRead(t, fixture.consumer, v1.LockFile)

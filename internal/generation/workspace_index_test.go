@@ -62,7 +62,7 @@ func TestModuleSelectionKeepsUnusedIndexLazy(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	writeV1GenerateFixture(t, root, v1.ModuleFile, "module example.test/consumer\n")
-	writeV1GenerateFixture(t, root, v1.LockFile, "version: 1\nmodules: []\n")
+	writeV1GenerateFixture(t, root, v1.LockFile, "version: v1\nmodules: []\n")
 	writeV1GenerateFixture(t, root, "unrelated/"+v1.ModuleFile, "module example.test/broken\nunknown directive\n")
 
 	selected, err := resolveV1GenerationModule(t.Context(), nil, root, root, v1ModuleSelection{directory: root}, false)
@@ -77,7 +77,7 @@ func TestModuleSelectionKeepsUnusedIndexLazy(t *testing.T) {
 
 	external := t.TempDir()
 	writeV1GenerateFixture(t, external, v1.ModuleFile, "module example.test/external\n")
-	writeV1GenerateFixture(t, external, v1.LockFile, "version: 1\nmodules: []\n")
+	writeV1GenerateFixture(t, external, v1.LockFile, "version: v1\nmodules: []\n")
 	for _, frozen := range []bool{false, true} {
 		selected, err = resolveV1GenerationModule(t.Context(), nil, root, external, v1ModuleSelection{directory: external}, frozen)
 		require.NoError(t, err)
@@ -104,7 +104,7 @@ func TestRunIndexesWorkspaceDeclarationsOnce(t *testing.T) {
 			root, snapshot := t.TempDir(), t.TempDir()
 			const dependency = "example.test/shared"
 			writeV1GenerateFixture(t, root, v1.ModuleFile, "module example.test/consumer\n")
-			writeV1GenerateFixture(t, root, v1.LockFile, "version: 1\nmodules: []\n")
+			writeV1GenerateFixture(t, root, v1.LockFile, "version: v1\nmodules: []\n")
 			writeV1GenerateFixture(t, root, v1.GenerateFile, "version: v1\ninputs:\n  modules: [example.test/a, example.test/b, example.test/a]\n  packages: [a.v1, b.v1]\n")
 			for _, name := range []string{"a", "b"} {
 				manifest := "module example.test/" + name + "\nroots proto\n"
@@ -112,11 +112,11 @@ func TestRunIndexesWorkspaceDeclarationsOnce(t *testing.T) {
 					manifest += "require " + dependency + " v1.0.0\n"
 				}
 				writeV1GenerateFixture(t, root, name+"/"+v1.ModuleFile, manifest)
-				writeV1GenerateFixture(t, root, name+"/"+v1.LockFile, "version: 1\nmodules: []\n")
+				writeV1GenerateFixture(t, root, name+"/"+v1.LockFile, "version: v1\nmodules: []\n")
 				writeV1GenerateFixture(t, root, name+"/proto/"+name+".proto", "syntax = \"proto3\"; package "+name+".v1; message Item {}\n")
 			}
 			entry := v1.LockedModule{Source: dependency, Version: "v1.0.0", Commit: strings.Repeat("a", 40), Hash: "h1:" + strings.Repeat("A", 43) + "="}
-			require.NoError(t, writeTestLock(filepath.Join(root, "a"), v1.Lock{Version: 1, Modules: []v1.LockedModule{entry}}))
+			require.NoError(t, writeTestLock(filepath.Join(root, "a"), v1.Lock{Version: "v1", Modules: []v1.LockedModule{entry}}))
 			writeV1GenerateFixture(t, snapshot, v1.ModuleFile, "module "+dependency+"\n")
 			writeV1GenerateFixture(t, snapshot, "shared.proto", "syntax = \"proto3\"; package shared; message Shared {}\n")
 			writeV1GenerateFixture(t, root, "unused/"+v1.ModuleFile, "module example.test/unused\n")
@@ -238,7 +238,7 @@ func TestRunWorkspaceIndexKeepsConsumerLocksIndependent(t *testing.T) {
 				writeV1GenerateFixture(t, directory, v1.ModuleFile, "module example.test/"+project+"\nrequire "+dependency+" "+version+"\n")
 				writeV1GenerateFixture(t, directory, v1.GenerateFile, "version: v1\ninputs:\n  modules: ["+dependency+"]\n")
 				entry := v1.LockedModule{Source: dependency, Version: version, Commit: strings.Repeat(fmt.Sprint(i+1), 40), Hash: "h1:" + strings.Repeat("A", 43) + "="}
-				require.NoError(t, writeTestLock(directory, v1.Lock{Version: 1, Modules: []v1.LockedModule{entry}}))
+				require.NoError(t, writeTestLock(directory, v1.Lock{Version: "v1", Modules: []v1.LockedModule{entry}}))
 				var err error
 				locks[project], err = os.ReadFile(filepath.Join(directory, v1.LockFile))
 				require.NoError(t, err)

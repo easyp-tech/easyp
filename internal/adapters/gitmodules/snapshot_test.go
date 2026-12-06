@@ -41,7 +41,7 @@ func TestFreshSnapshotMaterializesLogicalAliases(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(fetched.Lock.Hash, "h1:"), fetched.Lock.Hash)
 	assert.Equal(t, []string{"proto"}, fetched.Module.Roots)
-	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 	installed, _, err := cache.Cached(fetched.Lock)
 	require.NoError(t, err)
 	data, err := os.ReadFile(filepath.Join(installed, "proto/file.proto"))
@@ -79,7 +79,7 @@ func TestSnapshotIgnoresCheckoutTransformations(t *testing.T) {
 	fresh, err := cache.Fetch(t.Context(), repository, commit)
 	require.NoError(t, err)
 	assert.Equal(t, migrationTestHash(t, map[string]string{"file.proto": "syntax = \"proto3\";\n"}), fresh.Lock.Hash)
-	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fresh.Lock}}))
+	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fresh.Lock}}))
 }
 
 func TestSnapshotSelectedAliasesAreBounded(t *testing.T) {
@@ -194,7 +194,7 @@ func TestSnapshotBufWorkspaceUsesLogicalDirectoryAlias(t *testing.T) {
 	fetched, err := cache.Fetch(t.Context(), repository, "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"alias"}, fetched.Module.Roots)
-	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 	installed, _, err := cache.Cached(fetched.Lock)
 	require.NoError(t, err)
 	bytes, err := os.ReadFile(filepath.Join(installed, "alias/file.proto"))
@@ -216,7 +216,7 @@ func TestSnapshotInstallLeavesObsoleteDirectoriesUntouched(t *testing.T) {
 	require.NoError(t, os.MkdirAll(obsolete, 0o755))
 	sentinel := filepath.Join(obsolete, "foreign")
 	require.NoError(t, os.WriteFile(sentinel, []byte("keep"), 0o600))
-	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 	installed, _, err := cache.Cached(fetched.Lock)
 	require.NoError(t, err)
 	assert.NotEqual(t, obsolete, installed)
@@ -226,8 +226,8 @@ func TestSnapshotInstallLeavesObsoleteDirectoriesUntouched(t *testing.T) {
 	other := fetched.Lock
 	other.Hash = migrationTestHash(t, map[string]string{"file.proto": "changed"})
 	assert.NotEqual(t, installed, v1ModuleCachePath(cache.root, other))
-	require.ErrorContains(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{other}}), "hash mismatch")
-	require.NoError(t, cache.VerifyCached(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+	require.ErrorContains(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{other}}), "hash mismatch")
+	require.NoError(t, cache.VerifyCached(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 }
 
 func TestSnapshotNeverRunsCheckoutFilters(t *testing.T) {
@@ -246,7 +246,7 @@ func TestSnapshotNeverRunsCheckoutFilters(t *testing.T) {
 	fetched, err := cache.Fetch(t.Context(), repository, "")
 	require.NoError(t, err)
 	assert.Equal(t, migrationTestHash(t, map[string]string{"file.proto": files["file.proto"]}), fetched.Lock.Hash)
-	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 }
 
 func TestSnapshotHashIncludesMaterializedLogicalFileAlias(t *testing.T) {
@@ -269,7 +269,7 @@ func TestSnapshotHashIncludesMaterializedLogicalFileAlias(t *testing.T) {
 	require.NoError(t, err)
 	files["proto/alias.proto"] = files["physical/file.proto"]
 	assert.Equal(t, migrationTestHash(t, files), fetched.Lock.Hash)
-	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 	installed, _, err := cache.Cached(fetched.Lock)
 	require.NoError(t, err)
 	actual, err := hashSnapshotV1Files(installed)
@@ -297,7 +297,7 @@ func TestSnapshotCachedPolicyResolvesCustomAliases(t *testing.T) {
 			cache := &Cache{root: t.TempDir()}
 			fetched, err := cache.Fetch(t.Context(), repository, "")
 			require.NoError(t, err)
-			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 			installed, _, err := cache.Cached(fetched.Lock)
 			require.NoError(t, err)
 			consumer := t.TempDir()
@@ -333,7 +333,7 @@ func TestSnapshotReferencedPolicyAliasMustResolve(t *testing.T) {
 			cache := &Cache{root: t.TempDir()}
 			fetched, err := cache.Fetch(t.Context(), repository, "")
 			require.NoError(t, err)
-			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 			installed, _, err := cache.Cached(fetched.Lock)
 			require.NoError(t, err)
 			raw := []byte("version: v1\nlinters:\n  extends: ./base.yaml\n")
@@ -381,7 +381,7 @@ func TestSnapshotRemoteCustomPolicyAliasesWithoutRootPolicy(t *testing.T) {
 			cache := &Cache{root: t.TempDir()}
 			fetched, err := cache.Fetch(t.Context(), repository, "")
 			require.NoError(t, err)
-			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 			installed, _, err := cache.Cached(fetched.Lock)
 			require.NoError(t, err)
 			consumer := t.TempDir()

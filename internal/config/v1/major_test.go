@@ -58,7 +58,7 @@ func TestMajorLock(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			require.Error(t, (Lock{Version: 1, Modules: []LockedModule{{Source: tt.source, Version: tt.version, Commit: strings.Repeat("a", 40), Hash: "h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}}}).Validate())
+			require.Error(t, (Lock{Version: "v1", Modules: []LockedModule{{Source: tt.source, Version: tt.version, Commit: strings.Repeat("a", 40), Hash: "h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}}}).Validate())
 		})
 	}
 }

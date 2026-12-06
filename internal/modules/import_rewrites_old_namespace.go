@@ -20,7 +20,7 @@ type tidyOldNamespace struct {
 }
 
 func (view *tidySourceView) captureOldNamespace(ctx context.Context, repository Repository, entry v1.LockedModule) (map[string]bool, error) {
-	previous := v1.Lock{Version: 1, Modules: []v1.LockedModule{entry}}
+	previous := v1.Lock{Version: "v1", Modules: []v1.LockedModule{entry}}
 	err := repository.Install(ctx, previous)
 	if err != nil {
 		return nil, fmt.Errorf("Install: %w", err)

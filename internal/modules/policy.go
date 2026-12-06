@@ -68,7 +68,7 @@ func ResolvePolicyGraphAt(ctx context.Context, moduleDir string, cache Cache, fr
 		return nil, fmt.Errorf("ReadLock: %w", err)
 	}
 	if errors.Is(err, os.ErrNotExist) {
-		lock = v1.Lock{Version: 1}
+		lock = v1.Lock{Version: "v1"}
 	}
 	locals := newLocalReplacements(moduleDir, module, localPath)
 	result := make(PolicyGraph)
@@ -109,7 +109,7 @@ func ResolvePolicyGraphAt(ctx context.Context, moduleDir string, cache Cache, fr
 					break
 				}
 			}
-			if err := cache.Install(ctx, v1.Lock{Version: 1, Modules: []v1.LockedModule{pin}}); err != nil {
+			if err := cache.Install(ctx, v1.Lock{Version: "v1", Modules: []v1.LockedModule{pin}}); err != nil {
 				return nil, fmt.Errorf("Install: %w", err)
 			}
 			directory, dependency, err = cache.Cached(pin)

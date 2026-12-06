@@ -32,7 +32,7 @@ func TestSnapshotSHA256RepositoryAliases(t *testing.T) {
 			require.NoError(t, err)
 			assert.Len(t, fetched.Lock.Commit, 64)
 			assert.Contains(t, fetched.Lock.Hash, "h1:")
-			lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}
+			lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}
 			require.NoError(t, cache.Install(t.Context(), lock))
 			directory, _, err := cache.Cached(fetched.Lock)
 			require.NoError(t, err)

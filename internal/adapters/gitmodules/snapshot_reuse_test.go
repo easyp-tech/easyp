@@ -35,7 +35,7 @@ func TestFetchRetainsSnapshotForOfflineInstall(t *testing.T) {
 			require.NoError(t, err)
 			before, err := os.Stat(filepath.Join(directory, "api.proto"))
 			require.NoError(t, err)
-			lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}
+			lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}
 			require.NoError(t, os.Rename(remote, remote+"-offline"))
 			require.NoError(t, cache.Install(t.Context(), lock))
 			assert.NoFileExists(t, cacheVerificationStampPath(directory), "publication must not attest a fingerprint collected after hashing")

@@ -37,7 +37,7 @@ func TestFrozenBreakingValidatesEmptyExplicitModule(t *testing.T) {
 	writeV1GenerateFixture(t, root, "protobuf.mod", "module example.com/empty\n")
 	_, err := breakingImportRootsMode(t.Context(), nil, root, ".", nil, nil, true)
 	require.ErrorContains(t, err, "protobuf.lock")
-	writeV1GenerateFixture(t, root, "protobuf.lock", "version: 1\nmodules: []\n")
+	writeV1GenerateFixture(t, root, "protobuf.lock", "version: v1\nmodules: []\n")
 	_, err = breakingImportRootsMode(t.Context(), nil, root, ".", nil, nil, true)
 	require.NoError(t, err)
 }
@@ -46,7 +46,7 @@ func TestFrozenLintValidatesEmptyDescendantModule(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	writeV1GenerateFixture(t, root, "protobuf.mod", "module example.com/root\n")
-	writeV1GenerateFixture(t, root, "protobuf.lock", "version: 1\nmodules: []\n")
+	writeV1GenerateFixture(t, root, "protobuf.lock", "version: v1\nmodules: []\n")
 	writeV1GenerateFixture(t, root, "easyp.yaml", "version: v1\nlinters:\n  default: MINIMAL\n")
 	writeV1GenerateFixture(t, root, "child/protobuf.mod", "module example.com/child\n")
 	set := flag.NewFlagSet("test", flag.ContinueOnError)

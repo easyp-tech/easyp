@@ -74,7 +74,7 @@ func TestLocalOverlayOperationsPreserveFiles(t *testing.T) {
 				t.Parallel()
 				root := t.TempDir()
 				manifest := "module example.com/app\nroots proto\nrequire example.com/A v1.0.0 // keep\nreplace example.com/A => a\n"
-				lock := "# keep these bytes\nversion: 1\nmodules: []\n"
+				lock := "# keep these bytes\nversion: v1\nmodules: []\n"
 				writeV1GenerateFixture(t, root, v1.ModuleFile, manifest)
 				writeV1GenerateFixture(t, root, "proto/app.proto", "syntax = \"proto3\"; import \"a.proto\";\n")
 				writeV1GenerateFixture(t, root, "a/protobuf.mod", "module example.com/A\n")

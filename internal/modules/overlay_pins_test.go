@@ -16,7 +16,7 @@ import (
 
 func marshalOverlayLock(t *testing.T, modules ...v1.LockedModule) string {
 	t.Helper()
-	raw, err := yaml.Marshal(v1.Lock{Version: 1, Modules: modules})
+	raw, err := yaml.Marshal(v1.Lock{Version: "v1", Modules: modules})
 	require.NoError(t, err)
 	return string(raw)
 }

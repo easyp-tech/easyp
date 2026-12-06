@@ -30,7 +30,7 @@ func TestMajorCachedModuleDoesNotParseUnrelatedManifest(t *testing.T) {
 	for _, version := range []string{"v2.0.0", commit, ""} {
 		fetched, err := cache.Fetch(t.Context(), source, version)
 		require.NoError(t, err)
-		require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+		require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 		_, module, err := cache.Cached(fetched.Lock)
 		require.NoError(t, err)
 		assert.Equal(t, source, module.Name)

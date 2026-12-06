@@ -41,7 +41,7 @@ func TestAugmentManifestPromotesExistingIndirect(t *testing.T) {
 			writeV1GenerateFixture(t, dependency, "proto/dep.proto", `syntax = "proto3";`)
 			module, err := v1.ParseModule(strings.NewReader(tt.original))
 			require.NoError(t, err)
-			lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{{Source: "example.com/dep", Version: "v1.2.0", Commit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}
+			lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{{Source: "example.com/dep", Version: "v1.2.0", Commit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}
 			before := v1.Lock{Version: lock.Version, Modules: append([]v1.LockedModule(nil), lock.Modules...)}
 			repository := &fakeRepository{directory: dependency, module: v1.Module{Name: "example.com/dep", Roots: []string{"proto"}}}
 			original := []byte(tt.original)

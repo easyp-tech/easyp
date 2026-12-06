@@ -28,7 +28,7 @@ func TestSnapshotVerificationWaitHonorsCancellation(t *testing.T) {
 	defer snapshot.unlock()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
-	err := cache.Install(ctx, v1.Lock{Version: 1, Modules: []v1.LockedModule{entry}})
+	err := cache.Install(ctx, v1.Lock{Version: "v1", Modules: []v1.LockedModule{entry}})
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
@@ -47,7 +47,7 @@ func TestSourceFilesDistinguishesMissingAndEmptyInventory(t *testing.T) {
 	require.NoError(t, err)
 	directory := v1ModuleCachePath(cache.root, entry)
 	require.NoError(t, os.MkdirAll(directory, 0o755))
-	require.NoError(t, cache.VerifyCached(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{entry}}))
+	require.NoError(t, cache.VerifyCached(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{entry}}))
 	files, err = cache.SourceFiles(entry)
 	require.NoError(t, err)
 	require.NotNil(t, files)
@@ -60,7 +60,7 @@ func TestInstalledSnapshotInventoryIsReusedWithinRun(t *testing.T) {
 	cache := New(t.TempDir())
 	fetched, err := cache.Fetch(t.Context(), remote, commit)
 	require.NoError(t, err)
-	lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}
+	lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}
 	require.NoError(t, cache.Install(t.Context(), lock))
 	files, err := cache.SourceFiles(fetched.Lock)
 	require.NoError(t, err)
@@ -100,7 +100,7 @@ func TestInstalledSnapshotConcurrentReaders(t *testing.T) {
 	producer := New(t.TempDir())
 	fetched, err := producer.Fetch(t.Context(), remote, commit)
 	require.NoError(t, err)
-	lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}
+	lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}
 	cache := &Cache{root: producer.root}
 	var group sync.WaitGroup
 	failures := make(chan error, 16)

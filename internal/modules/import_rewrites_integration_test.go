@@ -241,7 +241,7 @@ func TestTidyExcludesCustomCacheStorageAndAliasesWithinConsumerRoots(t *testing.
 	unused, commit := importRootsRepository(t, map[string]string{"unused.proto": `syntax = "proto3"; message Broken {`}, nil)
 	fetched, err := cache.Fetch(t.Context(), unused, commit)
 	require.NoError(t, err)
-	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 	unusedDirectory, _, err := cache.Cached(fetched.Lock)
 	require.NoError(t, err)
 	unusedSource := importRootsRead(t, unusedDirectory, "unused.proto")
@@ -500,7 +500,7 @@ func TestTidyKnownNewCacheImportsRemainOutsideConsumerOwnership(t *testing.T) {
 	importRootsGit(t, next, "tag", "v0.5.0")
 	fetched, err := cache.Fetch(t.Context(), next, "v0.5.0")
 	require.NoError(t, err)
-	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 	importRootsWrite(t, root, v1.ModuleFile, "module example.test/consumer\nrequire "+next+" v0.5.0\n")
 
 	report, err := modules.TidyWithReport(t.Context(), root, tidyBasicRepository{cache: cache})

@@ -58,7 +58,7 @@ func TestBuildV1LockPinsGitCommitAndGoStyleH1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if lock.Version != 1 || len(lock.Modules) != 1 {
+	if lock.Version != v1.LockVersion || len(lock.Modules) != 1 {
 		t.Fatalf("unexpected lock: %#v", lock)
 	}
 	entry := lock.Modules[0]
@@ -342,7 +342,7 @@ func TestTidyV1WritesLockedGitDependency(t *testing.T) {
 			lock, err := modules.ReadLock(filepath.Join(root, v1.LockFile))
 			require.NoError(t, err)
 			require.Len(t, lock.Modules, 1)
-			assert.Equal(t, 1, lock.Version)
+			assert.Equal(t, v1.LockVersion, lock.Version)
 			wantVersion := tt.version
 			if wantVersion == "" {
 				wantVersion = commit
@@ -400,7 +400,7 @@ func TestDownloadV1LockPinsCommitAndChecksCachedH1(t *testing.T) {
 }
 
 func TestDownloadV1LockRejectsUnsafeCommit(t *testing.T) {
-	lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{{
+	lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{{
 		Source: "example.com/dependency", Version: "v1.0.0",
 		Commit: "../../outside", Hash: "h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 	}}}

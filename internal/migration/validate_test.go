@@ -40,7 +40,7 @@ func TestBuildNativeBSRLockNoOp(t *testing.T) {
 
 			lock, err := validateNativeLock(mustRead(t, root, v1.LockFile))
 			require.NoError(t, err)
-			assert.Equal(t, v1.Lock{Version: 1, Modules: []v1.LockedModule{
+			assert.Equal(t, v1.Lock{Version: "v1", Modules: []v1.LockedModule{
 				{
 					Source: "example.com/acme/dep", Version: "v1.0.0", Commit: testCommit, Hash: testHash,
 					BSR: []v1.BSRResolution{{
@@ -76,10 +76,10 @@ func TestBuildNativeLockRejectsInvalidDocuments(t *testing.T) {
 		{name: "unknown_binding_field", lock: strings.Replace(valid, "        resolution:", "        unsupported: true\n        resolution:", 1), wantErr: "field unsupported not found"},
 		{name: "unknown_dependency_field", lock: strings.Replace(valid, "          config:", "          unsupported: true\n          config:", 1), wantErr: "field unsupported not found"},
 		{name: "unknown_git_field", lock: strings.Replace(valid, "        git: {module:", "        git: {unsupported: true, module:", 1), wantErr: "field unsupported not found"},
-		{name: "malformed_yaml", lock: "version: 1\nmodules: [\n", wantErr: "did not find expected node content"},
-		{name: "multiple_documents", lock: valid + "---\nversion: 1\nmodules: []\n", wantErr: "must contain one YAML document"},
+		{name: "malformed_yaml", lock: "version: v1\nmodules: [\n", wantErr: "did not find expected node content"},
+		{name: "multiple_documents", lock: valid + "---\nversion: v1\nmodules: []\n", wantErr: "must contain one YAML document"},
 		{name: "malformed_trailing_document", lock: valid + "---\nmodules: [\n", wantErr: "did not find expected node content"},
-		{name: "invalid_lock_version", lock: strings.Replace(valid, "version: 1", "version: 2", 1), wantErr: "unsupported protobuf.lock version"},
+		{name: "invalid_lock_version", lock: strings.Replace(valid, "version: v1", "version: v2", 1), wantErr: "unsupported protobuf.lock version"},
 		{name: "invalid_commit", lock: strings.Replace(valid, testCommit, "invalid-commit", 1), wantErr: "invalid commit"},
 		{name: "invalid_hash", lock: strings.Replace(valid, testHash, "h1:invalid", 1), wantErr: "invalid content hash"},
 		{name: "unpinned_binding", lock: strings.Replace(valid, "git: {module: github.com/googleapis/googleapis, version: v1.0.0}", "git: {module: github.com/googleapis/googleapis}", 1), wantErr: "unpinned BSR Git target"},
@@ -106,7 +106,7 @@ func TestBuildNativeLockRejectsInvalidDocuments(t *testing.T) {
 }
 
 func nativeBSRLockFixture() string {
-	return fmt.Sprintf(`version: 1
+	return fmt.Sprintf(`version: v1
 modules:
   - source: example.com/acme/dep
     version: v1.0.0

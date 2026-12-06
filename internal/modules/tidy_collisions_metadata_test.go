@@ -76,7 +76,7 @@ func TestTidyDuplicateCandidatesRecheckAliasIdentity(t *testing.T) {
 	manifest := string(importRootsRead(t, fixture.consumer, v1.ModuleFile))
 	manifest = strings.Replace(manifest, "replace "+fixture.common+" => "+fixture.common+"\n", "", 1)
 	importRootsWrite(t, fixture.consumer, v1.ModuleFile, manifest)
-	importRootsWrite(t, fixture.consumer, v1.LockFile, "version: 1\nmodules: []\n")
+	importRootsWrite(t, fixture.consumer, v1.LockFile, "version: v1\nmodules: []\n")
 	require.NoError(t, modules.Tidy(t.Context(), fixture.consumer, fixture.cache))
 	before := importRootsRead(t, fixture.consumer, v1.LockFile)
 	spy := &tidyCollisionMutation{Cache: fixture.cache, at: 1, mutate: func(v1.Lock) {

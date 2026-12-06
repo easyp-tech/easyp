@@ -28,7 +28,7 @@ func TestTidyBindingsRetainCheckedEvidenceWhenAnotherSourceViewChanges(t *testin
 		},
 	}
 	repository := &rootEvidenceTestRepository{fakeRepository: &fakeRepository{}, previous: previous, current: next}
-	before := v1.Lock{Version: 1, Modules: []v1.LockedModule{old}}
+	before := v1.Lock{Version: "v1", Modules: []v1.LockedModule{old}}
 	resolved, err := resolveV1Graph(t.Context(), v1.Module{Name: "example.test/app", Requires: []v1.Requirement{{Module: name, Version: entry.Version}}}, before, repository, graphResolveRequest{transitions: namespaceTransitionsTidyRepairs})
 	require.NoError(t, err)
 

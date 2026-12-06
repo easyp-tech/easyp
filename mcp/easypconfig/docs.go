@@ -4,7 +4,7 @@ import v1 "github.com/easyp-tech/easyp/internal/config/v1"
 
 var descriptions = map[string]map[string]string{
 	v1.LockFile: {
-		"version":                              "Lock format version: integer 1, not the YAML configuration string v1.",
+		"version":                              "Lock format version; v1 is the only supported value.",
 		"modules":                              "Published dependency graph, with one verified revision per module identity. An empty list is valid for a dependency-free module.",
 		"modules[].source":                     "Exact module identity; separate v2+ lines use their matching /vN suffix.",
 		"modules[].version":                    "Selected semantic version or a full commit. A commit-valued version must equal commit; major suffix and legacy +incompatible provenance are checked.",
