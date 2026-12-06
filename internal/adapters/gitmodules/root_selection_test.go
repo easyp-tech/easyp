@@ -53,7 +53,7 @@ func TestFetchWithRootsReplaysColdAndWarmSelections(t *testing.T) {
 	assert.Equal(t, fetched.Lock.Hash, other.Lock.Hash)
 	assert.NotEqual(t, v1ModuleCachePath(cache.root, fetched.Lock), v1ModuleCachePath(cache.root, other.Lock))
 	for _, entry := range []v1.LockedModule{fetched.Lock, other.Lock} {
-		lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{entry}}
+		lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{entry}}
 		require.NoError(t, cache.Install(t.Context(), lock))
 		require.NoError(t, cache.Install(t.Context(), lock))
 		// A new command independently verifies the published tree and may stamp it.
@@ -98,7 +98,7 @@ func TestFetchWithRootsSelectsDirectoryAliasBeforeValidation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"api"}, fetched.Module.Roots)
 	cold := &Cache{root: t.TempDir()}
-	lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}
+	lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}
 	require.NoError(t, cold.Install(t.Context(), lock))
 	require.NoError(t, cold.VerifyCached(t.Context(), lock))
 	directory, module, err := cold.Cached(fetched.Lock)
@@ -109,8 +109,8 @@ func TestFetchWithRootsSelectsDirectoryAliasBeforeValidation(t *testing.T) {
 
 	broader := fetched.Lock
 	broader.Roots = []string{"."}
-	require.Error(t, cold.VerifyCached(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{broader}}))
-	require.ErrorIs(t, cold.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{broader}}), sourceview.ErrOutsideRoot)
+	require.Error(t, cold.VerifyCached(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{broader}}))
+	require.ErrorIs(t, cold.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{broader}}), sourceview.ErrOutsideRoot)
 }
 
 func TestFetchWithRootsRejectsSelectedPathProblems(t *testing.T) {
@@ -157,7 +157,7 @@ func TestFetchWithRootsRespectsAuthoritativeMetadata(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, fetched.Module.RootsFromMetadata)
 			assert.Empty(t, fetched.Lock.Roots)
-			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 			directory, module, err := cache.Cached(fetched.Lock)
 			require.NoError(t, err)
 			assert.True(t, module.RootsFromMetadata)
@@ -209,7 +209,7 @@ func TestFetchForRootResolutionRetainsPinnedInspection(t *testing.T) {
 	assert.ErrorIs(t, fetched.Inspection.Problems[0].Err, sourceview.ErrOutsideRoot)
 	assert.Equal(t, "cycle", fetched.Inspection.Problems[1].Path)
 	assert.ErrorIs(t, fetched.Inspection.Problems[1].Err, sourceview.ErrCycle)
-	require.Error(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+	require.Error(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 	entries, err := os.ReadDir(cache.root)
 	require.NoError(t, err)
 	for _, entry := range entries {
@@ -217,8 +217,8 @@ func TestFetchForRootResolutionRetainsPinnedInspection(t *testing.T) {
 	}
 	final, err := fetcher.FetchWithRoots(t.Context(), repository, fetched.Lock.Commit, []string{"api"})
 	require.NoError(t, err)
-	require.NoError(t, (v1.Lock{Version: 1, Modules: []v1.LockedModule{final.Lock}}).Validate())
-	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{final.Lock}}))
+	require.NoError(t, (v1.Lock{Version: "v1", Modules: []v1.LockedModule{final.Lock}}).Validate())
+	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{final.Lock}}))
 }
 
 func TestFetchForRootResolutionExcludesTraversalBoundaries(t *testing.T) {
@@ -285,7 +285,7 @@ func TestFetchForRootResolutionRetainsAuthoritativeAliases(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, fetched.Inspection)
 	assert.False(t, fetched.Inspection.Provisional)
-	require.NoError(t, (v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}).Validate())
+	require.NoError(t, (v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}).Validate())
 	files := make(map[string]modules.RootProtoFile)
 	for _, file := range fetched.Inspection.Files {
 		files[file.Path] = file

@@ -121,7 +121,7 @@ func migrateSelectionLock(ctx context.Context, module v1.Module, pins map[string
 	}
 	slices.Sort(names)
 	resolved := make(map[string]modules.Fetched, len(pins))
-	lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{}}
+	lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{}}
 	for _, name := range names {
 		if err := ctx.Err(); err != nil {
 			return v1.Lock{}, nil, fmt.Errorf("Err: %w", err)
@@ -315,7 +315,7 @@ func checkFetched(source, version string, fetched modules.Fetched) error {
 			return fmt.Errorf("migrationVersion: %w", err)
 		}
 	}
-	if err := (v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}).Validate(); err != nil {
+	if err := (v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}).Validate(); err != nil {
 		return fmt.Errorf("Validate: %w", err)
 	}
 	return nil

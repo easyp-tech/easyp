@@ -18,7 +18,7 @@ func TestFrozenGenerationPreflightsAllSelectedProjects(t *testing.T) {
 			for _, name := range []string{"a", "b"} {
 				dir := filepath.Join(root, name)
 				writeV1GenerateFixture(t, dir, "protobuf.mod", "module example.com/"+name+"\nroots proto\n")
-				writeV1GenerateFixture(t, dir, "protobuf.lock", "version: 1\nmodules: []\n")
+				writeV1GenerateFixture(t, dir, "protobuf.lock", "version: v1\nmodules: []\n")
 				writeV1GenerateFixture(t, dir, "proto/"+name+".proto", "syntax = \"proto3\"; package "+name+".v1; message Item {}")
 				writeV1GenerateFixture(t, dir, "easyp.gen.yaml", "version: v1\nplugins:\n  - command: [sh, -c, 'touch marker; cat >/dev/null']\n    out: gen\n")
 			}
@@ -46,6 +46,6 @@ func TestFrozenGenerationWithoutPluginsValidatesEmptyModule(t *testing.T) {
 	request := Request{WorkDir: root, WorkspaceRoot: root, Frozen: true}
 	err := Run(t.Context(), logger.NewNop(), nil, request)
 	require.ErrorContains(t, err, "protobuf.lock")
-	writeV1GenerateFixture(t, root, "protobuf.lock", "version: 1\nmodules: []\n")
+	writeV1GenerateFixture(t, root, "protobuf.lock", "version: v1\nmodules: []\n")
 	require.NoError(t, Run(t.Context(), logger.NewNop(), nil, request))
 }

@@ -158,7 +158,7 @@ func (s *effectiveRemoteSource) installed(ctx context.Context, entry v1.LockedMo
 	if selected, ok := s.modules[key]; ok && slices.Equal(selected.bsr, entry.BSR) && slices.Equal(selected.roots, entry.Roots) {
 		return selected.module, nil
 	}
-	if err := s.cache.Install(ctx, v1.Lock{Version: 1, Modules: []v1.LockedModule{entry}}); err != nil {
+	if err := s.cache.Install(ctx, v1.Lock{Version: "v1", Modules: []v1.LockedModule{entry}}); err != nil {
 		return EffectiveModule{}, fmt.Errorf("Install: %w", err)
 	}
 	dir, module, err := s.cache.Cached(entry)
@@ -184,7 +184,7 @@ func (s *effectiveRemoteSource) installWave(ctx context.Context, wave []v1.Locke
 		}
 	}
 	if len(missing) > 0 {
-		err := s.cache.Install(ctx, v1.Lock{Version: 1, Modules: missing})
+		err := s.cache.Install(ctx, v1.Lock{Version: "v1", Modules: missing})
 		if err != nil {
 			return nil, fmt.Errorf("Install: %w", err)
 		}

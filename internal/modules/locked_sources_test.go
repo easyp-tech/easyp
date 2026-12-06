@@ -51,7 +51,7 @@ func TestEnsureSourcesExcludesReplacedModuleFromCache(t *testing.T) {
 				Requires: []v1.Requirement{{Module: "example.com/A", Version: "v1.0.0"}, {Module: "example.com/B", Version: "v1.0.0"}},
 				Replaces: []v1.Replacement{{Module: "example.com/A", Target: "local-A"}},
 			}
-			lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{
+			lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{
 				{Source: "example.com/A", Version: "v1.0.0", Commit: versionlessCommitA, Hash: versionlessHash},
 				{Source: "example.com/B", Version: "v1.0.0", Commit: versionlessCommitBOld, Hash: versionlessHash},
 			}}

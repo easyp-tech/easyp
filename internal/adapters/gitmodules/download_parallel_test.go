@@ -44,7 +44,7 @@ func testInstallAcquisitionBound(t *testing.T, download bool) {
 		release := make(chan struct{})
 		log := installBarrierLogger{started: started, release: release}
 		cache := New(storage).WithLogger(log)
-		lock := v1.Lock{Version: 1}
+		lock := v1.Lock{Version: "v1"}
 		for index := range count {
 			lock.Modules = append(lock.Modules, v1.LockedModule{
 				Source:  "example.test/team/" + string(rune('a'+index)),
@@ -92,7 +92,7 @@ func TestVerifyCachedReturnsFirstLockErrorAfterOutOfOrderCompletion(t *testing.T
 	synctest.Test(t, func(t *testing.T) {
 		log := installOrderLogger{secondDone: make(chan struct{})}
 		cache := New(storage).WithLogger(log)
-		lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{
+		lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{
 			{Source: "a", Version: versionlessTestPin, Commit: versionlessTestPin, Hash: "h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
 			{Source: "b", Version: versionlessTestPin, Commit: versionlessTestPin, Hash: "h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
 		}}
@@ -107,7 +107,7 @@ func TestConcurrentInstallAndVerificationRespectSnapshotGate(t *testing.T) {
 	t.Parallel()
 	cache := New(t.TempDir())
 	entry := v1.LockedModule{Source: filepath.Join(t.TempDir(), "missing"), Version: versionlessTestPin, Commit: versionlessTestPin, Hash: "h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}
-	lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{entry}}
+	lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{entry}}
 	synctest.Test(t, func(t *testing.T) {
 		snapshot := cache.snapshotState(v1ModuleCachePath(cache.root, entry))
 		require.NoError(t, snapshot.lock(t.Context()))

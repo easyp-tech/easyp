@@ -61,7 +61,7 @@ func TestBreakingV1AgainstLockedLegacyBaseline(t *testing.T) {
 			manifest := "module example.com/current\nroots proto\n"
 			writeV1GenerateFixture(t, root, "easyp.yaml", policy)
 			writeV1GenerateFixture(t, root, "protobuf.mod", manifest)
-			writeV1GenerateFixture(t, root, "protobuf.lock", "version: 1\nmodules: []\n")
+			writeV1GenerateFixture(t, root, "protobuf.lock", "version: v1\nmodules: []\n")
 			writeV1GenerateFixture(t, root, "easyp.lock", "not the baseline lock\n")
 			writeV1GenerateFixture(t, root, "proto/item.proto", "syntax = \"proto3\"; package example.v1; message Item {}\n")
 			set := flag.NewFlagSet("test", flag.ContinueOnError)
@@ -76,7 +76,7 @@ func TestBreakingV1AgainstLockedLegacyBaseline(t *testing.T) {
 				found = found || strings.Contains(issue.Message, "was deleted")
 			}
 			require.True(t, found, "breaking checks must still detect the deleted field: %+v", issues)
-			for name, want := range map[string]string{"easyp.yaml": policy, "protobuf.mod": manifest, "easyp.lock": "not the baseline lock\n", "protobuf.lock": "version: 1\nmodules: []\n"} {
+			for name, want := range map[string]string{"easyp.yaml": policy, "protobuf.mod": manifest, "easyp.lock": "not the baseline lock\n", "protobuf.lock": "version: v1\nmodules: []\n"} {
 				raw, err := os.ReadFile(filepath.Join(root, name))
 				require.NoError(t, err)
 				require.Equal(t, want, string(raw), "caller file changed: %s", name)

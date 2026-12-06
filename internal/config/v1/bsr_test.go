@@ -60,7 +60,7 @@ func TestLockBSRBindings(t *testing.T) {
 		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			raw := "version: 1\nmodules:\n  - source: github.com/acme/parent\n    version: v1.0.0\n    commit: " + strings.Repeat("a", 40) + "\n    hash: h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n    bsr:\n" + tt.binding
+			raw := "version: v1\nmodules:\n  - source: github.com/acme/parent\n    version: v1.0.0\n    commit: " + strings.Repeat("a", 40) + "\n    hash: h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n    bsr:\n" + tt.binding
 
 			lock, err := ParseLock(strings.NewReader(raw))
 

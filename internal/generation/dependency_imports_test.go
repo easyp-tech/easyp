@@ -35,7 +35,7 @@ func TestGenerationCompilesOnlyImportedDependencyFiles(t *testing.T) {
 				commit := strings.TrimSpace(runTestGit(t, producer, "rev-parse", "HEAD"))
 				manifest = "module example.test/app\nroots api\nrequire " + producer + " " + commit + "\n"
 			} else {
-				writeV1GenerateFixture(t, consumer, v1.LockFile, "version: 1\nmodules: []\n")
+				writeV1GenerateFixture(t, consumer, v1.LockFile, "version: v1\nmodules: []\n")
 			}
 			writeV1GenerateFixture(t, consumer, v1.ModuleFile, manifest)
 			// Only the consumer is a compilation target. The dependency has no

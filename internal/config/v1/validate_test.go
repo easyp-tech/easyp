@@ -89,7 +89,7 @@ plugins:
 		{
 			name:     "empty dependency graph",
 			filename: LockFile,
-			contents: "version: 1\nmodules: []\n",
+			contents: "version: v1\nmodules: []\n",
 		},
 	}
 
@@ -253,19 +253,19 @@ func TestValidateFileReportsSemanticIssues(t *testing.T) {
 		{
 			name:            "incomplete locked module",
 			filename:        LockFile,
-			contents:        "version: 1\nmodules:\n  - source: example.com/dep\n    version: v1.0.0\n",
+			contents:        "version: v1\nmodules:\n  - source: example.com/dep\n    version: v1.0.0\n",
 			expectedMessage: "incomplete lock entry",
 		},
 		{
 			name:            "invalid content hash",
 			filename:        LockFile,
-			contents:        "version: 1\nmodules:\n  - source: example.com/dep\n    version: v1.0.0\n    commit: 0000000000000000000000000000000000000000\n    hash: h1:bad\n",
+			contents:        "version: v1\nmodules:\n  - source: example.com/dep\n    version: v1.0.0\n    commit: 0000000000000000000000000000000000000000\n    hash: h1:bad\n",
 			expectedMessage: "invalid content hash",
 		},
 		{
 			name:            "unknown lock field",
 			filename:        LockFile,
-			contents:        "version: 1\nmodules: []\nunknown: true\n",
+			contents:        "version: v1\nmodules: []\nunknown: true\n",
 			expectedMessage: "field unknown not found",
 		},
 		{

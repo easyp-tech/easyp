@@ -84,7 +84,7 @@ func TestLockRootsSchema(t *testing.T) {
 }
 
 func lockedRootsYAML(roots string) string {
-	raw := "version: 1\nmodules:\n  - source: example.test/module\n    version: v1.0.0\n    commit: " + strings.Repeat("a", 40) + "\n    hash: h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n"
+	raw := "version: v1\nmodules:\n  - source: example.test/module\n    version: v1.0.0\n    commit: " + strings.Repeat("a", 40) + "\n    hash: h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n"
 	if roots != "" {
 		raw += "    roots: " + roots + "\n"
 	}

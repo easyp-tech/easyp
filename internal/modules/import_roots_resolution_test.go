@@ -63,7 +63,7 @@ func TestFinalizationRejectsProvisionalResults(t *testing.T) {
 	module := v1.Module{Name: name, Roots: []string{"."}}
 	fetched := Fetched{Module: module, Lock: entry, Inspection: &RootInspection{Provisional: true}}
 	source := &importRootSource{Source: provisionalRootTestSource{fetched: fetched}, fetched: map[rootRevisionKey]Fetched{rootRevision(name, entry.Commit): fetched}}
-	lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{entry}}
+	lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{entry}}
 
 	_, err := source.finalizeSelections(t.Context(), lock, []importRootModule{{name: name, roots: module.Roots, inspection: fetched.Inspection}}, [][]string{nil})
 

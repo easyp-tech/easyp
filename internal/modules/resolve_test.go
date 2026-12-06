@@ -109,7 +109,7 @@ func TestResolve(t *testing.T) {
 				assert.Empty(t, lock)
 				return
 			}
-			assert.Equal(t, 1, lock.Version)
+			assert.Equal(t, v1.LockVersion, lock.Version)
 			assert.Equal(t, tt.want, lock.Modules)
 		})
 	}

@@ -51,7 +51,7 @@ func TestTidyBufExcludesRemoveConflictingAndMalformedCandidates(t *testing.T) {
 				commit := tidyCollisionCommit(t, fixture.producer)
 				manifest := strings.Replace(string(importRootsRead(t, fixture.consumer, v1.ModuleFile)), fixture.commits[fixture.producer], commit, 1)
 				importRootsWrite(t, fixture.consumer, v1.ModuleFile, manifest)
-				const localLock = "version: 1\nmodules: []\n# local developer lock\n"
+				const localLock = "version: v1\nmodules: []\n# local developer lock\n"
 				if mode == "local replace" {
 					importRootsWrite(t, fixture.consumer, v1.LockFile, localLock)
 				}

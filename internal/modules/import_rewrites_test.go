@@ -20,9 +20,9 @@ func TestTidyBindingsRejectUnpinnedSourceIdentities(t *testing.T) {
 		verifiedScopes: map[string]Fetched{name: previous},
 		fetched:        map[rootRevisionKey]Fetched{rootRevision(name, entry.Commit): next},
 	}
-	resolved, err := source.checkedResult(v1.Lock{Version: 1, Modules: []v1.LockedModule{entry}})
+	resolved, err := source.checkedResult(v1.Lock{Version: "v1", Modules: []v1.LockedModule{entry}})
 	require.NoError(t, err)
-	planner := newTidyImportPlanner(resolved, v1.Lock{Version: 1, Modules: []v1.LockedModule{old}}, source.Source)
+	planner := newTidyImportPlanner(resolved, v1.Lock{Version: "v1", Modules: []v1.LockedModule{old}}, source.Source)
 
 	bindings, err := planner.tidyImportBindings(t.Context(), map[string]v1UnresolvedImport{"svc.proto": {owner: "consumer.proto", path: "svc.proto"}}, nil)
 
@@ -62,8 +62,8 @@ func TestTidyBindingsPreserveRootOrderForIdenticalHistoricalCopies(t *testing.T)
 	previous := Fetched{Module: v1.Module{Name: name, Roots: old.Roots}, Lock: old, Inspection: &RootInspection{Files: files(old.Commit)}}
 	next := Fetched{Module: v1.Module{Name: name, Roots: entry.Roots}, Lock: entry, Inspection: &RootInspection{Files: files(entry.Commit)}}
 	repository := &rootEvidenceTestRepository{fakeRepository: &fakeRepository{}, previous: previous, current: next}
-	result := graphResolveResult{lock: v1.Lock{Version: 1, Modules: []v1.LockedModule{entry}}, revisions: map[rootRevisionKey]Fetched{rootRevision(name, entry.Commit): next}}
-	planner := newTidyImportPlanner(result, v1.Lock{Version: 1, Modules: []v1.LockedModule{old}}, repository)
+	result := graphResolveResult{lock: v1.Lock{Version: "v1", Modules: []v1.LockedModule{entry}}, revisions: map[rootRevisionKey]Fetched{rootRevision(name, entry.Commit): next}}
+	planner := newTidyImportPlanner(result, v1.Lock{Version: "v1", Modules: []v1.LockedModule{old}}, repository)
 
 	bindings, err := planner.tidyImportBindings(t.Context(), map[string]v1UnresolvedImport{"v1/svc.proto": {owner: "consumer.proto", path: "v1/svc.proto"}}, nil)
 

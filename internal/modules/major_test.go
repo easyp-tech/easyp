@@ -43,6 +43,6 @@ func TestMajorRequirementsBeforeFetch(t *testing.T) {
 	_, err := Resolve(t.Context(), v1.Module{Requires: []v1.Requirement{{Module: "example.com/repo", Version: "v2.0.0"}}}, source, nil)
 	require.Error(t, err)
 	require.Zero(t, source.calls)
-	err = ValidateRequirements([]v1.Requirement{{Module: "example.com/repo", Version: "v2.0.0"}}, v1.Lock{Version: 1, Modules: []v1.LockedModule{{Source: "example.com/repo", Version: "v2.1.0"}}})
+	err = ValidateRequirements([]v1.Requirement{{Module: "example.com/repo", Version: "v2.0.0"}}, v1.Lock{Version: "v1", Modules: []v1.LockedModule{{Source: "example.com/repo", Version: "v2.1.0"}}})
 	require.Error(t, err)
 }

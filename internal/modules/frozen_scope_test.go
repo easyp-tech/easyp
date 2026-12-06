@@ -16,7 +16,7 @@ func TestFrozenDoesNotAcquireUnreachableLockedModules(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	writeV1GenerateFixture(t, root, v1.ModuleFile, "module example.com/app\nrequire example.com/a v1.0.0\n")
-	lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{
+	lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{
 		{Source: "example.com/a", Version: "v1.0.0", Commit: versionlessCommitA, Hash: versionlessHash},
 		{Source: "example.com/unreachable", Version: "v1.0.0", Commit: versionlessCommitA, Hash: versionlessHash},
 	}}

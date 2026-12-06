@@ -117,8 +117,8 @@
       }
     },
     "version": {
-      "type": "integer",
-      "const": 1
+      "type": "string",
+      "const": "v1"
     }
   },
   "additionalProperties": false,

@@ -144,7 +144,7 @@ func newBufExcludesGenerationFixture(t *testing.T, mode, prefix string, metadata
 		source = producer
 		manifest = "module example.test/app\nroots api\nrequire " + source + " " + commit + "\n"
 	} else {
-		writeV1GenerateFixture(t, consumer, v1.LockFile, "version: 1\nmodules: []\n# published lock remains unchanged for local overlays\n")
+		writeV1GenerateFixture(t, consumer, v1.LockFile, "version: v1\nmodules: []\n# published lock remains unchanged for local overlays\n")
 	}
 	writeV1GenerateFixture(t, consumer, v1.ModuleFile, manifest)
 	writeV1GenerateFixture(t, consumer, "api/request.proto", "syntax = \"proto3\"; package app; import \"types.proto\"; message Request { types.Value value = 1; }\n")

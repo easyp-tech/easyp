@@ -70,7 +70,7 @@ func TestSnapshotCollisionsRespectRetainedPaths(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 			installed, _, err := cache.Cached(fetched.Lock)
 			require.NoError(t, err)
 			data, err := os.ReadFile(filepath.Join(installed, tt.lower))
@@ -114,7 +114,7 @@ func TestSnapshotIgnoredMetadataDoesNotRetainCollisionNamespace(t *testing.T) {
 			cache := &Cache{root: t.TempDir()}
 			fetched, err := cache.Fetch(t.Context(), repository, "")
 			require.NoError(t, err)
-			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 			installed, _, err := cache.Cached(fetched.Lock)
 			require.NoError(t, err)
 			data, err := os.ReadFile(filepath.Join(installed, "case/file.proto"))
@@ -165,7 +165,7 @@ func TestSnapshotUnusedAlternativeMajorMetadataDoesNotOverrideNative(t *testing.
 			require.NoError(t, err)
 			assert.Equal(t, source, fetched.Module.Name)
 			assert.Equal(t, []string{"proto"}, fetched.Module.Roots)
-			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+			require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 			installed, module, err := cache.Cached(fetched.Lock)
 			require.NoError(t, err)
 			assert.Equal(t, source, module.Name)

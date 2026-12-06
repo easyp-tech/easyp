@@ -47,7 +47,7 @@ managed:
       value: example.test/generated
 `)
 	entry := v1.LockedModule{Source: source, Version: "v1.0.0", Commit: strings.Repeat("a", 40), Hash: "h1:" + strings.Repeat("A", 43) + "="}
-	require.NoError(t, writeTestLock(root, v1.Lock{Version: 1, Modules: []v1.LockedModule{entry}}))
+	require.NoError(t, writeTestLock(root, v1.Lock{Version: "v1", Modules: []v1.LockedModule{entry}}))
 	cache := &indexedGenerationCache{directory: snapshot, module: v1.Module{Name: source, Roots: []string{"proto"}}, files: names}
 	output := filepath.Join(root, "selected.pb")
 	err := Run(t.Context(), logger.NewNop(), cache, Request{WorkDir: root, WorkspaceRoot: root, DescriptorSetOut: output, IncludeImports: true})

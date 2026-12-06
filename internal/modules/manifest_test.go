@@ -53,7 +53,7 @@ func TestWriteV1ResolvedFiles(t *testing.T) {
 				require.NoError(t, os.Mkdir(filepath.Join(root, v1.LockFile), 0o755))
 			}
 
-			err := writeV1ResolvedFiles(root, original, []byte(tt.updated), v1.Lock{Version: 1})
+			err := writeV1ResolvedFiles(root, original, []byte(tt.updated), v1.Lock{Version: "v1"})
 
 			if tt.wantErr {
 				require.ErrorIs(t, err, sourceview.ErrUnsupported)
@@ -61,7 +61,7 @@ func TestWriteV1ResolvedFiles(t *testing.T) {
 				require.NoError(t, err)
 				lock, err := ReadLock(filepath.Join(root, v1.LockFile))
 				require.NoError(t, err)
-				assert.Equal(t, 1, lock.Version)
+				assert.Equal(t, v1.LockVersion, lock.Version)
 			}
 			current, err := os.ReadFile(filepath.Join(root, v1.ModuleFile))
 			require.NoError(t, err)

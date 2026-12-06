@@ -162,7 +162,7 @@ func (p *resolutionPass) deferError(err error) {
 }
 
 func (l *revisionLoader) resolvePass(ctx context.Context, root v1.Module, hints map[string]string) resolutionPass {
-	pass := resolutionPass{lock: v1.Lock{Version: 1, Modules: []v1.LockedModule{}}, provisional: make(map[string]string), selected: make(map[string]string)}
+	pass := resolutionPass{lock: v1.Lock{Version: "v1", Modules: []v1.LockedModule{}}, provisional: make(map[string]string), selected: make(map[string]string)}
 	requirements := make(map[string]*versionRequirements)
 	visited := make(map[string]bool)
 	localVisited := make(map[string]bool)

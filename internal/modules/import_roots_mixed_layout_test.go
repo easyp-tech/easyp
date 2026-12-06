@@ -98,7 +98,7 @@ func TestMixedImportLayoutsReachableAuxiliaryFailsWithoutWrites(t *testing.T) {
 			if tt.locked {
 				require.NoError(t, modules.Get(t.Context(), root, v1.Requirement{Module: repository, Version: commit}, cache))
 			} else {
-				importRootsWrite(t, root, v1.LockFile, "# unchanged\nversion: 1\nmodules: []\n")
+				importRootsWrite(t, root, v1.LockFile, "# unchanged\nversion: v1\nmodules: []\n")
 			}
 			importRootsWrite(t, root, "consumer.proto", `syntax = "proto3"; import "tools/aux/service.proto";`)
 			manifest, lock, consumer := importRootsRead(t, root, v1.ModuleFile), importRootsRead(t, root, v1.LockFile), importRootsRead(t, root, "consumer.proto")

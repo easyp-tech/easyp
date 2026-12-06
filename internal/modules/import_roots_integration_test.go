@@ -141,7 +141,7 @@ func TestTidyDoesNotInferRootsFromConsumerImports(t *testing.T) {
 			repository, commit := importRootsRepository(t, map[string]string{"api/svc.proto": `syntax = "proto3";`}, tt.aliases)
 			root := importRootsConsumer(t, repository, commit, `syntax = "proto3"; import "svc.proto";`)
 			manifest := importRootsRead(t, root, v1.ModuleFile)
-			originalLock := "# unchanged\nversion: 1\nmodules: []\n"
+			originalLock := "# unchanged\nversion: v1\nmodules: []\n"
 			importRootsWrite(t, root, v1.LockFile, originalLock)
 			cache := gitmodules.New(t.TempDir())
 
@@ -288,7 +288,7 @@ func TestImportRootFailuresPreserveConsumerFiles(t *testing.T) {
 			repository, commit := importRootsRepository(t, tt.files, tt.aliases)
 			root := importRootsConsumer(t, repository, commit, tt.consumer)
 			manifest := importRootsRead(t, root, v1.ModuleFile)
-			originalLock := "# unchanged\nversion: 1\nmodules: []\n"
+			originalLock := "# unchanged\nversion: v1\nmodules: []\n"
 			importRootsWrite(t, root, v1.LockFile, originalLock)
 
 			err := modules.Tidy(t.Context(), root, gitmodules.New(t.TempDir()))
@@ -342,7 +342,7 @@ func TestImportRootFinalizationProtectsLockedHash(t *testing.T) {
 	lock.Modules[0].Hash = "h1:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
 	// A valid but wrong original hash must be compared after provisional
 	// inspections have been replaced with a complete exact-commit fetch.
-	raw := "version: 1\nmodules:\n  - source: " + repository + "\n    version: v1.0.0\n    commit: " + commit + "\n    hash: " + lock.Modules[0].Hash + "\n"
+	raw := "version: v1\nmodules:\n  - source: " + repository + "\n    version: v1.0.0\n    commit: " + commit + "\n    hash: " + lock.Modules[0].Hash + "\n"
 	importRootsWrite(t, root, v1.LockFile, raw)
 	spy := &importRootsInstallSpy{Cache: cache}
 
@@ -437,7 +437,7 @@ func TestLocalOverlayInfersRemoteRootsBeforeInstall(t *testing.T) {
 	root := t.TempDir()
 	importRootsWrite(t, root, v1.ModuleFile, "module example.test/consumer\nrequire example.test/local\nreplace example.test/local => "+replacement+"\n")
 	importRootsWrite(t, root, "consumer.proto", `syntax = "proto3"; import "svc.proto";`)
-	lock := "# published lock must stay unchanged\nversion: 1\nmodules: []\n"
+	lock := "# published lock must stay unchanged\nversion: v1\nmodules: []\n"
 	importRootsWrite(t, root, v1.LockFile, lock)
 
 	err := modules.Tidy(t.Context(), root, gitmodules.New(t.TempDir()))
@@ -486,7 +486,7 @@ func TestLocalOverlayInfersImportRootsInMemory(t *testing.T) {
 	manifest := "module example.test/consumer\nrequire example.test/dep\nreplace example.test/dep => " + replacement + "\n"
 	importRootsWrite(t, root, v1.ModuleFile, manifest)
 	importRootsWrite(t, root, "consumer.proto", `syntax = "proto3"; import "svc.proto";`)
-	lock := "# published lock must stay unchanged\nversion: 1\nmodules: []\n"
+	lock := "# published lock must stay unchanged\nversion: v1\nmodules: []\n"
 	importRootsWrite(t, root, v1.LockFile, lock)
 
 	err := modules.Tidy(t.Context(), root, nil)
@@ -511,7 +511,7 @@ func TestLocalOverlayGetWithRootsScopesAliases(t *testing.T) {
 	manifest := "module example.test/consumer\nrequire example.test/dep\nreplace example.test/dep => " + replacement + "\n"
 	importRootsWrite(t, root, v1.ModuleFile, manifest)
 	importRootsWrite(t, root, "consumer.proto", `syntax = "proto3"; import "svc.proto";`)
-	lock := "# published lock must stay unchanged\nversion: 1\nmodules: []\n"
+	lock := "# published lock must stay unchanged\nversion: v1\nmodules: []\n"
 	importRootsWrite(t, root, v1.LockFile, lock)
 
 	err := modules.GetWithRoots(t.Context(), root, v1.Requirement{Module: "example.test/dep"}, nil, []string{"api"})

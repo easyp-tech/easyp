@@ -104,7 +104,7 @@ func TestBufExcludesAliasSelectionMatchesLocalSources(t *testing.T) {
 			assert.Equal(t, test.allowed, slices.Contains(inspectionNames, test.imported), "root inspection must apply the same target selection")
 
 			cold := New(t.TempDir())
-			lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}
+			lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}
 			require.NoError(t, cold.Install(t.Context(), lock))
 			installed, installedModule, err := (&Cache{root: cold.root}).Cached(fetched.Lock)
 			require.NoError(t, err)
@@ -148,7 +148,7 @@ func TestBufExcludedAliasTargetChangePreservesSnapshotHash(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, first.Lock.Commit, second.Lock.Commit)
 	assert.Equal(t, first.Lock.Hash, second.Lock.Hash)
-	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{second.Lock}}))
+	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{second.Lock}}))
 	inventory, err := cache.SourceFiles(second.Lock)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"api/types.proto", "buf.yaml", "physical/types.proto"}, inventory)
@@ -198,7 +198,7 @@ func TestBufExcludedDirectoryAliasPrunesCycles(t *testing.T) {
 						assert.Equal(t, "primary/schema.proto", fetched.Inspection.Files[0].Path)
 					}
 					cold := New(t.TempDir())
-					require.NoError(t, cold.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+					require.NoError(t, cold.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 					installed, _, err := cold.Cached(fetched.Lock)
 					require.NoError(t, err)
 					actual, err := os.ReadFile(filepath.Join(installed, "primary/schema.proto"))
@@ -226,7 +226,7 @@ func TestBufIncludedRootAliasKeepsAncestorDirectories(t *testing.T) {
 	fetched, err := cache.FetchForRootResolution(t.Context(), repository, "")
 	require.NoError(t, err)
 	cold := New(t.TempDir())
-	require.NoError(t, cold.Install(t.Context(), v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}))
+	require.NoError(t, cold.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
 	installed, _, err := cold.Cached(fetched.Lock)
 	require.NoError(t, err)
 	actual, err := os.ReadFile(filepath.Join(installed, "api/selected/types.proto"))

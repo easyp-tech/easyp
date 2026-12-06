@@ -54,7 +54,7 @@ func TestReplacementOwnershipThroughLockedDependencyIsCached(t *testing.T) {
 	writeV1GenerateFixture(t, root, "fork/second.proto", "syntax = \"proto3\";\n")
 	writeV1GenerateFixture(t, remote, "protobuf.mod", "module example.com/remote\nrequire example.com/dep\n")
 	pin := v1.LockedModule{Source: "example.com/remote", Version: "v1.0.0", Commit: strings.Repeat("a", 40), Hash: "h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}
-	lock, err := yaml.Marshal(v1.Lock{Version: 1, Modules: []v1.LockedModule{pin}})
+	lock, err := yaml.Marshal(v1.Lock{Version: "v1", Modules: []v1.LockedModule{pin}})
 	require.NoError(t, err)
 	writeV1GenerateFixture(t, root, "protobuf.lock", string(lock))
 	_, module, err := modules.ReadManifest(remote)

@@ -16,7 +16,7 @@ func TestVerifyCachedDoesNotWriteVerificationStamp(t *testing.T) {
 	cache := New(t.TempDir())
 	fetched, err := cache.Fetch(t.Context(), repository, "")
 	require.NoError(t, err)
-	lock := v1.Lock{Version: 1, Modules: []v1.LockedModule{fetched.Lock}}
+	lock := v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}
 	require.NoError(t, cache.Install(t.Context(), lock))
 	directory, _, err := cache.Cached(fetched.Lock)
 	require.NoError(t, err)
