@@ -258,8 +258,8 @@ func (p *GenerationPlan) ExecuteInto(ctx context.Context, filesToWrite *Generate
 	return nil
 }
 
-// addFileWithInsertionPoint add file to bucket with insertion point support
-// inspired by https://github.com/bufbuild/buf/blob/v1.60.0/private/bufpkg/bufprotoplugin/response_writer.go#L75
+// addFileWithInsertionPoint puts a generated file into the bucket. A file that
+// targets an insertion point is merged into the file already in the bucket.
 func addFileWithInsertionPoint(
 	ctx context.Context,
 	filePath string,
@@ -272,9 +272,8 @@ func addFileWithInsertionPoint(
 		fileContent = []byte(*file.Content)
 	}
 	if insertionPoint := file.GetInsertionPoint(); insertionPoint != "" {
-		// If insertion point is present, find existing file in bucket
-		// This mechanism may be broken if plugins are executed in a different order
-		// inspired by https://github.com/bufbuild/buf/blob/v1.60.0/private/pkg/storage/storagemem/bucket.go#L144
+		// The target file has to be produced by an earlier plugin, so this relies on
+		// plugins running in the order they are declared.
 		existsFile, ok := bucket.GetFile(ctx, filePath)
 		if !ok || len(existsFile.Data()) == 0 {
 			return fmt.Errorf("file not found (bucket): %s", filePath)

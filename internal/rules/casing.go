@@ -5,58 +5,84 @@ import (
 	"unicode"
 )
 
-// The casing helpers follow buf's lint rules so that easyp and buf agree on
-// names. They are ported from buf.build/go/standard xstrings (Apache-2.0):
-// digits do not start a new word, and '.', '-', '_' and whitespace delimit words.
+// Naming helpers for the lint rules.
+//
+// Word boundaries:
+//   - '.', '-', '_' and ASCII whitespace separate words and are not kept;
+//   - an upper-case letter starts a new word right after a lower-case letter
+//     (fooBar -> foo_bar) and when it is followed by a lower-case letter after
+//     an acronym (HTTPServer -> http_server);
+//   - digits never start a new word (foo2bar stays a single word).
 
-// toPascalCase drops delimiters and capitalizes the first letter of each word.
-// Letters that are already uppercase stay uppercase.
+func isWordSeparator(r rune) bool {
+	switch r {
+	case '.', '-', '_', ' ', '\t', '\n', '\r':
+		return true
+	}
+	return false
+}
+
+// toPascalCase removes separators and upper-cases the first letter of every
+// word. Letters that are already upper-case are left as they are.
 func toPascalCase(s string) string {
-	var b strings.Builder
-	var previous rune
-	for i, c := range strings.TrimSpace(s) {
-		if !isCaseDelimiter(c) {
-			if i == 0 || isCaseDelimiter(previous) || unicode.IsUpper(c) {
-				b.WriteRune(unicode.ToUpper(c))
-			} else {
-				b.WriteRune(unicode.ToLower(c))
+	var out strings.Builder
+	out.Grow(len(s))
+	wordStart := true
+	for _, r := range strings.TrimSpace(s) {
+		if isWordSeparator(r) {
+			wordStart = true
+			continue
+		}
+		if wordStart || unicode.IsUpper(r) {
+			out.WriteRune(unicode.ToUpper(r))
+		} else {
+			out.WriteRune(unicode.ToLower(r))
+		}
+		wordStart = false
+	}
+	return out.String()
+}
+
+func toLowerSnakeCase(s string) string { return strings.ToLower(joinWithUnderscores(s)) }
+
+func toUpperSnakeCase(s string) string { return strings.ToUpper(joinWithUnderscores(s)) }
+
+// joinWithUnderscores keeps the letters as they are, turns every run of
+// separators into a single '_' and puts '_' in front of an upper-case letter
+// that starts a new word.
+func joinWithUnderscores(s string) string {
+	runes := []rune(strings.TrimFunc(s, isWordSeparator))
+	var out strings.Builder
+	out.Grow(len(runes) + len(runes)/4)
+	afterUnderscore := false
+	for i, r := range runes {
+		if isWordSeparator(r) {
+			if !afterUnderscore {
+				out.WriteByte('_')
+				afterUnderscore = true
 			}
+			continue
 		}
-		previous = c
+		if i > 0 && !afterUnderscore && startsNewWord(runes, i) {
+			out.WriteByte('_')
+		}
+		out.WriteRune(r)
+		afterUnderscore = false
 	}
-	return b.String()
+	return out.String()
 }
 
-func toLowerSnakeCase(s string) string { return strings.ToLower(toSnakeCase(s)) }
-
-func toUpperSnakeCase(s string) string { return strings.ToUpper(toSnakeCase(s)) }
-
-func toSnakeCase(s string) string {
-	output := ""
-	s = strings.TrimFunc(s, isCaseDelimiter)
-	for i, c := range s {
-		if isCaseDelimiter(c) {
-			c = '_'
-		}
-		switch {
-		case i == 0:
-			output += string(c)
-		case unicode.IsUpper(c) &&
-			output[len(output)-1] != '_' &&
-			((i < len(s)-1 && !isSnakeCaseNewWord(rune(s[i+1])) && !isCaseDelimiter(rune(s[i+1]))) ||
-				unicode.IsLower(rune(s[i-1]))):
-			output += "_" + string(c)
-		case !isCaseDelimiter(c) || output[len(output)-1] != '_':
-			output += string(c)
-		}
+// startsNewWord reports whether the letter at runes[i] (i > 0) opens a new word.
+func startsNewWord(runes []rune, i int) bool {
+	if !unicode.IsUpper(runes[i]) {
+		return false
 	}
-	return output
-}
-
-// isSnakeCaseNewWord matches buf's check for the character after an uppercase
-// letter, where digits count as part of a new word.
-func isSnakeCaseNewWord(r rune) bool { return unicode.IsUpper(r) || unicode.IsDigit(r) }
-
-func isCaseDelimiter(r rune) bool {
-	return r == '.' || r == '-' || r == '_' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
+	if unicode.IsLower(runes[i-1]) {
+		return true
+	}
+	if i+1 == len(runes) {
+		return false
+	}
+	next := runes[i+1]
+	return !unicode.IsUpper(next) && !unicode.IsDigit(next) && !isWordSeparator(next)
 }

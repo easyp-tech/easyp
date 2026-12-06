@@ -1,128 +1,76 @@
 package core
 
 import (
-	"bufio"
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"google.golang.org/protobuf/types/pluginpb"
 )
 
-const averageGeneratedFileSize = 15 * 1024
-
+// writeInsertionPoint applies a plugin response file that targets an insertion
+// point (protoc's "@@protoc_insertion_point(NAME)" marker) to the already
+// generated content of the target file.
+//
+// The inserted lines go right above every line that contains the marker and get
+// that line's leading whitespace. Lines are joined with '\n'; "\r\n" endings are
+// normalised and a final line break is not kept.
 func writeInsertionPoint(
 	_ context.Context,
-	insertionPointFile *pluginpb.CodeGeneratorResponse_File,
-	targetFile io.Reader,
+	file *pluginpb.CodeGeneratorResponse_File,
+	target io.Reader,
 ) ([]byte, error) {
-	targetReader := bufio.NewReader(targetFile)
-	match := []byte("@@protoc_insertion_point(" + insertionPointFile.GetInsertionPoint() + ")")
-	postInsertionContent := bytes.NewBuffer(nil)
-	postInsertionContent.Grow(averageGeneratedFileSize)
-	// TODO: We should account for line terminators in the generated file. This will require
-	// either that targetFile be an io.ReadSeeker and in the case of a single line file
-	// two full passes over the file, or a custom line reader preserving terminators.
-	newline := []byte{'\n'}
-	var found bool
-	for i := 0; ; i++ {
-		targetLine, ok, err := readInsertionLine(targetReader)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			break
-		}
-		if i > 0 {
-			_, _ = postInsertionContent.Write(newline)
-		}
-		if !bytes.Contains(targetLine, match) {
-			_, _ = postInsertionContent.Write(targetLine)
-			continue
-		}
-		// Add leading whitespace to the inserted content
-		whitespace := leadingWhitespace(targetLine)
+	targetContent, err := readAllPresized(target)
+	if err != nil {
+		return nil, err
+	}
+	marker := []byte("@@protoc_insertion_point(" + file.GetInsertionPoint() + ")")
+	insertedContent := []byte(file.GetContent())
 
-		// Insert the content from the insertion point file
-		insertedContentReader := strings.NewReader(insertionPointFile.GetContent())
-		if err := writeWithPrefixAndLineEnding(postInsertionContent, insertedContentReader, whitespace, newline); err != nil {
-			return nil, err
+	var out bytes.Buffer
+	out.Grow(len(targetContent) + len(insertedContent) + 64)
+	found := false
+	for rest, first := targetContent, true; len(rest) > 0; first = false {
+		var line []byte
+		line, rest = cutLine(rest)
+		if !first {
+			out.WriteByte('\n')
 		}
-
-		// The inserted code is placed directly above the line containing the insertion point,
-		// so we include it last.
-		_, _ = postInsertionContent.Write(targetLine)
-		found = true
+		if bytes.Contains(line, marker) {
+			indent := line[:len(line)-len(bytes.TrimLeftFunc(line, unicode.IsSpace))]
+			for ins := insertedContent; len(ins) > 0; {
+				var insertedLine []byte
+				insertedLine, ins = cutLine(ins)
+				out.Write(indent)
+				out.Write(insertedLine)
+				out.WriteByte('\n')
+			}
+			found = true
+		}
+		out.Write(line)
 	}
 	if !found {
-		return nil, fmt.Errorf("could not find insertion point %q in %q", insertionPointFile.GetInsertionPoint(), insertionPointFile.GetName())
+		return nil, fmt.Errorf("could not find insertion point %q in %q", file.GetInsertionPoint(), file.GetName())
 	}
-	return postInsertionContent.Bytes(), nil
+	return out.Bytes(), nil
 }
 
-// leadingWhitespace iterates over the given byte slice and returns the leading whitespace
-// as a byte slice, accounting for UTF-8 encoding.
-//
-//	leadingWhitespace("\u205F   foo ") -> "\u205F   "
-func leadingWhitespace(buf []byte) []byte {
-	leadingSize := 0
-	iterBuf := buf
-	for len(iterBuf) > 0 {
-		r, size := utf8.DecodeRune(iterBuf)
-		// Protobuf strings must be valid UTF-8
-		// https://developers.google.com/protocol-buffers/docs/proto3#scalar
-		// Since utf8.RuneError is not a space, we terminate and return the leading
-		// valid sequence of UTF-8 whitespace.
-		if !unicode.IsSpace(r) {
-			out := make([]byte, leadingSize)
-			copy(out, buf)
-			return out
-		}
-		leadingSize += size
-		iterBuf = iterBuf[size:]
-	}
-	return buf
+// cutLine returns the first line of content without its "\n" or "\r\n" ending
+// and the content that follows the line break. Content without a line break is
+// returned whole as the line.
+func cutLine(content []byte) (line, rest []byte) {
+	line, rest, _ = bytes.Cut(content, []byte{'\n'})
+	return bytes.TrimSuffix(line, []byte{'\r'}), rest
 }
 
-// writeWithPrefixAndLineEnding iterates over each line of the given reader,
-// adding the prefix to the beginning and the newline to the end without a fixed
-// line-length limit.
-func writeWithPrefixAndLineEnding(dst *bytes.Buffer, src io.Reader, prefix, newline []byte) error {
-	reader := bufio.NewReader(src)
-	for {
-		line, ok, err := readInsertionLine(reader)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return nil
-		}
-		_, _ = dst.Write(prefix)
-		_, _ = dst.Write(line)
-		_, _ = dst.Write(newline)
+// readAllPresized reads r to the end, allocating once when r reports its length.
+func readAllPresized(r io.Reader) ([]byte, error) {
+	var buf bytes.Buffer
+	if sized, ok := r.(interface{ Len() int }); ok {
+		buf.Grow(sized.Len() + bytes.MinRead)
 	}
-}
-
-func readInsertionLine(r *bufio.Reader) ([]byte, bool, error) {
-	line, err := r.ReadBytes('\n')
-	if err != nil {
-		if errors.Is(err, io.EOF) {
-			if len(line) == 0 {
-				return nil, false, nil
-			}
-			return trimLineEnding(line), true, nil
-		}
-		return nil, false, err
-	}
-	return trimLineEnding(line), true, nil
-}
-
-func trimLineEnding(line []byte) []byte {
-	line = bytes.TrimSuffix(line, []byte{'\n'})
-	return bytes.TrimSuffix(line, []byte{'\r'})
+	_, err := buf.ReadFrom(r)
+	return buf.Bytes(), err
 }
