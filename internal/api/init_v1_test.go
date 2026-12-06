@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -125,6 +126,24 @@ func TestInitializeV1RejectsBeforeWriting(t *testing.T) {
 			existing:        map[string]string{"buf.yml": "version: v1\n"},
 			expectedMessage: "buf.yml exists",
 		},
+		{
+			name:            "legacy v0 easyp.yaml directs to easyp migrate",
+			identity:        "example.com/service",
+			existing:        map[string]string{v1.PolicyFile: "version: v1alpha\ndeps:\n  - github.com/googleapis/googleapis\nlint:\n  use: [DEFAULT]\n"},
+			expectedMessage: `easyp migrate`,
+		},
+		{
+			name:            "legacy v0 breaking against_git_ref directs to easyp migrate",
+			identity:        "example.com/service",
+			existing:        map[string]string{v1.PolicyFile: "breaking:\n  against_git_ref: main\n"},
+			expectedMessage: `easyp migrate`,
+		},
+		{
+			name:            "orphaned easyp.lock directs to easyp migrate",
+			identity:        "example.com/service",
+			existing:        map[string]string{"easyp.lock": ""},
+			expectedMessage: `easyp migrate`,
+		},
 	}
 
 	for _, tt := range tests {
@@ -202,4 +221,59 @@ type initPrompter struct {
 func (p *initPrompter) Confirm(context.Context, string, bool) (bool, error) {
 	p.confirmations++
 	return p.overwrite, p.confirmErr
+}
+
+func TestInitializeV1DetectsDefaultBranchWritesRootsAndSummary(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	runTestGit(t, root, "init", "-b", "master", "-q")
+
+	var out bytes.Buffer
+	err := initializeV1WithOptions(t.Context(), root, initV1Options{
+		identity: "example.com/orders",
+		roots:    []string{"api", "proto"},
+		writer:   &out,
+	}, &initPrompter{})
+	require.NoError(t, err)
+
+	modBytes, err := os.ReadFile(filepath.Join(root, v1.ModuleFile))
+	require.NoError(t, err)
+	assert.Equal(t, "module example.com/orders\n\nroots (\n\tapi\n\tproto\n)\n", string(modBytes))
+
+	policyBytes, err := os.ReadFile(filepath.Join(root, v1.PolicyFile))
+	require.NoError(t, err)
+	assert.Contains(t, string(policyBytes), "baseline: master\n")
+
+	assert.Contains(t, out.String(), "Initialized EasyP v1 module example.com/orders")
+	assert.Contains(t, out.String(), "created   protobuf.mod")
+	assert.Contains(t, out.String(), "created   easyp.yaml")
+	assert.Contains(t, out.String(), "created   easyp.gen.yaml")
+
+	// Second run reports unchanged.
+	out.Reset()
+	err = initializeV1WithOptions(t.Context(), root, initV1Options{
+		identity: "example.com/orders",
+		roots:    []string{"api", "proto"},
+		writer:   &out,
+	}, &initPrompter{})
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "unchanged protobuf.mod")
+	assert.Contains(t, out.String(), "unchanged easyp.yaml")
+	assert.Contains(t, out.String(), "unchanged easyp.gen.yaml")
+}
+
+func TestInitializeV1RejectsInvalidRoot(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	err := initializeV1WithOptions(t.Context(), root, initV1Options{
+		identity: "example.com/orders",
+		roots:    []string{"../escape"},
+		writer:   &bytes.Buffer{},
+	}, &initPrompter{})
+	require.ErrorContains(t, err, "ValidateModuleRoots")
+	entries, err := os.ReadDir(root)
+	require.NoError(t, err)
+	assert.Empty(t, entries)
 }

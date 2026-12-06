@@ -39,3 +39,37 @@ func WorkspaceIdentity(ctx context.Context, root string) string {
 	}
 	return ""
 }
+
+// WorkspaceDefaultBranch returns the repository's default Git branch name for
+// breaking-change baselines, falling back to "main" outside Git or when unset.
+func WorkspaceDefaultBranch(ctx context.Context, root string) string {
+	canonicalRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "main"
+	}
+	if _, err := gitV1(ctx, canonicalRoot, "rev-parse", "--is-inside-work-tree"); err != nil {
+		return "main"
+	}
+	if ref, err := gitV1(ctx, canonicalRoot, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		if branch := strings.TrimPrefix(strings.TrimSpace(ref), "origin/"); branch != "" {
+			return branch
+		}
+	}
+	for _, ref := range []string{"refs/heads/main", "refs/remotes/origin/main"} {
+		if _, err := gitV1(ctx, canonicalRoot, "rev-parse", "--verify", "--quiet", ref); err == nil {
+			return "main"
+		}
+	}
+	for _, ref := range []string{"refs/heads/master", "refs/remotes/origin/master"} {
+		if _, err := gitV1(ctx, canonicalRoot, "rev-parse", "--verify", "--quiet", ref); err == nil {
+			return "master"
+		}
+	}
+	if head, err := gitV1(ctx, canonicalRoot, "symbolic-ref", "--quiet", "--short", "HEAD"); err == nil {
+		switch branch := strings.TrimSpace(head); branch {
+		case "main", "master", "trunk", "develop":
+			return branch
+		}
+	}
+	return "main"
+}
