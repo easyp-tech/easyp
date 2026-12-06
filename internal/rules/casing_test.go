@@ -7,23 +7,25 @@ import (
 )
 
 func TestToPascalCase(t *testing.T) {
-	tests := map[string]string{
-		"order":            "Order",
-		"order_item":       "OrderItem",
-		"order.item-line":  "OrderItemLine",
-		" order item ":     "OrderItem",
-		"_order":           "Order",
-		"OrderItem":        "OrderItem",
-		"ORDER":            "ORDER",
-		"GRPCGateway":      "GRPCGateway",
-		"order2item":       "Order2item",
-		"Order_Item":       "OrderItem",
-		"v1_OrderService":  "V1OrderService",
-		"payment__account": "PaymentAccount",
-		"":                 "",
+	tests := []struct {
+		in, want string
+	}{
+		{"order", "Order"},
+		{"order_item", "OrderItem"},
+		{"order.item-line", "OrderItemLine"},
+		{" order item ", "OrderItem"},
+		{"_order", "Order"},
+		{"OrderItem", "OrderItem"},
+		{"ORDER", "ORDER"},
+		{"GRPCGateway", "GRPCGateway"},
+		{"order2item", "Order2item"},
+		{"Order_Item", "OrderItem"},
+		{"v1_OrderService", "V1OrderService"},
+		{"payment__account", "PaymentAccount"},
+		{"", ""},
 	}
-	for in, want := range tests {
-		assert.Equal(t, want, toPascalCase(in), "toPascalCase(%q)", in)
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, toPascalCase(tt.in), "toPascalCase(%q)", tt.in)
 	}
 }
 
