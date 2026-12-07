@@ -311,6 +311,71 @@ func TestLinkSources(t *testing.T) {
 				assert.True(t, issues[0].Path < issues[1].Path, "issues must be sorted by path: %+v", issues)
 			},
 		},
+		{
+			name:  "subroot_cross_file_import",
+			paths: []string{"proto/logistics/v1/inventory.proto", "proto/logistics/v1/shipment.proto"},
+			sources: [][]byte{
+				[]byte("syntax = \"proto3\";\n\npackage logistics.v1;\n\nenum ReservationStatus {\n  RESERVATION_STATUS_UNSPECIFIED = 0;\n}\n\nmessage Reservation {\n  ReservationStatus status = 1;\n}\n"),
+				[]byte("syntax = \"proto3\";\n\npackage logistics.v1;\n\nimport \"logistics/v1/inventory.proto\";\n\nmessage Shipment {\n  Reservation reservation = 1;\n}\n"),
+			},
+			setup: func(t *testing.T, root string) {
+				t.Helper()
+				dir := filepath.Join(root, "proto", "logistics", "v1")
+				require.NoError(t, os.MkdirAll(dir, 0o755))
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "inventory.proto"), []byte("syntax = \"proto3\";\n\npackage logistics.v1;\n\nenum ReservationStatus {\n  RESERVATION_STATUS_UNSPECIFIED = 0;\n}\n\nmessage Reservation {\n  ReservationStatus status = 1;\n}\n"), 0o600))
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "shipment.proto"), []byte("syntax = \"proto3\";\n\npackage logistics.v1;\n\nimport \"logistics/v1/inventory.proto\";\n\nmessage Shipment {\n  Reservation reservation = 1;\n}\n"), 0o600))
+			},
+			newCore: func(t *testing.T, root string) *Core {
+				t.Helper()
+				protoRoot := filepath.Join(root, "proto")
+				return &Core{
+					logger:      logger.NewNop(),
+					importRoots: []string{protoRoot},
+					importFileAllowed: func(full string) bool {
+						rel, err := filepath.Rel(protoRoot, full)
+						return err == nil && filepath.IsLocal(rel)
+					},
+				}
+			},
+			assert: func(t *testing.T, engine *Core, walker *fs.FSWalker, linked *linkedFiles, issues []IssueInfo) {
+				require.Empty(t, issues)
+				require.NotNil(t, linked)
+
+				invInfo, err := engine.protoInfoFromLinked(walker, linked, "proto/logistics/v1/inventory.proto")
+				require.NoError(t, err)
+				assert.Equal(t, "proto/logistics/v1/inventory.proto", invInfo.Path)
+				assert.Equal(t, "logistics/v1/inventory.proto", invInfo.ImportPath)
+
+				shipInfo, err := engine.protoInfoFromLinked(walker, linked, "proto/logistics/v1/shipment.proto")
+				require.NoError(t, err)
+				assert.Equal(t, "proto/logistics/v1/shipment.proto", shipInfo.Path)
+				assert.Equal(t, "logistics/v1/shipment.proto", shipInfo.ImportPath)
+				require.NotNil(t, shipInfo.Resolved)
+				assert.True(t, shipInfo.Resolved.UsedImports[ImportPath("logistics/v1/inventory.proto")])
+			},
+		},
+		{
+			name:  "subroot_compile_error_preserves_scan_path",
+			paths: []string{"proto/logistics/v1/inventory.proto", "proto/logistics/v1/shipment.proto"},
+			sources: [][]byte{
+				[]byte("syntax = \"proto3\";\n\npackage logistics.v1;\n\nmessage Reservation {\n  string id = 1;\n}\n"),
+				[]byte("syntax = \"proto3\";\n\npackage logistics.v1;\n\nimport \"logistics/v1/inventory.proto\";\n\nmessage Shipment {\n  UnknownType broken = 1;\n}\n"),
+			},
+			newCore: func(t *testing.T, root string) *Core {
+				t.Helper()
+				return &Core{
+					logger:      logger.NewNop(),
+					importRoots: []string{filepath.Join(root, "proto")},
+				}
+			},
+			assert: func(t *testing.T, engine *Core, walker *fs.FSWalker, linked *linkedFiles, issues []IssueInfo) {
+				require.Nil(t, linked)
+				require.Len(t, issues, 1)
+				assert.Equal(t, CompileRuleName, issues[0].RuleName)
+				assert.Equal(t, "proto/logistics/v1/shipment.proto", issues[0].Path)
+				assert.Contains(t, issues[0].Message, "UnknownType")
+			},
+		},
 	}
 
 	for _, tt := range tests {

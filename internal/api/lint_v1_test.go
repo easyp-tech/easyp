@@ -75,3 +75,21 @@ func TestLintV1ResolvesLocalDependencyImport(t *testing.T) {
 	err = (Lint{}).actionV1(ctx, logger.NewNop(), filepath.Join(root, "easyp.yaml"), root, filepath.Join(root, "proto"))
 	require.NoError(t, err)
 }
+
+func TestLintV1SubrootCrossFileImports(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeV1GenerateFixture(t, root, "easyp.yaml", "version: v1\nlinters:\n  default: STANDARD\n  settings:\n    ENUM_ZERO_VALUE_SUFFIX:\n      suffix: _UNSPECIFIED\n")
+	writeV1GenerateFixture(t, root, "protobuf.mod", "module example.com/logistics\nroots proto\n")
+	writeV1GenerateFixture(t, root, "proto/logistics/v1/inventory.proto", "syntax = \"proto3\";\n\npackage logistics.v1;\n\nenum ReservationStatus {\n  RESERVATION_STATUS_UNSPECIFIED = 0;\n  RESERVATION_STATUS_ACTIVE = 1;\n}\n\nmessage Reservation {\n  string id = 1;\n  ReservationStatus status = 2;\n}\n")
+	writeV1GenerateFixture(t, root, "proto/logistics/v1/shipment.proto", "syntax = \"proto3\";\n\npackage logistics.v1;\n\nimport \"logistics/v1/inventory.proto\";\n\nmessage Shipment {\n  string id = 1;\n  Reservation reservation = 2;\n}\n")
+
+	ctx := cli.NewContext(&cli.App{}, flag.NewFlagSet("test", flag.ContinueOnError), nil)
+	ctx.Context = t.Context()
+
+	// Linting from the repository root (without -r proto) must link cross-file
+	// imports under canonical module-root paths without duplicate symbol errors.
+	err := (Lint{}).actionV1(ctx, logger.NewNop(), filepath.Join(root, "easyp.yaml"), root, root)
+	require.NoError(t, err)
+}

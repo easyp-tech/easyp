@@ -78,9 +78,23 @@ func (c *Core) cacheLintedOutline(disk FS, path string, file *protoast.File) {
 	if !cacheable || c.importCache == nil {
 		return
 	}
+	outline := file.Outline()
 	c.importCache.mu.Lock()
 	if _, ok := c.importCache.files[key]; !ok {
-		c.importCache.files[key] = file.Outline()
+		c.importCache.files[key] = outline
+	}
+	if imp := c.sourceImportPath(disk, path); imp != "" && imp != path {
+		allowed := true
+		if rooted, ok := disk.(interface{ RootPath() string }); ok && c.importFileAllowed != nil {
+			allowed = c.importFileAllowed(filepath.Join(rooted.RootPath(), filepath.FromSlash(path)))
+		}
+		if allowed {
+			if impKey, ok := importCacheKey(disk, imp); ok {
+				if _, exists := c.importCache.files[impKey]; !exists {
+					c.importCache.files[impKey] = outline
+				}
+			}
+		}
 	}
 	c.importCache.mu.Unlock()
 }
