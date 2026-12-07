@@ -23,26 +23,55 @@ import (
 // CompileRuleName reports compiler errors found while linking linted files.
 const CompileRuleName = "COMPILE"
 
+// linkImportPath returns the canonical import path for a scanned file so
+// protoc.Link matches cross-file imports relative to module roots without
+// compiling the same physical file twice under scan-root and import-root paths.
+func (c *Core) linkImportPath(disk FS, scanPath string) string {
+	if imp := c.sourceImportPath(disk, scanPath); imp != "" {
+		return imp
+	}
+	return filepath.ToSlash(scanPath)
+}
+
+type lintedSource struct {
+	src      []byte
+	scanPath string
+}
+
 // linkSources links the linted files with their imports. Linted files come
 // from memory; imports are found through openImportFile. When the files fail
 // semantic compilation it returns the compiler's errors as COMPILE issues.
 // When an import is missing/broken or a file has a syntax error, it returns
 // neither so lint falls back to the per-file path.
 func (c *Core) linkSources(ctx context.Context, disk FS, paths []string, sources [][]byte) (*linkedFiles, []IssueInfo) {
-	linted := make(map[string][]byte, len(paths))
-	for i, path := range paths {
-		linted[path] = sources[i]
+	linkPaths := make([]string, len(paths))
+	scanToLink := make(map[string]string, len(paths))
+	linkToScan := make(map[string]string, len(paths))
+	linted := make(map[string]lintedSource, len(paths))
+	for i, scanPath := range paths {
+		lp := c.linkImportPath(disk, scanPath)
+		if _, exists := linted[lp]; exists {
+			lp = filepath.ToSlash(scanPath)
+		}
+		linkPaths[i] = lp
+		scanToLink[scanPath] = lp
+		linkToScan[lp] = scanPath
+		linted[lp] = lintedSource{src: sources[i], scanPath: scanPath}
 	}
 	resolver := &lintResolver{core: c, disk: disk, linted: linted}
 
 	var diagsMu sync.Mutex
 	var diags []protoc.Diagnostic
-	linked, err := protoc.Link(ctx, paths,
+	linked, err := protoc.Link(ctx, linkPaths,
 		protoc.WithResolver(resolver),
 		protoc.WithSyntaxTrees(true),
 		protoc.WithErrorHandler(diagCollector(&diagsMu, &diags)))
 	if err == nil {
-		return &linkedFiles{linked: linked, outlines: make(map[string]*linkedOutline)}, nil
+		return &linkedFiles{
+			linked:     linked,
+			outlines:   make(map[string]*linkedOutline),
+			scanToLink: scanToLink,
+		}, nil
 	}
 	if resolver.missing.Load() || resolver.broken.Load() || !errors.Is(err, protoc.ErrCompilationFailed) || len(diags) == 0 {
 		c.logger.Debug(ctx, "link failed, lint rules use the syntax only", slog.String("error", err.Error()))
@@ -53,18 +82,14 @@ func (c *Core) linkSources(ctx context.Context, disk FS, paths []string, sources
 		return nil, nil
 	}
 
-	slices.SortStableFunc(diags, func(a, b protoc.Diagnostic) int {
-		return cmp.Or(
-			strings.Compare(a.Path, b.Path),
-			cmp.Compare(a.Line, b.Line),
-			cmp.Compare(a.Col, b.Col),
-		)
-	})
-
 	issues := make([]IssueInfo, 0, len(diags))
 	for _, d := range diags {
+		issuePath := d.Path
+		if sp, ok := linkToScan[d.Path]; ok {
+			issuePath = sp
+		}
 		issues = append(issues, IssueInfo{
-			Path: d.Path,
+			Path: issuePath,
 			Issue: Issue{
 				Position: Position{Line: d.Line, Column: d.Col},
 				Message:  d.Message,
@@ -72,6 +97,13 @@ func (c *Core) linkSources(ctx context.Context, disk FS, paths []string, sources
 			},
 		})
 	}
+	slices.SortStableFunc(issues, func(a, b IssueInfo) int {
+		return cmp.Or(
+			strings.Compare(a.Path, b.Path),
+			cmp.Compare(a.Position.Line, b.Position.Line),
+			cmp.Compare(a.Position.Column, b.Position.Column),
+		)
+	})
 	return nil, issues
 }
 
@@ -98,7 +130,7 @@ func diagCollector(mu *sync.Mutex, diags *[]protoc.Diagnostic) func(protoc.Diagn
 type lintResolver struct {
 	core    *Core
 	disk    FS
-	linted  map[string][]byte
+	linted  map[string]lintedSource
 	missing atomic.Bool // an import could not be found
 	broken  atomic.Bool // an import failed to open or read for a non-notFound reason
 }
@@ -108,14 +140,14 @@ func (r *lintResolver) FindFileByPath(ctx context.Context, path string) ([]byte,
 	if ctx != nil && ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	if src, ok := r.linted[path]; ok {
+	if entry, ok := r.linted[path]; ok {
 		if rooted, ok := r.disk.(interface{ RootPath() string }); ok && r.core.importFileAllowed != nil {
-			if !r.core.importFileAllowed(filepath.Join(rooted.RootPath(), filepath.FromSlash(path))) {
+			if !r.core.importFileAllowed(filepath.Join(rooted.RootPath(), filepath.FromSlash(entry.scanPath))) {
 				r.missing.Store(true)
 				return nil, protoc.ErrFileNotFound
 			}
 		}
-		return src, nil
+		return entry.src, nil
 	}
 	f, err := r.core.openImportFile(r.disk, path)
 	if err != nil {
@@ -189,9 +221,17 @@ func usesThrough(linked *protoc.Linked, file *protoc.LinkedFile, imported string
 
 // linkedFiles serves lint models and import outlines from one Link result.
 type linkedFiles struct {
-	linked   *protoc.Linked
-	mu       sync.Mutex
-	outlines map[string]*linkedOutline
+	linked     *protoc.Linked
+	mu         sync.Mutex
+	outlines   map[string]*linkedOutline
+	scanToLink map[string]string
+}
+
+func (l *linkedFiles) linkPath(scanPath string) string {
+	if lp, ok := l.scanToLink[scanPath]; ok {
+		return lp
+	}
+	return scanPath
 }
 
 type linkedOutline struct {
@@ -219,12 +259,13 @@ func (l *linkedFiles) outline(path string) (*protoast.File, bool) {
 // protoInfoFromLinked builds a linted file's model from its linked tree, then
 // drops the tree; its outline stays available to files importing it.
 func (c *Core) protoInfoFromLinked(disk FS, linked *linkedFiles, path string) (ProtoInfo, error) {
-	file, ok := linked.linked.File(path)
+	lp := linked.linkPath(path)
+	file, ok := linked.linked.File(lp)
 	if !ok || file.Syntax == nil {
 		return ProtoInfo{}, fmt.Errorf("Parse: %s was not linked", path)
 	}
 	model := protoast.Build(file.Syntax)
-	linked.outline(path)
+	linked.outline(lp)
 	file.Syntax = nil
 
 	imported := make(map[ImportPath]*protoast.File, len(model.Imports))
@@ -240,6 +281,6 @@ func (c *Core) protoInfoFromLinked(disk FS, linked *linkedFiles, path string) (P
 		ImportPath:    c.sourceImportPath(disk, path),
 		File:          model,
 		ImportedFiles: imported,
-		Resolved:      resolution(linked.linked, path),
+		Resolved:      resolution(linked.linked, lp),
 	}, nil
 }

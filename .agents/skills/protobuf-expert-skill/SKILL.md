@@ -20,7 +20,7 @@ EasyP v1 changed the file layout and refuses v0 configuration. Before giving any
 | `buf.yaml` / `buf.gen.yaml` | buf | [migration-from-buf.md](./references/migration-from-buf.md) |
 | Nothing | new project | `easyp init --module …` (v1) |
 
-Also check the binary: `easyp --version`. Until the stable `v1.0.0` tag is cut, `install.sh` (unpinned), `brew`, and Docker `:latest` still install **v0.17.0**; pin a `v1.0.0-nightly.YYYYMMDD.N` tag via `curl -fsSL https://easyp.tech/install.sh | sh -s -- <tag>` — once `v1.0.0` is tagged, `install.sh`, `brew`, and Docker `:latest` select v1 ([installation.md](./references/installation.md)). The error `legacy EasyP configuration detected; run easyp migrate --module <identity>` means a v1 binary met v0 config.
+Also check the binary: `easyp --version`. EasyP v1.0.0+ is the current stable release: `install.sh` (unpinned), `brew install easyp-tech/tap/easyp`, `go install github.com/easyp-tech/easyp/cmd/easyp@latest`, and Docker `:latest` all install v1 ([installation.md](./references/installation.md)). The error `legacy EasyP configuration detected; run easyp migrate --module <identity>` means a v1 binary met v0 config.
 
 ## The v1 model
 
@@ -43,6 +43,41 @@ Also check the binary: `easyp --version`. Until the stable `v1.0.0` tag is cut, 
 | `easyp ls-files`, `easyp schema-gen --out-dir` | Inspect sources; JSON Schemas |
 
 Global flags: `--debug` (`-d`), `--format text|json` (`-f`), `--frozen` (use the committed lock exactly; never inferred from `CI=true`). Global `--cfg` and `EASYP_CFG` were removed: pass `--config <file>` **after** `lint`, `breaking`, `generate`, or `validate-config`.
+
+### Canonical v1 templates (use directly; no need to dump `easyp schema-gen`)
+
+```text
+# protobuf.mod
+module github.com/acme/contracts
+roots proto
+require github.com/googleapis/googleapis
+require github.com/bufbuild/protovalidate v1.1.1
+```
+
+```yaml
+# easyp.yaml (omitting settings defaults ENUM_ZERO_VALUE_SUFFIX to _NONE)
+version: v1
+linters:
+  default: STANDARD
+  settings:
+    ENUM_ZERO_VALUE_SUFFIX:
+      suffix: _UNSPECIFIED
+breaking:
+  baseline: main
+```
+
+```yaml
+# easyp.gen.yaml
+version: v1
+inputs:
+  modules: [github.com/acme/contracts]
+plugins:
+  - remote: plugins.easyp.tech/protocolbuffers/go
+    version: v1.36.11
+    out: gen/go
+    opts:
+      paths: source_relative
+```
 
 ## Decision flow
 

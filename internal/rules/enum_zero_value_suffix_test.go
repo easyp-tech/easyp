@@ -62,3 +62,18 @@ func TestEnumZeroValueSuffix_Validate(t *testing.T) {
 		})
 	}
 }
+
+func TestEnumZeroValueSuffix_IncludesExpectedSuffixInMessage(t *testing.T) {
+	t.Parallel()
+
+	info := parseProto(t, "status.proto", "syntax = \"proto3\";\npackage status.v1;\nenum Status {\n  STATUS_UNSPECIFIED = 0;\n  STATUS_OK = 1;\n}\n")
+
+	issues, err := (&rules.EnumZeroValueSuffix{Suffix: "NONE"}).Validate(info)
+	require.NoError(t, err)
+	require.Len(t, issues, 1)
+	require.Equal(t, `enum zero value suffix is not valid; expected "_NONE"`, issues[0].Message)
+
+	issues, err = (&rules.EnumZeroValueSuffix{Suffix: "_UNSPECIFIED"}).Validate(info)
+	require.NoError(t, err)
+	require.Empty(t, issues)
+}
