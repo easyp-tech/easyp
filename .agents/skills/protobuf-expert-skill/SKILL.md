@@ -29,7 +29,7 @@ Also check the binary: `easyp --version`. Until the stable `v1.0.0` tag is cut, 
 | `protobuf.mod` | `module <identity>`, `roots`, `require <module> [version]`, `replace` |
 | `protobuf.lock` | Exact commit + `h1:` hash per dependency. Generated; commit it. |
 | `easyp.yaml` | Producer policy: `linters` (`default`, `enable`, `disable`, `settings`, `ignore`, `exclude_rules`, `extends`) and `breaking` |
-| `easyp.gen.yaml` | Consumer generation: `generate.{modules,paths,packages,managed}`, `plugins`, `options.go.package_prefix` |
+| `easyp.gen.yaml` | Consumer generation: `inputs.{modules,paths,packages}`, `managed.{enabled,go.package_prefix,disable,override}`, `plugins` |
 
 | Command | Purpose |
 |---|---|
@@ -65,7 +65,7 @@ User wants to...
 ├─ GENERATE ───────────────────────► easyp.gen.yaml (config-reference.md)
 │  ├─ local plugins: name / path / command
 │  ├─ remote plugins: remote + version (pinned)
-│  └─ dependency targets: generate.modules
+│  └─ dependency targets: inputs.modules
 │
 ├─ DEPENDENCIES ───────────────────► easyp get / mod tidy (config-reference.md § protobuf.mod)
 ├─ BREAKING CHANGES ───────────────► references/breaking-checks.md
@@ -144,7 +144,7 @@ Copy and **rename** them on use. They avoid `easyp.yaml`, `*.easyp.yaml`, `easyp
 
 1. `protobuf.mod`: identity, `roots`, `require`, then `easyp mod tidy`.
 2. `easyp.yaml`: `version: v1`, `linters` (preset/rules, optional `settings`, `ignore`, `exclude_rules`), `breaking.baseline` + `categories`.
-3. `easyp.gen.yaml`: `plugins` (`out` relative to the file), optional `generate.modules`/`paths`/`managed`.
+3. `easyp.gen.yaml`: `plugins` (`out` relative to the file), optional `inputs` (`modules`/`paths`/`packages`) and `managed` (`enabled`/`go.package_prefix`/`disable`/`override`).
 4. `easyp validate-config`. v1 YAML is strict: unknown keys are errors.
 
 ### Proto file review

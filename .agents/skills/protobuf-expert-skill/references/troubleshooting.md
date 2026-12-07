@@ -56,9 +56,9 @@ easyp --debug <command>                 # verbose logs on stderr
 | Symptom | Fix |
 |---|---|
 | `no selected easyp.gen.yaml` | Run inside a project directory, or `easyp generate --project DIR` / `--all` |
-| `generate -p/-r` flags rejected | Removed in v1. Targets come from `easyp.gen.yaml` (`generate.paths`, `modules`, `packages`). |
-| Nothing generated for a dependency | Dependencies are import-only; list them in `generate.modules` to generate them |
-| Files outside a directory are no longer generated after migration | `generate.paths` limits targets to the old input directory (by design) |
+| `generate -p/-r` flags rejected | Removed in v1. Targets come from `easyp.gen.yaml` (`inputs.paths`, `modules`, `packages`). |
+| Nothing generated for a dependency | Dependencies are import-only; list them in `inputs.modules` to generate them |
+| Files outside a directory are no longer generated after migration | `inputs.paths` limits targets to the old input directory (by design) |
 | `protoc-gen-X: executable not found` | `name: X` runs `protoc-gen-X` from `PATH`; install it or use `path:` / `remote:` |
 | Only the `// protoc v…-easyp` header line changed after migration | Expected: the header carries the EasyP version |
 | Conflicting descriptor in a combined export | Use `--descriptor_set_out_dir` (one set per project/module) |

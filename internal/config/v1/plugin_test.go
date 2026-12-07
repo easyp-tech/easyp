@@ -23,6 +23,35 @@ func TestPluginValidate(t *testing.T) {
 			plugin: Plugin{Remote: "localhost:8080/go", Version: "v1.2.3", Out: "gen"},
 		},
 		{
+			name:   "pinned remote plugin with scheme and group",
+			plugin: Plugin{Remote: "https://plugins.easyp.tech/protocolbuffers/go", Version: "v1.36.11", Out: "gen"},
+		},
+		{
+			name:            "remote plugin missing host and path",
+			plugin:          Plugin{Remote: "go", Version: "v1.2.3", Out: "gen"},
+			expectedMessage: "remote plugin must include host and plugin path",
+		},
+		{
+			name:            "remote plugin scheme only",
+			plugin:          Plugin{Remote: "https://", Version: "v1.2.3", Out: "gen"},
+			expectedMessage: "remote plugin must include host and plugin path",
+		},
+		{
+			name:            "remote plugin trailing slash only",
+			plugin:          Plugin{Remote: "localhost:8080/", Version: "v1.2.3", Out: "gen"},
+			expectedMessage: "remote plugin must include host and plugin path",
+		},
+		{
+			name:            "remote plugin empty path segment",
+			plugin:          Plugin{Remote: "example.com//go", Version: "v1.2.3", Out: "gen"},
+			expectedMessage: "remote plugin path must not contain empty segments",
+		},
+		{
+			name:            "remote plugin trailing slash after segment",
+			plugin:          Plugin{Remote: "example.com/protocolbuffers/go/", Version: "v1.2.3", Out: "gen"},
+			expectedMessage: "remote plugin path must not contain empty segments",
+		},
+		{
 			name:   "binary path",
 			plugin: Plugin{Path: "./tools/protoc-gen-custom", Out: "gen"},
 		},

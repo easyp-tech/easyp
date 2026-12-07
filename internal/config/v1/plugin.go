@@ -53,13 +53,41 @@ func (p Plugin) Validate() error {
 		}
 		return nil
 	}
-	lastSegment := p.Remote[strings.LastIndex(p.Remote, "/")+1:]
-	if colon := strings.LastIndexByte(lastSegment, ':'); colon >= 0 {
-		name, embedded := p.Remote[:strings.LastIndexByte(p.Remote, ':')], lastSegment[colon+1:]
-		return fmt.Errorf("specify the remote plugin version only in version: split remote into remote: %q and version: %q", name, embedded)
+	if err := validateRemotePluginAddress(p.Remote); err != nil {
+		return err
 	}
 	if !semver.IsValid(p.Version) {
 		return errors.New("remote plugin requires a pinned semantic version")
 	}
+	return nil
+}
+
+func validateRemotePluginAddress(remote string) error {
+	withoutScheme := remote
+	switch {
+	case len(remote) >= len("https://") && strings.EqualFold(remote[:len("https://")], "https://"):
+		withoutScheme = remote[len("https://"):]
+	case len(remote) >= len("http://") && strings.EqualFold(remote[:len("http://")], "http://"):
+		withoutScheme = remote[len("http://"):]
+	}
+
+	host, path, hasSlash := strings.Cut(withoutScheme, "/")
+	if !hasSlash || strings.TrimSpace(host) == "" || strings.TrimSpace(path) == "" {
+		return errors.New("remote plugin must include host and plugin path")
+	}
+
+	segments := strings.Split(path, "/")
+	for _, seg := range segments {
+		if strings.TrimSpace(seg) == "" {
+			return errors.New("remote plugin path must not contain empty segments")
+		}
+	}
+
+	lastSegment := segments[len(segments)-1]
+	if colon := strings.LastIndexByte(lastSegment, ':'); colon >= 0 {
+		name, embedded := remote[:strings.LastIndexByte(remote, ':')], lastSegment[colon+1:]
+		return fmt.Errorf("specify the remote plugin version only in version: split remote into remote: %q and version: %q", name, embedded)
+	}
+
 	return nil
 }

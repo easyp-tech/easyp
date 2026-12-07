@@ -177,7 +177,7 @@ Create `protobuf.mod`, `easyp.yaml`, and `easyp.gen.yaml` following your target 
 easyp mod tidy           # resolves github.com/easyp-tech/protoc-gen-mcp v1.2.0 and writes protobuf.lock
 easyp validate-config
 easyp lint
-easyp generate           # targets come from easyp.gen.yaml (generate.paths); v1 has no -p/-r flags
+easyp generate           # targets come from easyp.gen.yaml (inputs.paths); v1 has no -p/-r flags
 ```
 
 In CI, enforce lock reproducibility with:

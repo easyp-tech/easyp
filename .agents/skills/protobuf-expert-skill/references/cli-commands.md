@@ -85,7 +85,7 @@ easyp generate --all --descriptor_set_out_dir descriptors
 | `--descriptor_set_out_dir DIR` | One descriptor set per project/module; exclusive with the above |
 | `--include_imports` | Include transitive dependencies in descriptor sets |
 
-- **Removed in v1:** `--path/-p`, `--root/-r` and `EASYP_ROOT_GENERATE_PATH`. Targets now come from `easyp.gen.yaml` (`generate.modules`, `paths`, `packages`).
+- **Removed in v1:** `--path/-p`, `--root/-r` and `EASYP_ROOT_GENERATE_PATH`. Targets now come from `easyp.gen.yaml` (`inputs.modules`, `paths`, `packages`).
 - Plugin `out` paths are relative to the generator file. Descriptor paths are relative to the working directory.
 - Error `no selected easyp.gen.yaml`: run from inside a project, or pass `--config` / `--project` / `--all`.
 
@@ -151,10 +151,11 @@ With `replace` directives present, operations do not write the lock (it stays by
 
 ```bash
 easyp init --module github.com/acme/contracts           # in the repo root
+easyp init --module github.com/acme/contracts --root api
 easyp init --dir proto/billing --module github.com/acme/contracts/proto/billing
 ```
 
-- Creates `protobuf.mod` (`module …`), `easyp.yaml` (`linters.default: STANDARD`, `breaking.baseline: main`) and `easyp.gen.yaml` (`plugins: []`).
+- Creates `protobuf.mod` (`module …`, plus `roots (...)` when `--root` / `-r` is passed), `easyp.yaml` (`linters.default: STANDARD`, `breaking.baseline` detected from the local Git default branch, falling back to `main`) and `easyp.gen.yaml` (`plugins: []`), then prints a per-file summary (`created` / `updated` / `unchanged` / `skipped`).
 - No lock: run `easyp mod tidy` (or `get`) to create one.
 - **Identity order:**
   1. `--module`;
@@ -162,7 +163,7 @@ easyp init --dir proto/billing --module github.com/acme/contracts/proto/billing
   3. the `origin` remote (only at the repo root);
   4. a prompt (terminal only).
 - Asks before overwriting differing files. Non-interactive runs fail instead.
-- Rejects directories with `buf.yaml`; see [migration-from-buf.md](./migration-from-buf.md).
+- Rejects directories with `buf.yaml` ([migration-from-buf.md](./migration-from-buf.md)) or legacy EasyP v0 configs (`easyp.yaml` / orphaned `easyp.lock`, directing to `easyp migrate`).
 
 ## migrate
 
@@ -178,7 +179,7 @@ easyp migrate                                                          # interac
 |---|---|
 | `--dir` | Directory with the legacy `easyp.yaml` (default `.`) |
 | `--module` | Canonical identity for `protobuf.mod`; required without the wizard |
-| `--resolve-lock` | Allow network/cache access to verify `easyp.lock` pins and write `protobuf.lock` |
+| `--resolve-lock` | Allow network/cache access to verify `easyp.lock` pins, write `protobuf.lock`, and resolve unpinned remote plugin versions |
 | `--write` | Apply the candidates. Backs up to `*.v0.bak`, keeps `easyp.lock`, never overwrites differing native files. |
 | `--interactive` | Force (`true`) or disable (`false`) the wizard |
 
