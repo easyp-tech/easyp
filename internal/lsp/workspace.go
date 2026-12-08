@@ -9,10 +9,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -49,15 +51,18 @@ type workspaceState struct {
 	allRoots       modules.SourceRoots
 	importRootDirs []string
 
-	mu             sync.RWMutex
-	canonicalToAbs map[string]string
-	absToCanonical map[string]string
-	openURIs       map[string]string // canonical -> client URI
-	overlaysByPath map[string][]byte // canonical -> live buffer
-	overlaysByAbs  map[string][]byte // canonicalFSPath(abs) -> live buffer
-	indexedDisk    map[string][]byte // canonical -> initial disk snapshot loaded into session
+	mu               sync.RWMutex
+	canonicalToAbs   map[string]string
+	absToCanonical   map[string]string
+	localCanonicals  map[string]bool
+	availableImports []string
+	openURIs         map[string]string // canonical -> client URI
+	overlaysByPath   map[string][]byte // canonical -> live buffer
+	overlaysByAbs    map[string][]byte // canonicalFSPath(abs) -> live buffer
+	indexedDisk      map[string][]byte // canonical -> initial disk snapshot loaded into session
 
-	session *protoc.LSPSession
+	session     *protoc.LSPSession
+	symbolIndex *workspaceSymbolIndex
 
 	hasPolicy  bool
 	policyDir  string
@@ -82,16 +87,18 @@ func loadWorkspace(ctx context.Context, cfg WorkspaceConfig) (*workspaceState, e
 	}
 
 	ws := &workspaceState{
-		rootDir:        rootDir,
-		configPath:     cfg.ConfigPath,
-		cacheDir:       cfg.CacheDir,
-		log:            log,
-		canonicalToAbs: make(map[string]string),
-		absToCanonical: make(map[string]string),
-		openURIs:       make(map[string]string),
-		overlaysByPath: make(map[string][]byte),
-		overlaysByAbs:  make(map[string][]byte),
-		indexedDisk:    make(map[string][]byte),
+		rootDir:         rootDir,
+		configPath:      cfg.ConfigPath,
+		cacheDir:        cfg.CacheDir,
+		log:             log,
+		canonicalToAbs:  make(map[string]string),
+		absToCanonical:  make(map[string]string),
+		localCanonicals: make(map[string]bool),
+		openURIs:        make(map[string]string),
+		overlaysByPath:  make(map[string][]byte),
+		overlaysByAbs:   make(map[string][]byte),
+		indexedDisk:     make(map[string][]byte),
+		symbolIndex:     newWorkspaceSymbolIndex(),
 	}
 
 	var mod v1.Module
@@ -136,11 +143,12 @@ func loadWorkspace(ctx context.Context, cfg WorkspaceConfig) (*workspaceState, e
 		ws.importRootDirs = append(ws.importRootDirs, canonRoot)
 	}
 
-	// Discover local workspace .proto files across local roots.
-	var initialFiles []string
+	// Discover local workspace .proto paths across local roots without eagerly parsing them.
 	seenCanon := make(map[string]bool)
+	localRootSet := make(map[string]bool, len(ws.localRoots))
 	for _, r := range ws.localRoots {
 		rootAbs := canonicalFSPath(r.Path)
+		localRootSet[rootAbs] = true
 		_ = filepath.WalkDir(rootAbs, func(path string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return nil
@@ -166,19 +174,62 @@ func loadWorkspace(ctx context.Context, cfg WorkspaceConfig) (*workspaceState, e
 			canonAbs := canonicalFSPath(path)
 			ws.canonicalToAbs[canon] = canonAbs
 			ws.absToCanonical[canonAbs] = canon
-			initialFiles = append(initialFiles, canon)
+			ws.localCanonicals[canon] = true
+			ws.availableImports = append(ws.availableImports, canon)
 			return nil
 		})
 	}
-	sort.Strings(initialFiles)
+
+	// Collect importable paths from cached dependencies and embedded WKTs for completion.
+	for _, rootDir := range ws.importRootDirs {
+		if localRootSet[rootDir] {
+			continue
+		}
+		_ = filepath.WalkDir(rootDir, func(path string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return nil
+			}
+			if d.IsDir() {
+				if path != rootDir && strings.HasPrefix(d.Name(), ".") {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if filepath.Ext(path) != ".proto" {
+				return nil
+			}
+			rel, err := filepath.Rel(rootDir, path)
+			if err != nil || !filepath.IsLocal(rel) {
+				return nil
+			}
+			canon := filepath.ToSlash(rel)
+			if seenCanon[canon] {
+				return nil
+			}
+			seenCanon[canon] = true
+			ws.availableImports = append(ws.availableImports, canon)
+			return nil
+		})
+	}
+	_ = fs.WalkDir(wellknownimports.Content, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".proto" {
+			return nil
+		}
+		if !seenCanon[path] {
+			seenCanon[path] = true
+			ws.availableImports = append(ws.availableImports, path)
+		}
+		return nil
+	})
+	sort.Strings(ws.availableImports)
 
 	// Load easyp.yaml lint policy (best-effort, non-mutating).
 	ws.loadLintPolicy(ctx, hasMod, mod, cache)
 
-	// Build fault-tolerant compiler LSP session.
+	// Build lazy compiler LSP session; files and transitive imports are indexed on demand.
 	session, err := protoc.NewLSPSession(
 		ctx,
-		initialFiles,
+		nil,
 		protoc.WithResolverOnly(&workspaceResolver{ws: ws}),
 		protoc.WithStandardImports(true),
 	)
@@ -429,6 +480,101 @@ func (ws *workspaceState) matchesIndexedDisk(canonical string, content []byte) b
 	disk, ok := ws.indexedDisk[canonical]
 	ws.mu.RUnlock()
 	return ok && bytes.Equal(disk, content)
+}
+
+func (ws *workspaceState) isLocalFile(canonicalPath string) bool {
+	clean := filepath.ToSlash(filepath.Clean(canonicalPath))
+	ws.mu.RLock()
+	if ws.localCanonicals[clean] {
+		ws.mu.RUnlock()
+		return true
+	}
+	abs := ws.canonicalToAbs[clean]
+	ws.mu.RUnlock()
+	if abs == "" {
+		return false
+	}
+	for _, r := range ws.localRoots {
+		rel, err := filepath.Rel(canonicalFSPath(r.Path), abs)
+		if err == nil && filepath.IsLocal(rel) {
+			return true
+		}
+	}
+	return false
+}
+
+// ensureCandidatesForSymbol scans unindexed local workspace .proto files in parallel
+// for occurrences of needle and batch-loads only matching files into the LSP session.
+func (ws *workspaceState) ensureCandidatesForSymbol(ctx context.Context, needle string) {
+	if needle == "" || ws.session == nil {
+		return
+	}
+	needleBytes := []byte(needle)
+
+	type candidate struct {
+		canon string
+		abs   string
+	}
+	ws.mu.RLock()
+	unloaded := make([]candidate, 0, len(ws.localCanonicals))
+	for canon := range ws.localCanonicals {
+		if ws.session.HasFile(canon) {
+			continue
+		}
+		if abs := ws.canonicalToAbs[canon]; abs != "" {
+			unloaded = append(unloaded, candidate{canon: canon, abs: abs})
+		}
+	}
+	ws.mu.RUnlock()
+
+	if len(unloaded) == 0 {
+		return
+	}
+
+	workers := runtime.NumCPU()
+	if workers > len(unloaded) {
+		workers = len(unloaded)
+	}
+	if workers < 1 {
+		workers = 1
+	}
+
+	matched := make([]bool, len(unloaded))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for w := 0; w < workers; w++ {
+		go func() {
+			defer wg.Done()
+			for {
+				i := int(next.Add(1) - 1)
+				if i >= len(unloaded) {
+					return
+				}
+				if ctx != nil && ctx.Err() != nil {
+					return
+				}
+				raw, err := os.ReadFile(unloaded[i].abs)
+				if err != nil {
+					continue
+				}
+				if bytes.Contains(raw, needleBytes) {
+					matched[i] = true
+				}
+			}
+		}()
+	}
+	wg.Wait()
+
+	var toLoad []string
+	for i, ok := range matched {
+		if ok {
+			toLoad = append(toLoad, unloaded[i].canon)
+		}
+	}
+	if len(toLoad) > 0 {
+		_ = ws.session.EnsureFilesLoaded(ctx, toLoad)
+	}
 }
 
 // workspaceResolver serves protoc.LSPSession from overlays, workspace/dependency roots, and WKT.

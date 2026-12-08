@@ -58,10 +58,39 @@ type serverInfo struct {
 }
 
 type serverCapabilities struct {
-	TextDocumentSync       textDocumentSyncOptions `json:"textDocumentSync"`
-	DefinitionProvider     bool                    `json:"definitionProvider"`
-	HoverProvider          bool                    `json:"hoverProvider"`
-	DocumentSymbolProvider bool                    `json:"documentSymbolProvider"`
+	TextDocumentSync           textDocumentSyncOptions `json:"textDocumentSync"`
+	CompletionProvider         *completionOptions      `json:"completionProvider,omitempty"`
+	HoverProvider              bool                    `json:"hoverProvider"`
+	DefinitionProvider         bool                    `json:"definitionProvider"`
+	ReferencesProvider         bool                    `json:"referencesProvider"`
+	DocumentSymbolProvider     bool                    `json:"documentSymbolProvider"`
+	WorkspaceSymbolProvider    bool                    `json:"workspaceSymbolProvider"`
+	CodeActionProvider         *codeActionOptions      `json:"codeActionProvider,omitempty"`
+	DocumentFormattingProvider bool                    `json:"documentFormattingProvider"`
+	RenameProvider             *renameOptions          `json:"renameProvider,omitempty"`
+	SemanticTokensProvider     *semanticTokensOptions  `json:"semanticTokensProvider,omitempty"`
+}
+
+type completionOptions struct {
+	TriggerCharacters []string `json:"triggerCharacters,omitempty"`
+}
+
+type codeActionOptions struct {
+	CodeActionKinds []string `json:"codeActionKinds,omitempty"`
+}
+
+type renameOptions struct {
+	PrepareProvider bool `json:"prepareProvider"`
+}
+
+type semanticTokensOptions struct {
+	Legend semanticTokensLegend `json:"legend"`
+	Full   bool                 `json:"full"`
+}
+
+type semanticTokensLegend struct {
+	TokenTypes     []string `json:"tokenTypes"`
+	TokenModifiers []string `json:"tokenModifiers"`
 }
 
 type textDocumentSyncOptions struct {
@@ -120,6 +149,94 @@ type textDocumentPositionParams struct {
 
 type documentSymbolParams struct {
 	TextDocument textDocumentIdentifier `json:"textDocument"`
+}
+
+type referenceContext struct {
+	IncludeDeclaration bool `json:"includeDeclaration"`
+}
+
+type referenceParams struct {
+	TextDocument textDocumentIdentifier `json:"textDocument"`
+	Position     lspPosition            `json:"position"`
+	Context      referenceContext       `json:"context"`
+}
+
+type renameParams struct {
+	TextDocument textDocumentIdentifier `json:"textDocument"`
+	Position     lspPosition            `json:"position"`
+	NewName      string                 `json:"newName"`
+}
+
+type prepareRenameResult struct {
+	Range       lspRange `json:"range"`
+	Placeholder string   `json:"placeholder"`
+}
+
+type lspTextEdit struct {
+	Range   lspRange `json:"range"`
+	NewText string   `json:"newText"`
+}
+
+type workspaceEdit struct {
+	Changes map[string][]lspTextEdit `json:"changes,omitempty"`
+}
+
+type completionItem struct {
+	Label         string       `json:"label"`
+	Kind          int          `json:"kind,omitempty"`
+	Detail        string       `json:"detail,omitempty"`
+	Documentation string       `json:"documentation,omitempty"`
+	SortText      string       `json:"sortText,omitempty"`
+	InsertText    string       `json:"insertText,omitempty"`
+	TextEdit      *lspTextEdit `json:"textEdit,omitempty"`
+}
+
+type workspaceSymbolParams struct {
+	Query string `json:"query"`
+}
+
+type symbolInformation struct {
+	Name          string      `json:"name"`
+	Kind          int         `json:"kind"`
+	Location      lspLocation `json:"location"`
+	ContainerName string      `json:"containerName,omitempty"`
+}
+
+type semanticTokensParams struct {
+	TextDocument textDocumentIdentifier `json:"textDocument"`
+}
+
+type semanticTokensResult struct {
+	Data []uint32 `json:"data"`
+}
+
+type formattingOptions struct {
+	TabSize      int  `json:"tabSize"`
+	InsertSpaces bool `json:"insertSpaces"`
+}
+
+type documentFormattingParams struct {
+	TextDocument textDocumentIdentifier `json:"textDocument"`
+	Options      formattingOptions      `json:"options"`
+}
+
+type codeActionContext struct {
+	Diagnostics []lspDiagnostic `json:"diagnostics"`
+	Only        []string        `json:"only,omitempty"`
+}
+
+type codeActionParams struct {
+	TextDocument textDocumentIdentifier `json:"textDocument"`
+	Range        lspRange               `json:"range"`
+	Context      codeActionContext      `json:"context"`
+}
+
+type codeAction struct {
+	Title       string          `json:"title"`
+	Kind        string          `json:"kind,omitempty"`
+	Diagnostics []lspDiagnostic `json:"diagnostics,omitempty"`
+	IsPreferred bool            `json:"isPreferred,omitempty"`
+	Edit        *workspaceEdit  `json:"edit,omitempty"`
 }
 
 type lspPosition struct {

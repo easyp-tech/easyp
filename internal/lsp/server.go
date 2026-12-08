@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -119,6 +120,22 @@ func (s *Server) handleMessage(ctx context.Context, msg *rpcMessage) (done bool,
 		s.handleHover(msg)
 	case "textDocument/documentSymbol":
 		s.handleDocumentSymbol(msg)
+	case "textDocument/completion":
+		s.handleCompletion(msg)
+	case "textDocument/references":
+		s.handleReferences(ctx, msg)
+	case "textDocument/prepareRename":
+		s.handlePrepareRename(msg)
+	case "textDocument/rename":
+		s.handleRename(ctx, msg)
+	case "workspace/symbol":
+		s.handleWorkspaceSymbol(ctx, msg)
+	case "textDocument/semanticTokens/full":
+		s.handleSemanticTokensFull(msg)
+	case "textDocument/formatting":
+		s.handleFormatting(msg)
+	case "textDocument/codeAction":
+		s.handleCodeAction(ctx, msg)
 	default:
 		if isRequest {
 			_ = s.transport.SendResponse(*msg.ID, nil, &rpcError{
@@ -169,9 +186,24 @@ func (s *Server) handleInitialize(ctx context.Context, msg *rpcMessage) error {
 				Change:    1, // Full document sync
 				Save:      &saveOptions{IncludeText: false},
 			},
-			DefinitionProvider:     true,
-			HoverProvider:          true,
-			DocumentSymbolProvider: true,
+			CompletionProvider: &completionOptions{
+				TriggerCharacters: []string{".", `"`, "/", "(", "="},
+			},
+			HoverProvider:              true,
+			DefinitionProvider:         true,
+			ReferencesProvider:         true,
+			DocumentSymbolProvider:     true,
+			WorkspaceSymbolProvider:    true,
+			CodeActionProvider:         &codeActionOptions{CodeActionKinds: []string{"quickfix"}},
+			DocumentFormattingProvider: true,
+			RenameProvider:             &renameOptions{PrepareProvider: true},
+			SemanticTokensProvider: &semanticTokensOptions{
+				Legend: semanticTokensLegend{
+					TokenTypes:     protoc.LSPSemanticTokenTypes(),
+					TokenModifiers: protoc.LSPSemanticTokenModifiers(),
+				},
+				Full: true,
+			},
 		},
 		ServerInfo: &serverInfo{
 			Name:    "easyp",
@@ -222,9 +254,10 @@ func (s *Server) handleDidOpen(ctx context.Context, raw json.RawMessage) {
 	}
 	s.openDocs[uri] = doc
 	s.ws.setOverlay(canonical, absPath, uri, content)
+	s.ws.symbolIndex.updateFile(canonical, content)
 
 	var compileDiags []protoc.LSPDiagnostic
-	if s.ws.matchesIndexedDisk(canonical, content) {
+	if s.ws.session.HasFile(canonical) && s.ws.matchesIndexedDisk(canonical, content) {
 		compileDiags = s.ws.session.FileDiagnostics(canonical)
 	} else {
 		compileDiags, _ = s.ws.session.UpsertFile(ctx, canonical, content)
@@ -264,6 +297,7 @@ func (s *Server) handleDidChange(ctx context.Context, raw json.RawMessage) {
 	}
 	doc.content = content
 	s.ws.setOverlay(doc.canonical, doc.absPath, uri, content)
+	s.ws.symbolIndex.updateFile(doc.canonical, content)
 
 	compileDiags, _ := s.ws.session.UpsertFile(ctx, doc.canonical, content)
 	s.publishFileDiagnostics(ctx, doc, compileDiags)
@@ -290,6 +324,7 @@ func (s *Server) handleDidSave(ctx context.Context, raw json.RawMessage) {
 	if params.Text != nil {
 		doc.content = []byte(*params.Text)
 		s.ws.setOverlay(doc.canonical, doc.absPath, doc.uri, doc.content)
+		s.ws.symbolIndex.updateFile(doc.canonical, doc.content)
 		compileDiags, _ := s.ws.session.UpsertFile(ctx, doc.canonical, doc.content)
 		s.publishFileDiagnostics(ctx, doc, compileDiags)
 		return
@@ -345,17 +380,7 @@ func (s *Server) handleDefinition(msg *rpcMessage) {
 		_ = s.transport.SendResponse(*msg.ID, nil, nil)
 		return
 	}
-	out := make([]lspLocation, 0, len(locs))
-	for _, loc := range locs {
-		targetURI, found := s.ws.canonicalToURI(loc.Path)
-		if !found {
-			continue
-		}
-		out = append(out, lspLocation{
-			URI:   targetURI,
-			Range: fromProtocRange(loc.Range),
-		})
-	}
+	out := s.protocLocationsToLSP(locs)
 	if len(out) == 0 {
 		_ = s.transport.SendResponse(*msg.ID, nil, nil)
 		return
@@ -415,6 +440,268 @@ func (s *Server) handleDocumentSymbol(msg *rpcMessage) {
 		out = append(out, convertDocumentSymbol(sym))
 	}
 	_ = s.transport.SendResponse(*msg.ID, out, nil)
+}
+
+func (s *Server) handleCompletion(msg *rpcMessage) {
+	if msg.ID == nil {
+		return
+	}
+	var params textDocumentPositionParams
+	if err := json.Unmarshal(msg.Params, &params); err != nil {
+		_ = s.transport.SendResponse(*msg.ID, nil, &rpcError{Code: errInvalidParams, Message: err.Error()})
+		return
+	}
+	canonical, _, err := s.ws.uriToCanonical(params.TextDocument.URI)
+	if err != nil {
+		_ = s.transport.SendResponse(*msg.ID, []completionItem{}, nil)
+		return
+	}
+	items := s.ws.session.CompleteAt(canonical, protoc.LSPPosition{
+		Line:      params.Position.Line,
+		Character: params.Position.Character,
+	}, s.ws.availableImports)
+
+	out := make([]completionItem, 0, len(items))
+	for _, it := range items {
+		ci := completionItem{
+			Label:         it.Label,
+			Kind:          int(it.Kind),
+			Detail:        it.Detail,
+			Documentation: it.Documentation,
+			SortText:      it.SortText,
+			InsertText:    it.InsertText,
+		}
+		if it.TextEdit != nil {
+			ci.TextEdit = &lspTextEdit{
+				Range:   fromProtocRange(it.TextEdit.Range),
+				NewText: it.TextEdit.NewText,
+			}
+		}
+		out = append(out, ci)
+	}
+	_ = s.transport.SendResponse(*msg.ID, out, nil)
+}
+
+func (s *Server) handleReferences(ctx context.Context, msg *rpcMessage) {
+	if msg.ID == nil {
+		return
+	}
+	var params referenceParams
+	if err := json.Unmarshal(msg.Params, &params); err != nil {
+		_ = s.transport.SendResponse(*msg.ID, nil, &rpcError{Code: errInvalidParams, Message: err.Error()})
+		return
+	}
+	canonical, _, err := s.ws.uriToCanonical(params.TextDocument.URI)
+	if err != nil {
+		_ = s.transport.SendResponse(*msg.ID, []lspLocation{}, nil)
+		return
+	}
+	pos := protoc.LSPPosition{
+		Line:      params.Position.Line,
+		Character: params.Position.Character,
+	}
+	if name, _, _, ok := s.ws.session.SymbolAt(canonical, pos); ok && name != "" {
+		s.ws.ensureCandidatesForSymbol(ctx, name)
+	}
+	locs, ok := s.ws.session.ReferencesAt(canonical, pos, params.Context.IncludeDeclaration)
+	if !ok || len(locs) == 0 {
+		_ = s.transport.SendResponse(*msg.ID, []lspLocation{}, nil)
+		return
+	}
+	_ = s.transport.SendResponse(*msg.ID, s.protocLocationsToLSP(locs), nil)
+}
+
+func (s *Server) handlePrepareRename(msg *rpcMessage) {
+	if msg.ID == nil {
+		return
+	}
+	var params textDocumentPositionParams
+	if err := json.Unmarshal(msg.Params, &params); err != nil {
+		_ = s.transport.SendResponse(*msg.ID, nil, &rpcError{Code: errInvalidParams, Message: err.Error()})
+		return
+	}
+	canonical, _, err := s.ws.uriToCanonical(params.TextDocument.URI)
+	if err != nil {
+		_ = s.transport.SendResponse(*msg.ID, nil, nil)
+		return
+	}
+	rng, placeholder, defPath, ok := s.ws.session.PrepareRenameAt(canonical, protoc.LSPPosition{
+		Line:      params.Position.Line,
+		Character: params.Position.Character,
+	})
+	if !ok || !s.ws.isLocalFile(defPath) {
+		_ = s.transport.SendResponse(*msg.ID, nil, nil)
+		return
+	}
+	_ = s.transport.SendResponse(*msg.ID, prepareRenameResult{
+		Range:       fromProtocRange(rng),
+		Placeholder: placeholder,
+	}, nil)
+}
+
+func (s *Server) handleRename(ctx context.Context, msg *rpcMessage) {
+	if msg.ID == nil {
+		return
+	}
+	var params renameParams
+	if err := json.Unmarshal(msg.Params, &params); err != nil {
+		_ = s.transport.SendResponse(*msg.ID, nil, &rpcError{Code: errInvalidParams, Message: err.Error()})
+		return
+	}
+	canonical, _, err := s.ws.uriToCanonical(params.TextDocument.URI)
+	if err != nil {
+		_ = s.transport.SendResponse(*msg.ID, nil, &rpcError{Code: errInvalidParams, Message: err.Error()})
+		return
+	}
+	pos := protoc.LSPPosition{
+		Line:      params.Position.Line,
+		Character: params.Position.Character,
+	}
+	_, curName, defPath, ok := s.ws.session.PrepareRenameAt(canonical, pos)
+	if !ok {
+		_ = s.transport.SendResponse(*msg.ID, nil, &rpcError{Code: errInvalidParams, Message: "cannot rename symbol at position"})
+		return
+	}
+	if !s.ws.isLocalFile(defPath) {
+		_ = s.transport.SendResponse(*msg.ID, nil, &rpcError{Code: errInvalidParams, Message: "cannot rename symbol defined in external dependency or standard library"})
+		return
+	}
+	s.ws.ensureCandidatesForSymbol(ctx, curName)
+
+	editsByFile, err := s.ws.session.RenameAt(canonical, pos, params.NewName)
+	if err != nil {
+		_ = s.transport.SendResponse(*msg.ID, nil, &rpcError{Code: errInvalidParams, Message: err.Error()})
+		return
+	}
+	changes := s.protocEditsToWorkspaceChanges(editsByFile)
+	_ = s.transport.SendResponse(*msg.ID, workspaceEdit{Changes: changes}, nil)
+}
+
+func (s *Server) handleWorkspaceSymbol(ctx context.Context, msg *rpcMessage) {
+	if msg.ID == nil {
+		return
+	}
+	var params workspaceSymbolParams
+	if len(msg.Params) > 0 {
+		if err := json.Unmarshal(msg.Params, &params); err != nil {
+			_ = s.transport.SendResponse(*msg.ID, nil, &rpcError{Code: errInvalidParams, Message: err.Error()})
+			return
+		}
+	}
+	out := s.ws.symbolIndex.search(ctx, s.ws, params.Query, 200)
+	if out == nil {
+		out = []symbolInformation{}
+	}
+	_ = s.transport.SendResponse(*msg.ID, out, nil)
+}
+
+func (s *Server) handleSemanticTokensFull(msg *rpcMessage) {
+	if msg.ID == nil {
+		return
+	}
+	var params semanticTokensParams
+	if err := json.Unmarshal(msg.Params, &params); err != nil {
+		_ = s.transport.SendResponse(*msg.ID, nil, &rpcError{Code: errInvalidParams, Message: err.Error()})
+		return
+	}
+	canonical, _, err := s.ws.uriToCanonical(params.TextDocument.URI)
+	if err != nil {
+		_ = s.transport.SendResponse(*msg.ID, semanticTokensResult{Data: []uint32{}}, nil)
+		return
+	}
+	data := s.ws.session.SemanticTokens(canonical)
+	if data == nil {
+		data = []uint32{}
+	}
+	_ = s.transport.SendResponse(*msg.ID, semanticTokensResult{Data: data}, nil)
+}
+
+func (s *Server) handleFormatting(msg *rpcMessage) {
+	if msg.ID == nil {
+		return
+	}
+	var params documentFormattingParams
+	if err := json.Unmarshal(msg.Params, &params); err != nil {
+		_ = s.transport.SendResponse(*msg.ID, nil, &rpcError{Code: errInvalidParams, Message: err.Error()})
+		return
+	}
+	var content []byte
+	if doc, ok := s.openDocs[params.TextDocument.URI]; ok {
+		content = doc.content
+	} else if canonical, _, err := s.ws.uriToCanonical(params.TextDocument.URI); err == nil {
+		if raw, ok := s.ws.readWorkspaceBytes(canonical); ok {
+			content = raw
+		}
+	}
+	if len(content) == 0 {
+		_ = s.transport.SendResponse(*msg.ID, []lspTextEdit{}, nil)
+		return
+	}
+	opts := protoc.FormatOptions{
+		IndentSize: params.Options.TabSize,
+		UseTabs:    !params.Options.InsertSpaces && params.Options.TabSize > 0,
+	}
+	formatted, err := protoc.Format(content, opts)
+	if err != nil || bytes.Equal(content, formatted) {
+		_ = s.transport.SendResponse(*msg.ID, []lspTextEdit{}, nil)
+		return
+	}
+	li := newSrcLineIndex(content)
+	endPos := li.offsetToPosition(content, len(content))
+	_ = s.transport.SendResponse(*msg.ID, []lspTextEdit{{
+		Range: lspRange{
+			Start: lspPosition{Line: 0, Character: 0},
+			End:   endPos,
+		},
+		NewText: string(formatted),
+	}}, nil)
+}
+
+func (s *Server) handleCodeAction(ctx context.Context, msg *rpcMessage) {
+	if msg.ID == nil {
+		return
+	}
+	var params codeActionParams
+	if err := json.Unmarshal(msg.Params, &params); err != nil {
+		_ = s.transport.SendResponse(*msg.ID, nil, &rpcError{Code: errInvalidParams, Message: err.Error()})
+		return
+	}
+	actions := s.computeCodeActions(ctx, params)
+	_ = s.transport.SendResponse(*msg.ID, actions, nil)
+}
+
+func (s *Server) protocLocationsToLSP(locs []protoc.LSPLocation) []lspLocation {
+	out := make([]lspLocation, 0, len(locs))
+	for _, loc := range locs {
+		targetURI, found := s.ws.canonicalToURI(loc.Path)
+		if !found {
+			continue
+		}
+		out = append(out, lspLocation{
+			URI:   targetURI,
+			Range: fromProtocRange(loc.Range),
+		})
+	}
+	return out
+}
+
+func (s *Server) protocEditsToWorkspaceChanges(editsByFile map[string][]protoc.LSPTextEdit) map[string][]lspTextEdit {
+	changes := make(map[string][]lspTextEdit, len(editsByFile))
+	for canon, edits := range editsByFile {
+		targetURI, ok := s.ws.canonicalToURI(canon)
+		if !ok {
+			continue
+		}
+		lspEdits := make([]lspTextEdit, 0, len(edits))
+		for _, e := range edits {
+			lspEdits = append(lspEdits, lspTextEdit{
+				Range:   fromProtocRange(e.Range),
+				NewText: e.NewText,
+			})
+		}
+		changes[targetURI] = lspEdits
+	}
+	return changes
 }
 
 func (s *Server) publishFileDiagnostics(ctx context.Context, doc *openDoc, compileDiags []protoc.LSPDiagnostic) {

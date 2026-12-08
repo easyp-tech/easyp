@@ -325,3 +325,251 @@ message User {
 		t.Fatalf("server exited with error: %v", err)
 	}
 }
+
+func TestServerPhase2Capabilities(t *testing.T) {
+	wsDir := t.TempDir()
+	cacheDir := t.TempDir()
+
+	if err := os.WriteFile(filepath.Join(wsDir, "protobuf.mod"), []byte("module github.com/acme/demo\nroots proto\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wsDir, "easyp.yaml"), []byte("version: v1\nlinters:\n  default: STANDARD\n  allow_comment_ignores: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	commonDir := filepath.Join(wsDir, "proto", "acme", "common", "v1")
+	userDir := filepath.Join(wsDir, "proto", "acme", "user", "v1")
+	orderDir := filepath.Join(wsDir, "proto", "acme", "order", "v1")
+	for _, d := range []string{commonDir, userDir, orderDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	commonSrc := `syntax = "proto3";
+package acme.common.v1;
+
+// Shared postal address.
+message Address {
+  string city = 1;
+}
+`
+	userSrc := `syntax = "proto3";
+package acme.user.v1;
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+import "acme/common/v1/common.proto";
+
+message User {
+  string badField = 1;
+  acme.common.v1.Address address = 2;
+  google.protobuf.Timestamp created_at = 3;
+}
+`
+	// Unopened sibling file referencing Address (tests lazy byte pre-filter for references/rename + workspace/symbol!)
+	orderSrc := `syntax = "proto3";
+package acme.order.v1;
+
+import "acme/common/v1/common.proto";
+
+message Order {
+  acme.common.v1.Address shipping = 1;
+}
+`
+	commonPath := filepath.Join(commonDir, "common.proto")
+	userPath := filepath.Join(userDir, "user.proto")
+	orderPath := filepath.Join(orderDir, "order.proto")
+	if err := os.WriteFile(commonPath, []byte(commonSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(userPath, []byte(userSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(orderPath, []byte(orderSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c2sR, c2sW := io.Pipe()
+	s2cR, s2cW := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	srv := NewServer(c2sR, s2cW, WorkspaceConfig{CacheDir: cacheDir})
+	done := make(chan error, 1)
+	go func() {
+		done <- srv.Run(ctx)
+		_ = s2cW.Close()
+	}()
+
+	client := newTestClient(t, s2cR, c2sW)
+
+	// 1. Initialize and verify Phase 2 capabilities
+	initResp := client.call("initialize", initializeParams{RootURI: PathToURI(wsDir)})
+	if initResp.Error != nil {
+		t.Fatalf("initialize error: %+v", initResp.Error)
+	}
+	initJSON, _ := json.Marshal(initResp.Result)
+	for _, capKey := range []string{"completionProvider", "referencesProvider", "renameProvider", "workspaceSymbolProvider", "documentFormattingProvider", "codeActionProvider", "semanticTokensProvider"} {
+		if !strings.Contains(string(initJSON), capKey) {
+			t.Fatalf("missing capability %q in %s", capKey, string(initJSON))
+		}
+	}
+	client.sendNotification("initialized", struct{}{})
+
+	// 2. Open only user.proto -> order.proto stays lazily unloaded!
+	userURI := PathToURI(userPath)
+	client.sendNotification("textDocument/didOpen", didOpenTextDocumentParams{
+		TextDocument: textDocumentItem{URI: userURI, LanguageID: "proto", Version: 1, Text: userSrc},
+	})
+	diags := client.nextDiagnostics()
+
+	// 3. References on Address lazily discovers unopened order.proto too (decl + user + order = 3)!
+	refResp := client.call("textDocument/references", referenceParams{
+		TextDocument: textDocumentIdentifier{URI: userURI},
+		Position:     posFor(t, userSrc, "acme.common.v1.Address"),
+		Context:      referenceContext{IncludeDeclaration: true},
+	})
+	var refLocs []lspLocation
+	rawRes, _ := json.Marshal(refResp.Result)
+	if err := json.Unmarshal(rawRes, &refLocs); err != nil {
+		t.Fatalf("unmarshal references: %v", err)
+	}
+	if len(refLocs) != 3 {
+		t.Fatalf("expected 3 references across common/user/order, got %d: %+v", len(refLocs), refLocs)
+	}
+
+	// 4. PrepareRename & Rename on external WKT Timestamp is rejected!
+	wktPrep := client.call("textDocument/prepareRename", textDocumentPositionParams{
+		TextDocument: textDocumentIdentifier{URI: userURI},
+		Position:     posFor(t, userSrc, "google.protobuf.Timestamp"),
+	})
+	if wktPrep.Result != nil {
+		t.Fatalf("expected nil prepareRename for external WKT symbol, got %+v", wktPrep.Result)
+	}
+	wktRen := client.call("textDocument/rename", renameParams{
+		TextDocument: textDocumentIdentifier{URI: userURI},
+		Position:     posFor(t, userSrc, "google.protobuf.Timestamp"),
+		NewName:      "CustomTs",
+	})
+	if wktRen.Error == nil {
+		t.Fatalf("expected error renaming external WKT symbol")
+	}
+
+	// 5. Rename local Address -> PostalAddress updates all 3 workspace files!
+	renResp := client.call("textDocument/rename", renameParams{
+		TextDocument: textDocumentIdentifier{URI: userURI},
+		Position:     posFor(t, userSrc, "acme.common.v1.Address"),
+		NewName:      "PostalAddress",
+	})
+	if renResp.Error != nil {
+		t.Fatalf("rename error: %+v", renResp.Error)
+	}
+	var we workspaceEdit
+	rawRes, _ = json.Marshal(renResp.Result)
+	if err := json.Unmarshal(rawRes, &we); err != nil {
+		t.Fatalf("unmarshal workspaceEdit: %v", err)
+	}
+	if len(we.Changes) != 3 {
+		t.Fatalf("expected edits in 3 files, got %d: %+v", len(we.Changes), we.Changes)
+	}
+
+	// 6. workspace/symbol finds Order from unopened file
+	wsSymResp := client.call("workspace/symbol", workspaceSymbolParams{Query: "Order"})
+	var wsSyms []symbolInformation
+	rawRes, _ = json.Marshal(wsSymResp.Result)
+	if err := json.Unmarshal(rawRes, &wsSyms); err != nil {
+		t.Fatalf("unmarshal workspace/symbol: %v", err)
+	}
+	if len(wsSyms) == 0 || wsSyms[0].Name != "Order" {
+		t.Fatalf("expected Order in workspace/symbol, got %+v", wsSyms)
+	}
+
+	// 7. Semantic tokens full returns non-empty delta tuples
+	semResp := client.call("textDocument/semanticTokens/full", semanticTokensParams{
+		TextDocument: textDocumentIdentifier{URI: userURI},
+	})
+	var semRes semanticTokensResult
+	rawRes, _ = json.Marshal(semResp.Result)
+	if err := json.Unmarshal(rawRes, &semRes); err != nil {
+		t.Fatalf("unmarshal semanticTokens: %v", err)
+	}
+	if len(semRes.Data) == 0 || len(semRes.Data)%5 != 0 {
+		t.Fatalf("unexpected semanticTokens data length: %d", len(semRes.Data))
+	}
+
+	// 8. Code actions return quick fixes for FIELD_LOWER_SNAKE_CASE, IMPORT_USED, and easyp:disable
+	caResp := client.call("textDocument/codeAction", codeActionParams{
+		TextDocument: textDocumentIdentifier{URI: userURI},
+		Context:      codeActionContext{Diagnostics: diags.Diagnostics},
+	})
+	var actions []codeAction
+	rawRes, _ = json.Marshal(caResp.Result)
+	if err := json.Unmarshal(rawRes, &actions); err != nil {
+		t.Fatalf("unmarshal codeAction: %v", err)
+	}
+	var hasRenameFix, hasUnusedImportFix, hasSuppressFix bool
+	for _, a := range actions {
+		if strings.Contains(a.Title, "bad_field") {
+			hasRenameFix = true
+		}
+		if a.Title == "Remove unused import" {
+			hasUnusedImportFix = true
+		}
+		if strings.Contains(a.Title, "// easyp:disable") {
+			hasSuppressFix = true
+		}
+	}
+	if !hasRenameFix || !hasUnusedImportFix || !hasSuppressFix {
+		t.Fatalf("missing expected quick fixes (rename=%v unusedImport=%v suppress=%v): %+v", hasRenameFix, hasUnusedImportFix, hasSuppressFix, actions)
+	}
+
+	// 9. Formatting produces edits for messy source
+	messy := "syntax=\"proto3\";\npackage acme.user.v1;\nmessage   Messy{string  x=1;}\n"
+	v2 := 2
+	client.sendNotification("textDocument/didChange", didChangeTextDocumentParams{
+		TextDocument:   versionedTextDocumentIdentifier{URI: userURI, Version: &v2},
+		ContentChanges: []textDocumentContentChangeEvent{{Text: messy}},
+	})
+	_ = client.nextDiagnostics()
+	fmtResp := client.call("textDocument/formatting", documentFormattingParams{
+		TextDocument: textDocumentIdentifier{URI: userURI},
+		Options:      formattingOptions{TabSize: 2, InsertSpaces: true},
+	})
+	var fmtEdits []lspTextEdit
+	rawRes, _ = json.Marshal(fmtResp.Result)
+	if err := json.Unmarshal(rawRes, &fmtEdits); err != nil {
+		t.Fatalf("unmarshal formatting: %v", err)
+	}
+	if len(fmtEdits) != 1 || !strings.Contains(fmtEdits[0].NewText, "message Messy {\n  string x = 1;\n}") {
+		t.Fatalf("unexpected formatting edits: %+v", fmtEdits)
+	}
+
+	// 10. Completion suggests workspace import path on half-typed import line
+	impBuf := "syntax = \"proto3\";\npackage acme.user.v1;\nimport \"acme/order/\n"
+	v3 := 3
+	client.sendNotification("textDocument/didChange", didChangeTextDocumentParams{
+		TextDocument:   versionedTextDocumentIdentifier{URI: userURI, Version: &v3},
+		ContentChanges: []textDocumentContentChangeEvent{{Text: impBuf}},
+	})
+	_ = client.nextDiagnostics()
+	compResp := client.call("textDocument/completion", textDocumentPositionParams{
+		TextDocument: textDocumentIdentifier{URI: userURI},
+		Position:     lspPosition{Line: 2, Character: len(`import "acme/order/`)},
+	})
+	var compItems []completionItem
+	rawRes, _ = json.Marshal(compResp.Result)
+	if err := json.Unmarshal(rawRes, &compItems); err != nil {
+		t.Fatalf("unmarshal completion: %v", err)
+	}
+	if len(compItems) == 0 || compItems[0].Label != "acme/order/v1/order.proto" {
+		t.Fatalf("expected acme/order/v1/order.proto completion, got %+v", compItems)
+	}
+
+	_ = client.call("shutdown", nil)
+	client.sendNotification("exit", nil)
+	_ = c2sW.Close()
+	if err := <-done; err != nil {
+		t.Fatalf("server exited with error: %v", err)
+	}
+}
