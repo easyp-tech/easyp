@@ -17,6 +17,7 @@ import (
 	"github.com/urfave/cli/v2"
 
 	"github.com/easyp-tech/easyp/internal/api"
+	"github.com/easyp-tech/easyp/internal/lsp"
 )
 
 func TestConfigFlagIsCommandLocal(t *testing.T) {
@@ -28,7 +29,7 @@ func TestConfigFlagIsCommandLocal(t *testing.T) {
 		require.NotContains(t, flag.Names(), "config")
 		require.NotContains(t, flag.Names(), "cfg")
 	}
-	withConfig := map[string]bool{"lint": true, "breaking": true, "generate": true, "validate-config": true}
+	withConfig := map[string]bool{"lint": true, "breaking": true, "generate": true, "validate-config": true, "lsp": true}
 	for _, command := range app.Commands {
 		var names []string
 		for _, flag := range command.Flags {
@@ -424,4 +425,56 @@ func runGitInDir(t *testing.T, dir string, args ...string) {
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, "git %v failed: %s", args, out)
+}
+
+func TestLSPCommandHelpAndStdio(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	var stdout, stderr bytes.Buffer
+	code := runCLIWithWriters(t.Context(), []string{"easyp", "lsp", "--help"}, &stdout, &stderr)
+	require.Equal(t, api.ExitCodeOK, code)
+	require.Contains(t, stdout.String(), "easyp lsp")
+	require.Empty(t, stderr.String())
+
+	// Verify real stdio transport emits only Content-Length JSON-RPC frames and keeps stderr empty.
+	origStdin := os.Stdin
+	inR, inW, err := os.Pipe()
+	require.NoError(t, err)
+	os.Stdin = inR
+	defer func() {
+		os.Stdin = origStdin
+		_ = inR.Close()
+	}()
+
+	var rpcOut, rpcErr bytes.Buffer
+	clientTransport := lsp.NewTransport(bytes.NewReader(nil), inW)
+	initID := json.RawMessage("1")
+	shutID := json.RawMessage("2")
+	require.NoError(t, clientTransport.WriteMessage(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      &initID,
+		"method":  "initialize",
+		"params":  map[string]any{"rootUri": lsp.PathToURI(dir)},
+	}))
+	require.NoError(t, clientTransport.WriteMessage(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      &shutID,
+		"method":  "shutdown",
+	}))
+	require.NoError(t, clientTransport.SendNotification("exit", nil))
+	require.NoError(t, inW.Close())
+
+	code = runCLIWithWriters(t.Context(), []string{"easyp", "lsp"}, &rpcOut, &rpcErr)
+	require.Equal(t, api.ExitCodeOK, code)
+	require.Empty(t, rpcErr.String())
+	require.True(t, strings.HasPrefix(rpcOut.String(), "Content-Length: "), "stdout must start with LSP header, got: %q", rpcOut.String())
+
+	respTransport := lsp.NewTransport(&rpcOut, io.Discard)
+	first, err := respTransport.ReadMessage()
+	require.NoError(t, err)
+	require.Contains(t, string(first), `"definitionProvider":true`)
+	second, err := respTransport.ReadMessage()
+	require.NoError(t, err)
+	require.Contains(t, string(second), `"id":2`)
 }
