@@ -6,7 +6,7 @@ require (
 	github.com/Yakwilik/go-yamlvalidator v0.3.1
 	github.com/a8m/envsubst v1.4.3
 	github.com/charmbracelet/x/term v0.2.1
-	github.com/easyp-tech/easyprotoc v0.2.0
+	github.com/easyp-tech/easyprotoc v0.3.0
 	github.com/easyp-tech/service/api v1.0.0
 	github.com/go-git/go-billy/v5 v5.9.2
 	github.com/go-git/go-git/v5 v5.19.4
@@ -58,5 +58,3 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260526163538-3dc84a4a5aaa // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 )
-
-replace github.com/easyp-tech/easyprotoc => ../easyprotoc-lsp-work
