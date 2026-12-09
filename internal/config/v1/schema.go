@@ -203,10 +203,20 @@ func documents() map[string]*schema {
 	entry.Properties["roots"].Items.Pattern = PathSelectorPattern
 	entry.Properties["roots"].UniqueItems = true
 	entry.Properties["roots"].Description = "Canonical portable directories relative to the pinned repository, used when source metadata does not declare roots. A single dot selects the repository root. Frozen commands replay the recorded roots; authoritative native, Buf, or EasyP roots cannot be overridden."
-	entry.Properties["bsr"].Description = "BSR requests and their pinned Git targets, recorded on the requiring Git module. Frozen commands replay these bindings without consulting a resolver. compatibility_snapshot does not guarantee BSR revision equivalence or verify the BSR digest."
+	entry.Properties["bsr"].Description = "BSR requests and their pinned Git targets, recorded on the requiring Git module. Frozen commands replay these bindings without consulting a resolver. compatibility_snapshot does not guarantee BSR revision equivalence or verify the BSR digest; unresolved records an unmapped BSR dependency skipped during resolution (imports from it must remain unused or be provided by an explicit Git module)."
 	binding := entry.Properties["bsr"].Items
-	binding.Required = []string{"dependency", "git", "resolution"}
-	binding.Properties["resolution"].Enum = []string{BSRCompatibilitySnapshot, BSRExactRevision}
+	binding.Required = []string{"dependency", "resolution"}
+	binding.Properties["resolution"].Enum = []string{BSRCompatibilitySnapshot, BSRExactRevision, BSRUnresolved}
+	binding.AllOf = []*schema{
+		{
+			If:   &schema{Required: []string{"resolution"}, Properties: map[string]*schema{"resolution": {Const: BSRUnresolved}}},
+			Then: &schema{Not: &schema{Required: []string{"git"}}},
+		},
+		{
+			If:   &schema{Required: []string{"resolution"}, Properties: map[string]*schema{"resolution": {Enum: []string{BSRCompatibilitySnapshot, BSRExactRevision}}}},
+			Then: &schema{Required: []string{"git"}},
+		},
+	}
 	dependency := binding.Properties["dependency"]
 	dependency.Required = []string{"module", "config"}
 	dependency.Properties["module"].Pattern = bsrModulePattern

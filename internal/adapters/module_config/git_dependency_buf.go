@@ -24,6 +24,7 @@ type bufDependencyWorkspaceConfig struct {
 
 type bufDependencyModule struct {
 	Path     string   `yaml:"path"`
+	Name     string   `yaml:"name"`
 	Includes []string `yaml:"includes"`
 	Excludes []string `yaml:"excludes"`
 }
@@ -35,6 +36,7 @@ type bufDependencyBuild struct {
 
 type bufDependencyConfig struct {
 	Version string                `yaml:"version"`
+	Name    string                `yaml:"name"`
 	Modules []bufDependencyModule `yaml:"modules"`
 	Build   bufDependencyBuild    `yaml:"build"`
 	Deps    []string              `yaml:"deps"`
@@ -44,6 +46,7 @@ type bufDependencyMetadata struct {
 	Roots           []string
 	ProtoFilters    []v1.ProtoFileFilter
 	BSRDependencies []v1.BSRDependency
+	OwnBSRModules   []string
 }
 
 func readBufDependencyWorkspace(path string) (bufDependencyMetadata, error) {
@@ -64,7 +67,9 @@ func readBufDependencyWorkspace(path string) (bufDependencyMetadata, error) {
 	}
 	var metadata bufDependencyMetadata
 	base := filepath.Dir(path)
-	for _, directory := range workspace.Directories {
+	workspaceOwn := make(map[string]bool)
+	modulePaths := make([]string, len(workspace.Directories))
+	for i, directory := range workspace.Directories {
 		if !filepath.IsLocal(directory) && directory != "." {
 			return bufDependencyMetadata{}, fmt.Errorf("%s: directory %q leaves the repository", path, directory)
 		}
@@ -74,14 +79,28 @@ func readBufDependencyWorkspace(path string) (bufDependencyMetadata, error) {
 		modulePath := filepath.Join(base, directory, bufModuleConfigFile)
 		_, err := os.Lstat(modulePath)
 		if os.IsNotExist(err) {
-			metadata.Roots = append(metadata.Roots, filepath.Clean(directory))
-			metadata.ProtoFilters = append(metadata.ProtoFilters, v1.ProtoFileFilter{Root: filepath.Clean(directory)})
 			continue
 		}
 		if err != nil {
 			return bufDependencyMetadata{}, fmt.Errorf("Lstat: %s: %w", modulePath, err)
 		}
-		module, err := readBufDependencyModule(modulePath)
+		modulePaths[i] = modulePath
+		names, err := readBufDeclaredModuleNames(modulePath)
+		if err != nil {
+			return bufDependencyMetadata{}, fmt.Errorf("readBufDeclaredModuleNames: %w", err)
+		}
+		for _, name := range names {
+			workspaceOwn[name] = true
+		}
+	}
+	for i, directory := range workspace.Directories {
+		modulePath := modulePaths[i]
+		if modulePath == "" {
+			metadata.Roots = append(metadata.Roots, filepath.Clean(directory))
+			metadata.ProtoFilters = append(metadata.ProtoFilters, v1.ProtoFileFilter{Root: filepath.Clean(directory)})
+			continue
+		}
+		module, err := readBufDependencyModuleWithOwn(modulePath, workspaceOwn)
 		if err != nil {
 			return bufDependencyMetadata{}, fmt.Errorf("readBufDependencyModule: %w", err)
 		}
@@ -108,7 +127,39 @@ func readBufDependencyWorkspace(path string) (bufDependencyMetadata, error) {
 	return metadata, nil
 }
 
+func readBufDeclaredModuleNames(path string) ([]string, error) {
+	raw, err := readGitDependencyConfig(path)
+	if err != nil {
+		return nil, fmt.Errorf("readGitDependencyConfig: %w", err)
+	}
+	if err := validateGitDependencyRootYAML(raw, bufModuleConfigFile); err != nil {
+		return nil, fmt.Errorf("validateGitDependencyRootYAML: %s: %w", path, err)
+	}
+	var buf bufDependencyConfig
+	if err := yaml.Unmarshal(raw, &buf); err != nil {
+		return nil, fmt.Errorf("Unmarshal: %s: %w", path, err)
+	}
+	return bufDeclaredModuleNames(buf), nil
+}
+
+func bufDeclaredModuleNames(buf bufDependencyConfig) []string {
+	var names []string
+	if name := strings.TrimSpace(buf.Name); name != "" {
+		names = append(names, name)
+	}
+	for _, item := range buf.Modules {
+		if name := strings.TrimSpace(item.Name); name != "" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 func readBufDependencyModule(path string) (bufDependencyMetadata, error) {
+	return readBufDependencyModuleWithOwn(path, nil)
+}
+
+func readBufDependencyModuleWithOwn(path string, extraOwn map[string]bool) (bufDependencyMetadata, error) {
 	raw, err := readGitDependencyConfig(path)
 	if err != nil {
 		return bufDependencyMetadata{}, fmt.Errorf("readGitDependencyConfig: %w", err)
@@ -122,23 +173,43 @@ func readBufDependencyModule(path string) (bufDependencyMetadata, error) {
 		return bufDependencyMetadata{}, fmt.Errorf("Unmarshal: %s: %w", path, err)
 	}
 	var metadata bufDependencyMetadata
+	metadata.OwnBSRModules = bufDeclaredModuleNames(buf)
+	ownBSRModules := make(map[string]bool, len(metadata.OwnBSRModules)+len(extraOwn))
+	for name := range extraOwn {
+		ownBSRModules[name] = true
+	}
+	for _, name := range metadata.OwnBSRModules {
+		ownBSRModules[name] = true
+	}
 	switch buf.Version {
 	case "v2":
 		if len(buf.Modules) == 0 {
 			return bufDependencyMetadata{}, fmt.Errorf("%s v2: missing modules", path)
 		}
+		hasNamed := slices.ContainsFunc(buf.Modules, func(item bufDependencyModule) bool {
+			return strings.TrimSpace(item.Name) != ""
+		})
 		metadata.Roots = make([]string, 0, len(buf.Modules))
 		for _, item := range buf.Modules {
 			if item.Path == "" {
 				return bufDependencyMetadata{}, fmt.Errorf("%s v2: module path is empty", path)
 			}
 			root := filepath.Clean(item.Path)
+			filter := v1.ProtoFileFilter{
+				Root: root, Includes: item.Includes, Excludes: item.Excludes,
+			}
+			if err := validateBufProtoFilter(&filter); err != nil {
+				return bufDependencyMetadata{}, fmt.Errorf("validateBufProtoFilter: %s: %w", path, err)
+			}
+			// In Buf v2 workspaces mixing published (named) and local-only (unnamed)
+			// modules such as examples/ or test/, export only the published modules.
+			if hasNamed && strings.TrimSpace(item.Name) == "" {
+				continue
+			}
 			if !slices.Contains(metadata.Roots, root) {
 				metadata.Roots = append(metadata.Roots, root)
 			}
-			metadata.ProtoFilters = append(metadata.ProtoFilters, v1.ProtoFileFilter{
-				Root: root, Includes: item.Includes, Excludes: item.Excludes,
-			})
+			metadata.ProtoFilters = append(metadata.ProtoFilters, filter)
 		}
 	case "v1":
 		metadata.Roots = []string{"."}
@@ -170,12 +241,14 @@ func readBufDependencyModule(path string) (bufDependencyMetadata, error) {
 	default:
 		return bufDependencyMetadata{}, fmt.Errorf("%s: unsupported version %q", path, buf.Version)
 	}
-	for i := range metadata.ProtoFilters {
-		if err := validateBufProtoFilter(&metadata.ProtoFilters[i]); err != nil {
-			return bufDependencyMetadata{}, fmt.Errorf("validateBufProtoFilter: %s: %w", path, err)
+	if buf.Version != "v2" {
+		for i := range metadata.ProtoFilters {
+			if err := validateBufProtoFilter(&metadata.ProtoFilters[i]); err != nil {
+				return bufDependencyMetadata{}, fmt.Errorf("validateBufProtoFilter: %s: %w", path, err)
+			}
 		}
 	}
-	metadata.BSRDependencies, err = readBufBSRDependencies(path, buf.Deps)
+	metadata.BSRDependencies, err = readBufBSRDependencies(path, buf.Deps, ownBSRModules)
 	if err != nil {
 		return bufDependencyMetadata{}, fmt.Errorf("readBufBSRDependencies: %w", err)
 	}

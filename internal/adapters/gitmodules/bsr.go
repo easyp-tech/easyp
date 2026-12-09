@@ -2,10 +2,13 @@ package gitmodules
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	v1 "github.com/easyp-tech/easyp/internal/config/v1"
+	"github.com/easyp-tech/easyp/internal/modules"
 )
 
 func (c *Cache) resolveBSRDependencies(ctx context.Context, module v1.Module) (v1.Module, []v1.BSRResolution, error) {
@@ -33,7 +36,19 @@ func (c *Cache) resolveBSRDependencies(ctx context.Context, module v1.Module) (v
 			var err error
 			binding, err = c.bsrResolver.Resolve(ctx, dependency)
 			if err != nil {
-				return v1.Module{}, nil, fmt.Errorf("Resolve: %s: %w", dependency.Config, err)
+				if !errors.Is(err, modules.ErrBSRModuleUnsupported) {
+					return v1.Module{}, nil, fmt.Errorf("Resolve: %s: %w", dependency.Config, err)
+				}
+				if c.logger != nil {
+					c.logger.Warn(ctx, "skipping unmapped BSR dependency; imports from this module must be provided by an explicit Git requirement or remain unused",
+						slog.String("module", module.Name),
+						slog.String("bsr_module", dependency.Module),
+						slog.String("bsr_reference", dependency.Reference),
+						slog.String("bsr_commit", dependency.Commit),
+						slog.String("config", dependency.Config),
+					)
+				}
+				binding = v1.BSRResolution{Dependency: dependency, Resolution: v1.BSRUnresolved}
 			}
 			if binding.Dependency != dependency {
 				return v1.Module{}, nil, fmt.Errorf("BSR resolver changed BSR dependency %s in %s", dependency.Module, dependency.Config)
@@ -46,7 +61,7 @@ func (c *Cache) resolveBSRDependencies(ctx context.Context, module v1.Module) (v
 		if !slices.Contains(bindings, binding) {
 			bindings = append(bindings, binding)
 		}
-		if !slices.Contains(module.Requires, binding.Git) {
+		if binding.Resolution != v1.BSRUnresolved && !slices.Contains(module.Requires, binding.Git) {
 			module.Requires = append(module.Requires, binding.Git)
 		}
 	}
@@ -60,7 +75,7 @@ func restoreBSRDependencies(module v1.Module, bindings []v1.BSRResolution) (v1.M
 	if len(bindings) != len(module.BSRDependencies) {
 		return v1.Module{}, fmt.Errorf("%s: protobuf.lock BSR metadata does not match the dependency configs; run easyp mod tidy", module.Name)
 	}
-	byDependency := make(map[v1.BSRDependency]v1.Requirement, len(bindings))
+	byDependency := make(map[v1.BSRDependency]v1.BSRResolution, len(bindings))
 	for _, binding := range bindings {
 		if err := binding.Validate(); err != nil {
 			return v1.Module{}, fmt.Errorf("Validate: %w", err)
@@ -68,16 +83,16 @@ func restoreBSRDependencies(module v1.Module, bindings []v1.BSRResolution) (v1.M
 		if _, ok := byDependency[binding.Dependency]; ok {
 			return v1.Module{}, fmt.Errorf("duplicate BSR binding for %s in %s", binding.Dependency.Module, binding.Dependency.Config)
 		}
-		byDependency[binding.Dependency] = binding.Git
+		byDependency[binding.Dependency] = binding
 	}
 	module.Requires = slices.Clone(module.Requires)
 	for _, dependency := range module.BSRDependencies {
-		git, ok := byDependency[dependency]
+		binding, ok := byDependency[dependency]
 		if !ok {
 			return v1.Module{}, fmt.Errorf("%s: protobuf.lock BSR metadata for %s in %s does not match the dependency config; run easyp mod tidy", module.Name, dependency.Module, dependency.Config)
 		}
-		if !slices.Contains(module.Requires, git) {
-			module.Requires = append(module.Requires, git)
+		if binding.Resolution != v1.BSRUnresolved && !slices.Contains(module.Requires, binding.Git) {
+			module.Requires = append(module.Requires, binding.Git)
 		}
 	}
 	return module, nil

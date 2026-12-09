@@ -75,3 +75,58 @@ func TestReadBufDependencyWorkspaceRejectsSymlinkAncestorBeforeMetadataRead(t *t
 		})
 	}
 }
+
+func TestReadBufDependencyV2NamedModuleSelection(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		config    string
+		wantRoots []string
+	}{
+		{
+			name: "mixed named and unnamed exports only named modules",
+			config: `version: v2
+modules:
+  - path: examples/example/proto
+  - path: proto
+    name: buf.build/cludden/protoc-gen-go-temporal
+  - path: test/patch/proto
+`,
+			wantRoots: []string{"proto"},
+		},
+		{
+			name: "multiple named modules all exported",
+			config: `version: v2
+modules:
+  - path: examples/proto
+  - path: api
+    name: buf.build/acme/api
+  - path: common
+    name: buf.build/acme/common
+`,
+			wantRoots: []string{"api", "common"},
+		},
+		{
+			name: "all unnamed modules keep every root",
+			config: `version: v2
+modules:
+  - path: api
+  - path: common
+`,
+			wantRoots: []string{"api", "common"},
+		},
+	}
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(dir, bufModuleConfigFile), []byte(tt.config), 0o644))
+
+			module, err := ReadGitDependency(dir, "github.com/acme/repo")
+
+			require.NoError(t, err)
+			require.Equal(t, tt.wantRoots, module.Roots)
+		})
+	}
+}

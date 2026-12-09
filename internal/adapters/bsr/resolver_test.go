@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	v1 "github.com/easyp-tech/easyp/internal/config/v1"
+	"github.com/easyp-tech/easyp/internal/modules"
 )
 
 func TestStaticResolver(t *testing.T) {
@@ -24,6 +25,7 @@ func TestStaticResolver(t *testing.T) {
 		{name: "federation", module: "buf.build/mercari/grpc-federation", git: v1.Requirement{Module: "github.com/mercari/grpc-federation", Version: "v1.27.0"}},
 		{name: "PGV", module: "buf.build/envoyproxy/protoc-gen-validate", git: v1.Requirement{Module: "github.com/envoyproxy/protoc-gen-validate", Version: "v1.3.3"}},
 		{name: "protovalidate", module: "buf.build/bufbuild/protovalidate", git: v1.Requirement{Module: "github.com/bufbuild/protovalidate", Version: "v1.2.2"}},
+		{name: "nexus-annotations", module: "buf.build/temporalio/nexus-annotations", git: v1.Requirement{Module: "github.com/nexus-rpc/nexus-proto-annotations", Version: "v0.1.0"}},
 		{name: "unknown module", module: "buf.build/acme/missing", wantErr: true},
 	}
 	for _, tt := range tests {
@@ -37,6 +39,7 @@ func TestStaticResolver(t *testing.T) {
 			if tt.wantErr {
 				var unsupported *UnsupportedModuleError
 				require.ErrorAs(t, err, &unsupported)
+				require.ErrorIs(t, err, modules.ErrBSRModuleUnsupported)
 				assert.Equal(t, tt.module, unsupported.Module)
 				assert.Contains(t, err.Error(), "unsupported BSR module: "+tt.module)
 				return

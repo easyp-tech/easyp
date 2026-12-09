@@ -30,7 +30,7 @@ type bufLockedDependency struct {
 	Digest     string `yaml:"digest"`
 }
 
-func readBufBSRDependencies(configPath string, declarations []string) ([]v1.BSRDependency, error) {
+func readBufBSRDependencies(configPath string, declarations []string, ownBSRModules map[string]bool) ([]v1.BSRDependency, error) {
 	var dependencies []v1.BSRDependency
 	declared := make(map[string]string, len(declarations))
 	for _, raw := range declarations {
@@ -58,7 +58,7 @@ func readBufBSRDependencies(configPath string, declarations []string) ([]v1.BSRD
 	lockPath := filepath.Join(filepath.Dir(configPath), bufLockFile)
 	raw, err := readGitDependencyConfig(lockPath)
 	if errors.Is(err, os.ErrNotExist) {
-		return dependencies, nil
+		return filterOwnBSRDependencies(dependencies, ownBSRModules), nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("readGitDependencyConfig: %w", err)
@@ -77,6 +77,9 @@ func readBufBSRDependencies(configPath string, declarations []string) ([]v1.BSRD
 	for i, dependency := range dependencies {
 		pin, ok := byModule[dependency.Module]
 		if !ok {
+			if ownBSRModules[dependency.Module] {
+				continue
+			}
 			return nil, fmt.Errorf("%s: BSR dependency %s is missing from buf.lock", configPath, dependency.Module)
 		}
 		dependency.Commit, dependency.Digest = pin.Commit, pin.Digest
@@ -91,7 +94,24 @@ func readBufBSRDependencies(configPath string, declarations []string) ([]v1.BSRD
 			dependencies = append(dependencies, pin)
 		}
 	}
-	return dependencies, nil
+	return filterOwnBSRDependencies(dependencies, ownBSRModules), nil
+}
+
+func filterOwnBSRDependencies(dependencies []v1.BSRDependency, ownBSRModules map[string]bool) []v1.BSRDependency {
+	if len(ownBSRModules) == 0 || len(dependencies) == 0 {
+		return dependencies
+	}
+	filtered := make([]v1.BSRDependency, 0, len(dependencies))
+	for _, dependency := range dependencies {
+		if ownBSRModules[dependency.Module] {
+			continue
+		}
+		filtered = append(filtered, dependency)
+	}
+	if len(filtered) == 0 {
+		return nil
+	}
+	return filtered
 }
 
 func parseBufDependencyLock(raw []byte) ([]v1.BSRDependency, error) {

@@ -5,13 +5,21 @@ import (
 	"strings"
 	"testing"
 
-	v1 "github.com/easyp-tech/easyp/internal/config/v1"
 	"github.com/stretchr/testify/require"
+
+	v1 "github.com/easyp-tech/easyp/internal/config/v1"
+	"github.com/easyp-tech/easyp/internal/modules"
 )
 
-type historicalTestResolver struct{ binding v1.BSRResolution }
+type historicalTestResolver struct {
+	binding v1.BSRResolution
+	err     error
+}
 
 func (r historicalTestResolver) Resolve(_ context.Context, dependency v1.BSRDependency) (v1.BSRResolution, error) {
+	if r.err != nil {
+		return v1.BSRResolution{}, r.err
+	}
 	binding := r.binding
 	binding.Dependency = dependency
 	return binding, nil
@@ -47,4 +55,19 @@ func TestMigrationBSRPrefersHistoricalPinsOnlyForCompatibilitySnapshots(t *testi
 			require.Equal(t, fallback, original[0].Git.Version, "migration must not alter normal resolution")
 		})
 	}
+}
+
+func TestMigrationBSRUnmappedRecordsUnresolved(t *testing.T) {
+	t.Parallel()
+	dependency := v1.BSRDependency{Module: "buf.build/alta/protopatch", Config: "buf.yaml"}
+	cache := NewWithBSRResolver(t.TempDir(), historicalTestResolver{err: modules.ErrBSRModuleUnsupported})
+	scoped := cache.WithMigrationPins(nil).(*Cache)
+	module := v1.Module{Name: "github.com/acme/parent", BSRDependencies: []v1.BSRDependency{dependency}}
+
+	got, bindings, err := scoped.resolveBSRDependencies(t.Context(), module)
+	require.NoError(t, err)
+	require.Empty(t, got.Requires)
+	require.Len(t, bindings, 1)
+	require.Equal(t, v1.BSRUnresolved, bindings[0].Resolution)
+	require.Equal(t, v1.Requirement{}, bindings[0].Git)
 }

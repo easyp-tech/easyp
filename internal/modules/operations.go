@@ -48,7 +48,7 @@ func resolveV1LockWithRoots(ctx context.Context, root string, module v1.Module, 
 		return v1.Lock{}, fmt.Errorf("findUnresolvedV1ImportsWithSources: %w", err)
 	}
 	if len(unresolved) > 0 {
-		return v1.Lock{}, fmt.Errorf("module %s: cannot resolve imports %v", module.Name, unresolved)
+		return v1.Lock{}, fmt.Errorf("module %s: cannot resolve imports %v%s", module.Name, unresolved, formatUnresolvedBSRHint(lock))
 	}
 	return lock, nil
 }
