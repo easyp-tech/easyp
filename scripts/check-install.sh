@@ -122,7 +122,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
-class Server(http.server.ThreadingHTTPServer):
+class NoReverseDNSServer(http.server.ThreadingHTTPServer):
     # HTTPServer.server_bind resolves the bind address with socket.getfqdn,
     # a reverse DNS lookup that can take tens of seconds on some CI hosts
     # (seen on GitHub's macos-15-intel runners). The test never uses the name.
@@ -131,7 +131,7 @@ class Server(http.server.ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[:2]
 
 handler = functools.partial(Handler, directory=root)
-server = Server(("127.0.0.1", 0), handler)
+server = NoReverseDNSServer(("127.0.0.1", 0), handler)
 with open(port_file, "w") as f:
     f.write(str(server.server_address[1]))
 server.serve_forever()
