@@ -234,7 +234,7 @@ func validateLocalOverlayWithRoots(ctx context.Context, root string, module v1.M
 		return fmt.Errorf("findUnresolvedV1ImportsWithSources: %w", err)
 	}
 	if len(unresolved) > 0 {
-		return fmt.Errorf("module %s: cannot resolve imports %v", module.Name, unresolved)
+		return fmt.Errorf("module %s: cannot resolve imports %v%s", module.Name, unresolved, formatUnresolvedBSRHint(graph.remoteLock))
 	}
 	return nil
 }

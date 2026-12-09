@@ -112,7 +112,7 @@ func TidyWithReport(ctx context.Context, root string, repository Repository) (_ 
 	if err != nil {
 		return TidyResult{}, fmt.Errorf("planRewrites: %w", err)
 	}
-	owners, err := view.validateImports(ctx, inputs.files, report)
+	owners, err := view.validateImports(ctx, inputs.files, report, lock)
 	if err != nil {
 		return TidyResult{}, fmt.Errorf("validateImports: %w", err)
 	}

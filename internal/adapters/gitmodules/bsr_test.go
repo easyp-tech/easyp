@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	v1 "github.com/easyp-tech/easyp/internal/config/v1"
+	"github.com/easyp-tech/easyp/internal/modules"
 )
 
 func TestFetchBSRDependencies(t *testing.T) {
@@ -34,6 +35,7 @@ func TestFetchBSRDependencies(t *testing.T) {
 		{name: "known BSR", deps: "[buf.build/googleapis/googleapis]", version: "v1.2.3", wantCalls: 1},
 		{name: "deduplicate declarations", deps: "[buf.build/googleapis/googleapis, buf.build/googleapis/googleapis]", version: "v1.2.3", wantCalls: 1},
 		{name: "two BSR modules share one Git source", deps: "[buf.build/googleapis/googleapis, buf.build/acme/common]", version: "v1.2.3", wantCalls: 2},
+		{name: "unmapped BSR recorded as unresolved", deps: "[buf.build/alta/protopatch]", backendErr: modules.ErrBSRModuleUnsupported, wantCalls: 1},
 		{name: "backend failure", deps: "[buf.build/googleapis/googleapis]", backendErr: backendErr, wantCalls: 1, wantErrIs: backendErr},
 		{name: "unpinned response", deps: "[buf.build/googleapis/googleapis]", wantCalls: 1, wantErr: "unpinned BSR Git target"},
 		{name: "moving response", deps: "[buf.build/googleapis/googleapis]", version: "main", wantCalls: 1, wantErr: "invalid version"},
@@ -74,6 +76,16 @@ func TestFetchBSRDependencies(t *testing.T) {
 			assert.Len(t, fetched.Lock.BSR, tt.wantCalls)
 			if tt.wantCalls == 0 {
 				assert.Empty(t, fetched.Module.Requires)
+				return
+			}
+			if errors.Is(tt.backendErr, modules.ErrBSRModuleUnsupported) {
+				assert.Empty(t, fetched.Module.Requires)
+				for i, binding := range fetched.Lock.BSR {
+					assert.Equal(t, backend.calls[i], binding.Dependency)
+					assert.Equal(t, v1.Requirement{}, binding.Git)
+					assert.Equal(t, v1.BSRUnresolved, binding.Resolution)
+				}
+				assert.NoError(t, (v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}).Validate())
 				return
 			}
 			assert.Equal(t, []v1.Requirement{backend.git}, fetched.Module.Requires)
@@ -225,6 +237,33 @@ func TestCachedBSRBindings(t *testing.T) {
 			assert.Equal(t, []v1.Requirement{backend.git}, module.Requires)
 		})
 	}
+}
+
+func TestCachedUnresolvedBSRBindings(t *testing.T) {
+	t.Parallel()
+	remote := bsrTestRepository(t, "version: v1\ndeps: [buf.build/alta/protopatch]\n")
+	backend := &fakeBSRResolver{err: modules.ErrBSRModuleUnsupported}
+	cache := NewWithBSRResolver(t.TempDir(), backend)
+	fetched, err := cache.Fetch(t.Context(), remote, "v1.0.0")
+	require.NoError(t, err)
+	require.Len(t, fetched.Lock.BSR, 1)
+	assert.Equal(t, v1.BSRUnresolved, fetched.Lock.BSR[0].Resolution)
+	assert.Empty(t, fetched.Module.Requires)
+	require.NoError(t, cache.Install(t.Context(), v1.Lock{Version: "v1", Modules: []v1.LockedModule{fetched.Lock}}))
+
+	backend.err = errors.New("backend must never run during Cached")
+	backend.calls = nil
+
+	_, module, err := cache.Cached(fetched.Lock)
+	require.NoError(t, err)
+	assert.Empty(t, backend.calls)
+	assert.Empty(t, module.Requires)
+
+	tampered := fetched.Lock
+	tampered.BSR = slices.Clone(fetched.Lock.BSR)
+	tampered.BSR[0].Git = v1.Requirement{Module: "github.com/alta/protopatch", Version: "v0.5.3"}
+	_, _, err = cache.Cached(tampered)
+	require.ErrorContains(t, err, "must not declare a Git target")
 }
 
 type fakeBSRResolver struct {

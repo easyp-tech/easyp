@@ -18,6 +18,9 @@ const (
 	BSRCompatibilitySnapshot = "compatibility_snapshot"
 	// BSRExactRevision identifies a Git source proven to match the requested BSR revision.
 	BSRExactRevision = "exact"
+	// BSRUnresolved records an unmapped BSR dependency skipped during resolution.
+	// Imports from it must remain unused or be provided by an explicit Git module.
+	BSRUnresolved = "unresolved"
 )
 
 var (
@@ -34,10 +37,11 @@ type BSRDependency struct {
 	Config    string `yaml:"config"`
 }
 
-// BSRResolution records the Git requirement chosen for a BSR dependency.
+// BSRResolution records the Git requirement chosen for a BSR dependency,
+// or marks an unmapped BSR dependency as unresolved without a Git target.
 type BSRResolution struct {
 	Dependency BSRDependency `yaml:"dependency"`
-	Git        Requirement   `yaml:"git"`
+	Git        Requirement   `yaml:"git,omitempty"`
 	Resolution string        `yaml:"resolution"`
 }
 
@@ -64,22 +68,30 @@ func (dependency BSRDependency) Validate() error {
 	return nil
 }
 
-// Validate requires an explicit, pinned Git target and a declared resolution policy.
+// Validate checks the preserved BSR metadata and enforces the resolution policy:
+// compatibility_snapshot and exact require a pinned Git target; unresolved forbids one.
 func (binding BSRResolution) Validate() error {
 	if err := binding.Dependency.Validate(); err != nil {
 		return fmt.Errorf("Validate: %w", err)
 	}
-	if binding.Git.Module == "" || binding.Git.Version == "" {
-		return fmt.Errorf("unpinned BSR Git target for %s", binding.Dependency.Module)
-	}
-	if err := ValidateModuleVersion(binding.Git.Module, binding.Git.Version); err != nil {
-		return fmt.Errorf("ValidateModuleVersion: %w", err)
-	}
-	if !semver.IsValid(binding.Git.Version) && !IsCommitRef(binding.Git.Version) {
-		return fmt.Errorf("invalid version %q for BSR Git target %s", binding.Git.Version, binding.Git.Module)
-	}
-	if binding.Resolution != BSRCompatibilitySnapshot && binding.Resolution != BSRExactRevision {
+	switch binding.Resolution {
+	case BSRUnresolved:
+		if binding.Git != (Requirement{}) {
+			return fmt.Errorf("unresolved BSR binding for %s must not declare a Git target", binding.Dependency.Module)
+		}
+		return nil
+	case BSRCompatibilitySnapshot, BSRExactRevision:
+		if binding.Git.Module == "" || binding.Git.Version == "" {
+			return fmt.Errorf("unpinned BSR Git target for %s", binding.Dependency.Module)
+		}
+		if err := ValidateModuleVersion(binding.Git.Module, binding.Git.Version); err != nil {
+			return fmt.Errorf("ValidateModuleVersion: %w", err)
+		}
+		if !semver.IsValid(binding.Git.Version) && !IsCommitRef(binding.Git.Version) {
+			return fmt.Errorf("invalid version %q for BSR Git target %s", binding.Git.Version, binding.Git.Module)
+		}
+		return nil
+	default:
 		return fmt.Errorf("invalid BSR resolution %q for %s", binding.Resolution, binding.Dependency.Module)
 	}
-	return nil
 }

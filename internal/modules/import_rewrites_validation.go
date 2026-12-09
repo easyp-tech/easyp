@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/easyp-tech/easyp/internal/compilerbackend"
+	v1 "github.com/easyp-tech/easyp/internal/config/v1"
 	"github.com/easyp-tech/easyp/wellknownimports"
 )
 
@@ -116,7 +117,7 @@ func (view *tidySourceView) openSourceFile(path string) (io.ReadCloser, error) {
 	return io.NopCloser(bytes.NewReader(raw)), nil
 }
 
-func (view *tidySourceView) validateImports(ctx context.Context, files []string, report TidyResult) (map[string]bool, error) {
+func (view *tidySourceView) validateImports(ctx context.Context, files []string, report TidyResult, lock v1.Lock) (map[string]bool, error) {
 	err := view.validateConsumerTargets(ctx, files)
 	if err != nil {
 		return nil, fmt.Errorf("validateConsumerTargets: %w", err)
@@ -176,7 +177,7 @@ func (view *tidySourceView) validateImports(ctx context.Context, files []string,
 		}
 	}
 	if len(unresolved) > 0 {
-		return nil, fmt.Errorf("cannot resolve imports %v", unresolved)
+		return nil, fmt.Errorf("cannot resolve imports %v%s", unresolved, formatUnresolvedBSRHint(lock))
 	}
 	err = view.compileChanges(ctx, files, report)
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 func TestBSRDependencyValidate(t *testing.T) {
@@ -45,12 +46,29 @@ func TestBSRDependencyValidate(t *testing.T) {
 func TestLockBSRBindings(t *testing.T) {
 	t.Parallel()
 	binding := "      - dependency: {module: buf.build/googleapis/googleapis, config: buf.yaml}\n        git: {module: github.com/googleapis/googleapis, version: v1.0.0}\n        resolution: compatibility_snapshot\n"
+	unresolvedBinding := "      - dependency: {module: buf.build/alta/protopatch, config: buf.yaml}\n        resolution: unresolved\n"
 	tests := []struct {
-		name    string
-		binding string
-		wantErr string
+		name           string
+		binding        string
+		wantModule     string
+		wantGit        Requirement
+		wantResolution string
+		wantErr        string
 	}{
-		{name: "compatibility snapshot", binding: binding},
+		{
+			name:           "compatibility snapshot",
+			binding:        binding,
+			wantModule:     "buf.build/googleapis/googleapis",
+			wantGit:        Requirement{Module: "github.com/googleapis/googleapis", Version: "v1.0.0"},
+			wantResolution: BSRCompatibilitySnapshot,
+		},
+		{
+			name:           "unresolved without git",
+			binding:        unresolvedBinding,
+			wantModule:     "buf.build/alta/protopatch",
+			wantResolution: BSRUnresolved,
+		},
+		{name: "unresolved with git target", binding: strings.Replace(binding, "compatibility_snapshot", "unresolved", 1), wantErr: "must not declare a Git target"},
 		{name: "duplicate origin", binding: binding + binding, wantErr: "duplicate BSR binding"},
 		{name: "missing Git version", binding: strings.Replace(binding, ", version: v1.0.0", "", 1), wantErr: "unpinned BSR Git target"},
 		{name: "unknown policy", binding: strings.Replace(binding, "compatibility_snapshot", "implicit_latest", 1), wantErr: "invalid BSR resolution"},
@@ -71,8 +89,18 @@ func TestLockBSRBindings(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, lock.Modules, 1)
 			require.Len(t, lock.Modules[0].BSR, 1)
-			assert.Equal(t, "buf.build/googleapis/googleapis", lock.Modules[0].BSR[0].Dependency.Module)
-			assert.Equal(t, Requirement{Module: "github.com/googleapis/googleapis", Version: "v1.0.0"}, lock.Modules[0].BSR[0].Git)
+			assert.Equal(t, tt.wantModule, lock.Modules[0].BSR[0].Dependency.Module)
+			assert.Equal(t, tt.wantGit, lock.Modules[0].BSR[0].Git)
+			assert.Equal(t, tt.wantResolution, lock.Modules[0].BSR[0].Resolution)
+
+			marshaled, err := yaml.Marshal(lock)
+			require.NoError(t, err)
+			if tt.wantResolution == BSRUnresolved {
+				assert.NotContains(t, string(marshaled), "git:")
+			}
+			roundtrip, err := ParseLock(strings.NewReader(string(marshaled)))
+			require.NoError(t, err)
+			assert.Equal(t, lock, roundtrip)
 		})
 	}
 }

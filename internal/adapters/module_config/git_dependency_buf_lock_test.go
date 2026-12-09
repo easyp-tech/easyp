@@ -67,6 +67,39 @@ func TestReadGitDependencyBSRMetadata(t *testing.T) {
 			name:  "native manifest takes precedence",
 			files: map[string]string{"protobuf.mod": "module github.com/acme/parent\n", "buf.yaml": "version: v1\ndeps: [invalid]\n", "buf.lock": "broken YAML: ["},
 		},
+		{
+			name: "v1 self-dependency omitted",
+			files: map[string]string{
+				"buf.yaml": "version: v1\nname: buf.build/acme/parent\ndeps: [buf.build/acme/parent, buf.build/googleapis/googleapis]\n",
+			},
+			want: []v1.BSRDependency{{Module: "buf.build/googleapis/googleapis", Config: "buf.yaml"}},
+		},
+		{
+			name: "v2 self-dependency omitted from deps and lock",
+			files: map[string]string{
+				"buf.yaml": "version: v2\nmodules:\n  - path: examples/proto\n  - path: proto\n    name: buf.build/acme/parent\ndeps:\n  - buf.build/acme/parent\n  - buf.build/googleapis/googleapis\n",
+				"buf.lock": "version: v2\ndeps:\n  - name: buf.build/acme/parent\n    commit: " + strings.Repeat("b", 32) + "\n  - name: buf.build/googleapis/googleapis\n    commit: " + commit + "\n",
+			},
+			want: []v1.BSRDependency{{Module: "buf.build/googleapis/googleapis", Commit: commit, Config: "buf.yaml"}},
+		},
+		{
+			name: "v2 self-dependency absent from lock still allowed",
+			files: map[string]string{
+				"buf.yaml": "version: v2\nmodules:\n  - path: proto\n    name: buf.build/acme/parent\ndeps:\n  - buf.build/acme/parent\n  - buf.build/googleapis/googleapis\n",
+				"buf.lock": "version: v2\ndeps:\n  - name: buf.build/googleapis/googleapis\n    commit: " + commit + "\n",
+			},
+			want: []v1.BSRDependency{{Module: "buf.build/googleapis/googleapis", Commit: commit, Config: "buf.yaml"}},
+		},
+		{
+			name: "workspace sibling dependency omitted even when absent from lock",
+			files: map[string]string{
+				"buf.work.yaml":    "version: v1\ndirectories: [proto/a, proto/b]\n",
+				"proto/a/buf.yaml": "version: v1\nname: buf.build/acme/a\n",
+				"proto/b/buf.yaml": "version: v1\nname: buf.build/acme/b\ndeps: [buf.build/acme/a, buf.build/googleapis/googleapis]\n",
+				"proto/b/buf.lock": "version: v1\ndeps: [{remote: buf.build, owner: googleapis, repository: googleapis, commit: " + commit + "}]\n",
+			},
+			want: []v1.BSRDependency{{Module: "buf.build/googleapis/googleapis", Commit: commit, Config: "proto/b/buf.yaml"}},
+		},
 	}
 	for _, tt := range tests {
 		tt := tt

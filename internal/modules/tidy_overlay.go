@@ -60,7 +60,7 @@ func validateTidyOverlay(ctx context.Context, inputs *tidyInputs, repository Rep
 			return fmt.Errorf("observeModuleMetadata: %w", err)
 		}
 	}
-	_, err = view.validateImports(ctx, inputs.files, TidyResult{})
+	_, err = view.validateImports(ctx, inputs.files, TidyResult{}, graph.remoteLock)
 	if err != nil {
 		return fmt.Errorf("validateImports: %w", err)
 	}

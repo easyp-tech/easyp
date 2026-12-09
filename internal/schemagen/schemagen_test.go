@@ -65,6 +65,22 @@ func TestGeneratedSchemasValidateConfigRules(t *testing.T) {
 		{name: "managed override without value", schema: "easyp.gen", contents: "managed:\n  override:\n    - file_option: go_package_prefix\n"},
 		{name: "legacy options section rejected", schema: "easyp.gen", contents: "options:\n  go:\n    package_prefix: example.com/gen\n"},
 		{name: "valid generator", schema: "easyp.gen", contents: "plugins:\n  - name: go\n    out: gen\n", valid: true},
+		{
+			name:     "lock unresolved bsr without git",
+			schema:   "protobuf.lock",
+			contents: "version: v1\nmodules:\n  - source: github.com/acme/parent\n    version: v1.0.0\n    commit: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    hash: h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n    bsr:\n      - dependency:\n          module: buf.build/alta/protopatch\n          config: buf.yaml\n        resolution: unresolved\n",
+			valid:    true,
+		},
+		{
+			name:     "lock unresolved bsr rejects git",
+			schema:   "protobuf.lock",
+			contents: "version: v1\nmodules:\n  - source: github.com/acme/parent\n    version: v1.0.0\n    commit: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    hash: h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n    bsr:\n      - dependency:\n          module: buf.build/alta/protopatch\n          config: buf.yaml\n        git:\n          module: github.com/alta/protopatch\n          version: v0.5.3\n        resolution: unresolved\n",
+		},
+		{
+			name:     "lock compatibility_snapshot requires git",
+			schema:   "protobuf.lock",
+			contents: "version: v1\nmodules:\n  - source: github.com/acme/parent\n    version: v1.0.0\n    commit: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    hash: h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n    bsr:\n      - dependency:\n          module: buf.build/googleapis/googleapis\n          config: buf.yaml\n        resolution: compatibility_snapshot\n",
+		},
 	}
 
 	for _, tt := range tests {
