@@ -90,7 +90,7 @@ EASYP_RELEASE_BASE_URL="file://${REL_ROOT}" sh "$INSTALL_SH" -b "$OUT2" "$VERSIO
 if command -v python3 >/dev/null 2>&1; then
   PORT_FILE="${TMPDIR_TEST}/port"
   python3 - "$REL_ROOT" "$TAG" "$PORT_FILE" <<'PY' &
-import functools, http.server, sys
+import functools, http.server, socketserver, sys
 
 root, tag, port_file = sys.argv[1], sys.argv[2], sys.argv[3]
 
@@ -122,8 +122,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
+class Server(http.server.ThreadingHTTPServer):
+    # HTTPServer.server_bind resolves the bind address with socket.getfqdn,
+    # a reverse DNS lookup that can take tens of seconds on some CI hosts
+    # (seen on GitHub's macos-15-intel runners). The test never uses the name.
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
 handler = functools.partial(Handler, directory=root)
-server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+server = Server(("127.0.0.1", 0), handler)
 with open(port_file, "w") as f:
     f.write(str(server.server_address[1]))
 server.serve_forever()
