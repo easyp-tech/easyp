@@ -383,6 +383,58 @@ func TestRunCLIExitCodes(t *testing.T) {
 				assert.NotEmpty(t, stderr)
 			},
 		},
+		{
+			name: "build_clean_compile_check_exits_0",
+			setup: func(t *testing.T, dir string) {
+				writeCLITestFile(t, dir, "protobuf.mod", "module example.com/app\nroots proto\n")
+				writeCLITestFile(t, dir, "proto/app/v1/app.proto", "syntax = \"proto3\";\npackage app.v1;\nmessage App { string id = 1; }\n")
+			},
+			args: []string{"easyp", "build"},
+			check: func(t *testing.T, code int, stdout, stderr string) {
+				assert.Equal(t, api.ExitCodeOK, code)
+				assert.Empty(t, stdout)
+				assert.NotContains(t, stderr, "level=ERROR")
+			},
+		},
+		{
+			name: "build_stdout_json_exits_0_with_clean_stdout",
+			setup: func(t *testing.T, dir string) {
+				writeCLITestFile(t, dir, "protobuf.mod", "module example.com/app\nroots proto\n")
+				writeCLITestFile(t, dir, "proto/app/v1/app.proto", "syntax = \"proto3\";\npackage app.v1;\nmessage App { string id = 1; }\n")
+			},
+			args: []string{"easyp", "build", "--output-format", "json", "-o", "-"},
+			check: func(t *testing.T, code int, stdout, stderr string) {
+				assert.Equal(t, api.ExitCodeOK, code)
+				assert.Contains(t, stdout, `"app/v1/app.proto"`)
+				assert.NotContains(t, stdout, "level=")
+			},
+		},
+		{
+			name: "build_compile_error_exits_2",
+			setup: func(t *testing.T, dir string) {
+				writeCLITestFile(t, dir, "protobuf.mod", "module example.com/app\n")
+				writeCLITestFile(t, dir, "broken.proto", "syntax = \"proto3\";\npackage app.v1;\nmessage App { Missing x = 1; }\n")
+			},
+			args: []string{"easyp", "build"},
+			check: func(t *testing.T, code int, stdout, stderr string) {
+				assert.Equal(t, api.ExitCodeError, code)
+				assert.Empty(t, stdout)
+				assert.Contains(t, stderr, "Missing")
+			},
+		},
+		{
+			name: "build_frozen_without_lock_exits_2",
+			setup: func(t *testing.T, dir string) {
+				writeCLITestFile(t, dir, "protobuf.mod", "module example.com/app\n")
+				writeCLITestFile(t, dir, "app.proto", "syntax = \"proto3\";\npackage app.v1;\nmessage App {}\n")
+			},
+			args: []string{"easyp", "build", "--frozen"},
+			check: func(t *testing.T, code int, stdout, stderr string) {
+				assert.Equal(t, api.ExitCodeError, code)
+				assert.Empty(t, stdout)
+				assert.Contains(t, stderr, "protobuf.lock")
+			},
+		},
 	}
 
 	for _, tt := range tests {

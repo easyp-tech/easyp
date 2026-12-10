@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -72,6 +73,7 @@ message First { option (custom.note) = "kept"; shared.Value value = 1; }`,
 	req.ResolveExtensions = true
 	resolved, err := CompileDescriptorSet(t.Context(), req)
 	require.NoError(t, err)
+	require.NotNil(t, resolved.Types)
 	messageOptions := resolved.Files[len(resolved.Files)-1].MessageType[0].GetOptions()
 	assert.Empty(t, messageOptions.ProtoReflect().GetUnknown())
 	var resolvedNote string
@@ -82,6 +84,13 @@ message First { option (custom.note) = "kept"; shared.Value value = 1; }`,
 		return true
 	})
 	assert.Equal(t, "kept", resolvedNote)
+
+	jsonBytes, err := (protojson.MarshalOptions{Resolver: resolved.Types}).Marshal(&descriptorpb.FileDescriptorSet{
+		File: []*descriptorpb.FileDescriptorProto{resolved.Files[len(resolved.Files)-1]},
+	})
+	require.NoError(t, err)
+	assert.Contains(t, string(jsonBytes), `"[custom.note]"`)
+	assert.Contains(t, string(jsonBytes), `"kept"`)
 }
 
 func TestCompileDescriptorSetKeepsResolverFailure(t *testing.T) {

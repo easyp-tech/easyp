@@ -22,6 +22,7 @@ These handlers and aliases are registered by the application:
 
 ~~~text
 easyp
+├── build                            Compile proto files and optionally export a FileDescriptorSet
 ├── lint (l)                         Lint Protocol Buffer files
 ├── generate (g)                     Generate selected consumer projects
 ├── breaking                         Check API compatibility against Git
@@ -57,9 +58,11 @@ The application registers debug, format, and frozen; their definitions are in [i
 
 ## Frozen dependency mode
 
-<code>--frozen</code> is explicit and defaults to false; <code>CI=true</code> never enables it. Put it before the command, or directly on <code>generate</code>, <code>lint</code>, <code>breaking</code>, <code>ls-files</code>, <code>get</code>, <code>init</code>, or <code>migrate</code>. Module commands accept it on <code>mod</code> or its <code>download</code>, <code>tidy</code>, <code>vendor</code>, and <code>update</code> subcommands. A true value anywhere in the command lineage enables frozen mode; a child <code>--frozen=false</code> cannot disable a parent's true value.
+<code>--frozen</code> is explicit and defaults to false; <code>CI=true</code> never enables it. Put it before the command, or directly on <code>build</code>, <code>generate</code>, <code>lint</code>, <code>breaking</code>, <code>ls-files</code>, <code>get</code>, <code>init</code>, or <code>migrate</code>. Module commands accept it on <code>mod</code> or its <code>download</code>, <code>tidy</code>, <code>vendor</code>, and <code>update</code> subcommands. A true value anywhere in the command lineage enables frozen mode; a child <code>--frozen=false</code> cannot disable a parent's true value.
 
 ~~~bash
+easyp --frozen build
+easyp build --frozen -o api.pb
 easyp --frozen generate
 easyp generate --frozen --project services/backend
 easyp mod --frozen download
@@ -78,6 +81,32 @@ Frozen operations preserve manifest and lock bytes and do not resolve dependency
 Generation validates every selected graph before any plugin executes, including descriptor-only runs. An explicit workspace-relative module path uses that module's manifest and lock; a directory containing only <code>easyp.gen.yaml</code> does not need a separate pair. For example, <code>backend/easyp.gen.yaml</code> selecting <code>proto/user</code> validates <code>proto/user/protobuf.mod</code> and <code>proto/user/protobuf.lock</code>. A dependency selected by identity still requires its consumer's manifest and lock, and does not need its own lock inside the downloaded directory. Unselected projects are ignored; frozen does not broaden <code>--project</code> or <code>--all</code> selection or change their plugin authorization. Lint keeps effective policy scoping. Breaking validates current and historical graphs with their own manifests and locks; the baseline never borrows the current lock. <code>ls-files --include-imports=false</code> still enforces frozen graph validation even though it lists only local files.
 
 ## Commands Reference
+
+### <code>easyp build [flags]</code>
+
+Compiles a producer protobuf module (or plain directory) via the embedded compiler without requiring <code>easyp.gen.yaml</code>, running generation plugins, or applying consumer managed-mode rewrites. Positional arguments are rejected; use flags to select directories or source filters. Handler: [internal/api/build.go](../internal/api/build.go); core logic: [internal/build/build.go](../internal/build/build.go).
+
+| Flag | Type | Default | Meaning |
+|---|---|---|---|
+| <code>--dir</code> | string | nearest ancestor <code>protobuf.mod</code> or cwd | Module or plain source directory to build; when explicit, does not climb to ancestor manifests. |
+| <code>--output</code>, <code>-o</code> | string | empty (compile-only) | Destination path for the serialized <code>FileDescriptorSet</code>, or <code>-</code> for stdout. |
+| <code>--output-format</code> | string | inferred from <code>--output</code> extension (<code>binpb</code> default) | Output format: <code>binpb</code>, <code>json</code>, or <code>txtpb</code>. Requires <code>--output</code>. |
+| <code>--compression</code> | string | inferred from <code>.gz</code> suffix (<code>none</code> default) | Output compression: <code>none</code> or <code>gzip</code>. Requires <code>--output</code>. |
+| <code>--exclude-imports</code> | bool | <code>false</code> | Exclude transitive dependencies and well-known types from the emitted descriptor set (included by default for self-contained artifacts). |
+| <code>--exclude-source-info</code> | bool | <code>false</code> | Omit <code>SourceCodeInfo</code> (comments and source locations) from the compiled descriptors. |
+| <code>--path</code>, <code>-p</code> | repeatable string | all module sources | Restrict targets to canonical module-relative file or directory paths. |
+| <code>--package</code> | repeatable string | all module packages | Restrict targets to exact protobuf package names. |
+| <code>--frozen</code> | bool | <code>false</code> | Require native <code>protobuf.mod</code> and <code>protobuf.lock</code> without <code>replace</code> directives or resolution. |
+
+~~~bash
+easyp build
+easyp build --frozen -o dist/api.pb
+easyp build --exclude-source-info -o dist/api.min.pb.gz
+easyp build --output-format json -o - | jq '.file[].name'
+easyp build --path proto/public --package acme.public.v1 -o dist/public.pb
+~~~
+
+Unlike <code>easyp generate --descriptor_set_out</code> (which exports consumer-transformed descriptors alongside configured plugins), <code>easyp build</code> exports the producer's canonical contract descriptors and includes transitive imports by default. Binary (<code>binpb</code>), formatted JSON (<code>json</code>), and gzip outputs are byte-deterministic; <code>json</code> and <code>txtpb</code> decode custom option extensions from the full compiled graph so custom options are preserved even with <code>--exclude-imports</code>. Compilation errors, missing imports, unmatched filters, and frozen violations exit with status <code>2</code>.
 
 ### <code>easyp lint [flags]</code>
 
@@ -370,6 +399,7 @@ Configuration selection is command-local: <code>lint</code>, <code>breaking</cod
 
 | Command | Context resolution |
 |---|---|
+| build | Explicit <code>--dir</code> stays local to that directory; otherwise searches upward for <code>protobuf.mod</code> within workspace, falling back to cwd as a plain directory outside <code>--frozen</code>. |
 | lint / breaking | Explicit <code>--config</code> policy file wins. Otherwise search for an ancestor policy from cwd or <code>--root</code>, then accept one unambiguous outermost descendant policy. Multiple independent policies require selection. The policy directory becomes project root; <code>--root</code> overrides the operation root. |
 | generate | Explicit <code>--config</code> generation file, or discover the nearest generator, or explicitly select projects; <code>--all</code> opts into recursive discovery. <code>--workspace</code> sets its boundary. |
 | mod / get | Find the nearest ancestor native module within the workspace. |

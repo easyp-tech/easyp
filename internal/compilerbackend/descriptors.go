@@ -17,11 +17,21 @@ import (
 	"github.com/easyp-tech/easyp/internal/parallel"
 )
 
+// TypeResolver resolves custom option extensions and dynamic message types
+// for descriptor serialization (for example protojson and prototext).
+type TypeResolver interface {
+	protoregistry.ExtensionTypeResolver
+	protoregistry.MessageTypeResolver
+}
+
 // DescriptorSet owns linked descriptor messages in target/import traversal order.
 // Its messages belong to this compilation and may be transformed by the caller.
 type DescriptorSet struct {
 	Files        []*descriptorpb.FileDescriptorProto
 	Dependencies []string
+	// Types is populated when Request.ResolveExtensions is true and holds the
+	// type registry built from the complete compiled graph.
+	Types TypeResolver
 }
 
 // CompileDescriptorSet returns validated descriptor messages with dependencies
@@ -31,7 +41,7 @@ func CompileDescriptorSet(ctx context.Context, req Request) (DescriptorSet, erro
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	set, err := compileDescriptors(ctx, req)
+	set, types, err := compileDescriptors(ctx, req)
 	if err != nil {
 		return DescriptorSet{}, err
 	}
@@ -39,7 +49,7 @@ func CompileDescriptorSet(ctx context.Context, req Request) (DescriptorSet, erro
 	for _, file := range set.File {
 		byName[file.GetName()] = file
 	}
-	var descriptors DescriptorSet
+	descriptors := DescriptorSet{Types: types}
 	processed := make(map[string]bool, len(set.File))
 	var visit func(string, bool) error
 	visit = func(name string, dependency bool) error {
@@ -73,29 +83,33 @@ func CompileDescriptorSet(ctx context.Context, req Request) (DescriptorSet, erro
 	return descriptors, nil
 }
 
-func compileDescriptors(ctx context.Context, req Request) (*descriptorpb.FileDescriptorSet, error) {
+func compileDescriptors(ctx context.Context, req Request) (*descriptorpb.FileDescriptorSet, TypeResolver, error) {
 	result, err := compileEasyprotoc(ctx, req)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	wire := result.WireBytes()
 	set, err := decodeDescriptorSet(ctx, wire, req.MaxParallelism, proto.UnmarshalOptions{})
 	if err != nil {
-		return nil, fmt.Errorf("decodeDescriptorSet: %w", err)
+		return nil, nil, fmt.Errorf("decodeDescriptorSet: %w", err)
 	}
 	registry, err := protodesc.NewFiles(set)
 	if err != nil {
-		return nil, fmt.Errorf("NewFiles: %w", err)
+		return nil, nil, fmt.Errorf("NewFiles: %w", err)
 	}
-	if req.ResolveExtensions && hasExtensions(set) {
-		// Use the checked registry to decode user-defined option fields.
-		unmarshal := proto.UnmarshalOptions{Resolver: descriptorExtensions{dynamicpb.NewTypes(registry)}}
-		set, err = decodeDescriptorSet(ctx, wire, req.MaxParallelism, unmarshal)
-		if err != nil {
-			return nil, fmt.Errorf("decode custom options: %w", err)
+	var types TypeResolver
+	if req.ResolveExtensions {
+		types = descriptorExtensions{dynamicpb.NewTypes(registry)}
+		if hasExtensions(set) {
+			// Use the checked registry to decode user-defined option fields.
+			unmarshal := proto.UnmarshalOptions{Resolver: types}
+			set, err = decodeDescriptorSet(ctx, wire, req.MaxParallelism, unmarshal)
+			if err != nil {
+				return nil, nil, fmt.Errorf("decode custom options: %w", err)
+			}
 		}
 	}
-	return set, ctx.Err()
+	return set, types, ctx.Err()
 }
 
 type descriptorExtensions struct {
@@ -116,6 +130,22 @@ func (r descriptorExtensions) FindExtensionByNumber(message protoreflect.FullNam
 		return protoregistry.GlobalTypes.FindExtensionByNumber(message, number)
 	}
 	return extension, err
+}
+
+func (r descriptorExtensions) FindMessageByName(message protoreflect.FullName) (protoreflect.MessageType, error) {
+	msgType, err := r.Types.FindMessageByName(message)
+	if errors.Is(err, protoregistry.NotFound) {
+		return protoregistry.GlobalTypes.FindMessageByName(message)
+	}
+	return msgType, err
+}
+
+func (r descriptorExtensions) FindMessageByURL(url string) (protoreflect.MessageType, error) {
+	msgType, err := r.Types.FindMessageByURL(url)
+	if errors.Is(err, protoregistry.NotFound) {
+		return protoregistry.GlobalTypes.FindMessageByURL(url)
+	}
+	return msgType, err
 }
 
 func hasExtensions(set *descriptorpb.FileDescriptorSet) bool {
