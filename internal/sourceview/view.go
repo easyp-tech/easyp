@@ -363,16 +363,23 @@ func (v *View) walkResolved(ctx context.Context, logical string, resolved Resolu
 			if selectEntry != nil && !selectEntry(child, entry) {
 				continue
 			}
-			if !v.immutable || entry.Type()&fs.ModeSymlink != 0 {
+			if entry.Type()&fs.ModeSymlink != 0 {
 				err = v.walk(ctx, child, selectEntry, fn, active)
 			} else {
-				info, infoErr := entry.Info()
+				childPhysical := joinName(resolved.Path, name)
+				var info fs.FileInfo
+				var infoErr error
+				if v.immutable {
+					info, infoErr = entry.Info()
+				} else {
+					info, infoErr = fs.Lstat(v.fsys, childPhysical)
+				}
 				if infoErr == nil && info.Mode()&fs.ModeSymlink != 0 {
 					// The entry became a link after ReadDir. Resolve it through
 					// the full bounded path instead of trusting stale metadata.
 					err = v.walk(ctx, child, selectEntry, fn, active)
 				} else {
-					childResolution := Resolution{Path: joinName(resolved.Path, name), Info: info, Links: slices.Clone(resolved.Links)}
+					childResolution := Resolution{Path: childPhysical, Info: info, Links: slices.Clone(resolved.Links)}
 					if infoErr == nil {
 						infoErr = validatePointer(child)
 						if infoErr == nil && !info.IsDir() && !info.Mode().IsRegular() {

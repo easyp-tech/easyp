@@ -2,12 +2,16 @@ package build
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 
+	"google.golang.org/protobuf/encoding/protowire"
+
+	"github.com/easyp-tech/easyp/internal/compilerbackend"
 	"github.com/easyp-tech/easyp/internal/fs/fs"
 	"github.com/easyp-tech/easyp/internal/logger"
 	"github.com/easyp-tech/easyp/internal/modules"
@@ -23,6 +27,9 @@ func Run(ctx context.Context, log logger.Logger, cache modules.Cache, req Reques
 	if log == nil {
 		log = logger.NewNop()
 	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("Err: %w", err)
+	}
 	if req.Output == "" && (req.Format != 0 || req.Compression != 0) {
 		return fmt.Errorf("--output-format and --compression require --output")
 	}
@@ -33,37 +40,39 @@ func Run(ctx context.Context, log logger.Logger, cache modules.Cache, req Reques
 	}
 	req.WorkDir = workDir
 
+	if req.Output == "" {
+		return runCompileOnly(ctx, log, cache, req)
+	}
+
+	format, compression := ResolveOutputEncoding(req.Output, req.Format, req.Compression)
+
 	var (
-		format      Format
-		compression Compression
-		outPath     string
-		outMode     os.FileMode
+		outPath string
+		outMode os.FileMode
 	)
-	if req.Output != "" {
-		format, compression = ResolveOutputEncoding(req.Output, req.Format, req.Compression)
-		if format == FormatJSON || format == FormatTxtPB {
-			req.ResolveExtensions = true
+	if req.Output != "-" {
+		outPath = req.Output
+		if !filepath.IsAbs(outPath) {
+			outPath = filepath.Join(workDir, outPath)
 		}
-		if req.Output != "-" {
-			outPath = req.Output
-			if !filepath.IsAbs(outPath) {
-				outPath = filepath.Join(workDir, outPath)
-			}
-			outMode, err = preflightOutputFile(outPath)
-			if err != nil {
-				return fmt.Errorf("preflightOutputFile: %w", err)
-			}
+		outMode, err = preflightOutputFile(outPath)
+		if err != nil {
+			return fmt.Errorf("preflightOutputFile: %w", err)
 		}
 	}
 
+	if format == FormatBinPB {
+		encoded, fileCount, err := buildBinPB(ctx, log, cache, req, compression)
+		if err != nil {
+			return fmt.Errorf("buildBinPB: %w", err)
+		}
+		return writeBuildOutput(ctx, log, req.Output, outPath, outMode, encoded, fileCount, stdout)
+	}
+
+	req.ResolveExtensions = true
 	res, err := Build(ctx, log, cache, req)
 	if err != nil {
 		return fmt.Errorf("Build: %w", err)
-	}
-
-	if req.Output == "" {
-		log.Info(ctx, "build succeeded", slog.Int("files", len(res.Targets)))
-		return nil
 	}
 
 	encoded, err := Encode(ctx, res, format, compression)
@@ -71,7 +80,103 @@ func Run(ctx context.Context, log logger.Logger, cache modules.Cache, req Reques
 		return fmt.Errorf("Encode: %w", err)
 	}
 
-	if req.Output == "-" {
+	return writeBuildOutput(ctx, log, req.Output, outPath, outMode, encoded, len(res.DescriptorSet.GetFile()), stdout)
+}
+
+func runCompileOnly(ctx context.Context, log logger.Logger, cache modules.Cache, req Request) (resultErr error) {
+	prepared, err := prepareBuild(ctx, cache, req)
+	if err != nil {
+		return fmt.Errorf("prepareBuild: %w", err)
+	}
+	defer func() {
+		closeErr := prepared.close()
+		if closeErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Close: %w", closeErr))
+		}
+	}()
+
+	log.Debug(ctx, "compiling build targets",
+		slog.String("module_dir", prepared.moduleDir),
+		slog.String("module", prepared.moduleName),
+		slog.Int("targets", len(prepared.targets)),
+		slog.Bool("exclude_imports", false),
+		slog.Bool("exclude_source_info", true),
+	)
+
+	_, err = compilerbackend.CompileWireBytes(ctx, compilerbackend.Request{
+		Files:           prepared.targets,
+		ImportPaths:     prepared.allRoots.Paths(),
+		Accessor:        prepared.opener,
+		StandardImports: true,
+		SourceInfo:      false,
+		ExcludeImports:  false,
+	})
+	if err != nil {
+		return fmt.Errorf("CompileWireBytes: %w", err)
+	}
+
+	log.Info(ctx, "build succeeded", slog.Int("files", len(prepared.targets)))
+	return nil
+}
+
+func buildBinPB(ctx context.Context, log logger.Logger, cache modules.Cache, req Request, compression Compression) (_ []byte, _ int, resultErr error) {
+	prepared, err := prepareBuild(ctx, cache, req)
+	if err != nil {
+		return nil, 0, fmt.Errorf("prepareBuild: %w", err)
+	}
+	defer func() {
+		closeErr := prepared.close()
+		if closeErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Close: %w", closeErr))
+		}
+	}()
+
+	log.Debug(ctx, "compiling build targets",
+		slog.String("module_dir", prepared.moduleDir),
+		slog.String("module", prepared.moduleName),
+		slog.Int("targets", len(prepared.targets)),
+		slog.Bool("exclude_imports", req.ExcludeImports),
+		slog.Bool("exclude_source_info", req.ExcludeSourceInfo),
+	)
+
+	wire, err := compilerbackend.CompileWireBytes(ctx, compilerbackend.Request{
+		Files:           prepared.targets,
+		ImportPaths:     prepared.allRoots.Paths(),
+		Accessor:        prepared.opener,
+		StandardImports: true,
+		SourceInfo:      !req.ExcludeSourceInfo,
+		ExcludeImports:  req.ExcludeImports,
+	})
+	if err != nil {
+		return nil, 0, fmt.Errorf("CompileWireBytes: %w", err)
+	}
+
+	fileCount := countDescriptorFiles(wire)
+	switch compression {
+	case CompressionNone:
+		return wire, fileCount, nil
+	case CompressionGzip:
+		compressed, err := compressGzip(wire)
+		if err != nil {
+			return nil, 0, fmt.Errorf("compressGzip: %w", err)
+		}
+		return compressed, fileCount, nil
+	default:
+		return nil, 0, fmt.Errorf("invalid compression %d", compression)
+	}
+}
+
+func writeBuildOutput(
+	ctx context.Context,
+	log logger.Logger,
+	output string,
+	outPath string,
+	outMode os.FileMode,
+	encoded []byte,
+	fileCount int,
+	stdout io.Writer,
+) error {
+	if output == "-" {
 		if stdout == nil {
 			stdout = os.Stdout
 		}
@@ -87,8 +192,27 @@ func Run(ctx context.Context, log logger.Logger, cache modules.Cache, req Reques
 	if err := fs.WriteAtomicFile(outPath, encoded, outMode); err != nil {
 		return fmt.Errorf("WriteAtomicFile: %w", err)
 	}
-	log.Info(ctx, "descriptor set written", slog.String("path", outPath), slog.Int("files", len(res.DescriptorSet.GetFile())))
+	log.Info(ctx, "descriptor set written", slog.String("path", outPath), slog.Int("files", fileCount))
 	return nil
+}
+
+func countDescriptorFiles(wire []byte) int {
+	count := 0
+	for remaining := wire; len(remaining) > 0; {
+		number, kind, tagLen := protowire.ConsumeTag(remaining)
+		if tagLen < 0 {
+			break
+		}
+		valueLen := protowire.ConsumeFieldValue(number, kind, remaining[tagLen:])
+		if valueLen < 0 {
+			break
+		}
+		if number == 1 && kind == protowire.BytesType {
+			count++
+		}
+		remaining = remaining[tagLen+valueLen:]
+	}
+	return count
 }
 
 func preflightOutputFile(path string) (os.FileMode, error) {

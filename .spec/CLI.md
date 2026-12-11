@@ -106,7 +106,7 @@ easyp build --output-format json -o - | jq '.file[].name'
 easyp build --path proto/public --package acme.public.v1 -o dist/public.pb
 ~~~
 
-Unlike <code>easyp generate --descriptor_set_out</code> (which exports consumer-transformed descriptors alongside configured plugins), <code>easyp build</code> exports the producer's canonical contract descriptors and includes transitive imports by default. Binary (<code>binpb</code>), formatted JSON (<code>json</code>), and gzip outputs are byte-deterministic; <code>json</code> and <code>txtpb</code> decode custom option extensions from the full compiled graph so custom options are preserved even with <code>--exclude-imports</code>. Compilation errors, missing imports, unmatched filters, and frozen violations exit with status <code>2</code>.
+Unlike <code>easyp generate --descriptor_set_out</code> (which exports consumer-transformed descriptors alongside configured plugins), <code>easyp build</code> exports the producer's canonical contract descriptors and includes transitive imports by default. Binary (<code>binpb</code>), compact JSON (<code>json</code>), and gzip outputs are byte-deterministic; <code>json</code> and <code>txtpb</code> decode custom option extensions from the full compiled graph so custom options are preserved even with <code>--exclude-imports</code>. Compilation errors, missing imports, unmatched filters, and frozen violations exit with status <code>2</code>.
 
 ### <code>easyp lint [flags]</code>
 

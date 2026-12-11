@@ -49,6 +49,22 @@ type Result struct {
 	ModuleName    string
 }
 
+type preparedBuild struct {
+	moduleDir  string
+	moduleName string
+	targets    []string
+	allRoots   modules.SourceRoots
+	opener     func(string) (io.ReadCloser, error)
+	session    *sourceview.Session
+}
+
+func (p *preparedBuild) close() error {
+	if p == nil || p.session == nil {
+		return nil
+	}
+	return p.session.Close()
+}
+
 // Build resolves the module sources, validates import collisions, compiles the
 // selected proto files, and returns the resulting FileDescriptorSet.
 func Build(ctx context.Context, log logger.Logger, cache modules.Cache, req Request) (_ *Result, resultErr error) {
@@ -57,6 +73,56 @@ func Build(ctx context.Context, log logger.Logger, cache modules.Cache, req Requ
 	}
 	if log == nil {
 		log = logger.NewNop()
+	}
+
+	prepared, err := prepareBuild(ctx, cache, req)
+	if err != nil {
+		return nil, fmt.Errorf("prepareBuild: %w", err)
+	}
+	defer func() {
+		closeErr := prepared.close()
+		if closeErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Close: %w", closeErr))
+		}
+	}()
+
+	log.Debug(ctx, "compiling build targets",
+		slog.String("module_dir", prepared.moduleDir),
+		slog.String("module", prepared.moduleName),
+		slog.Int("targets", len(prepared.targets)),
+		slog.Bool("exclude_imports", req.ExcludeImports),
+		slog.Bool("exclude_source_info", req.ExcludeSourceInfo),
+	)
+
+	compiled, err := compilerbackend.CompileDescriptorSet(ctx, compilerbackend.Request{
+		Files:             prepared.targets,
+		ImportPaths:       prepared.allRoots.Paths(),
+		Accessor:          prepared.opener,
+		StandardImports:   true,
+		SourceInfo:        !req.ExcludeSourceInfo,
+		ResolveExtensions: req.ResolveExtensions,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("CompileDescriptorSet: %w", err)
+	}
+
+	files := compiled.Files
+	if req.ExcludeImports {
+		files = filterTargetDescriptors(compiled.Files, prepared.targets)
+	}
+
+	return &Result{
+		DescriptorSet: &descriptorpb.FileDescriptorSet{File: files},
+		Types:         compiled.Types,
+		Targets:       prepared.targets,
+		ModuleDir:     prepared.moduleDir,
+		ModuleName:    prepared.moduleName,
+	}, nil
+}
+
+func prepareBuild(ctx context.Context, cache modules.Cache, req Request) (_ *preparedBuild, resultErr error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("Err: %w", err)
 	}
 	if err := v1.ValidatePathSelectors(req.Paths); err != nil {
 		return nil, fmt.Errorf("ValidatePathSelectors: %w", err)
@@ -95,12 +161,12 @@ func Build(ctx context.Context, log logger.Logger, cache modules.Cache, req Requ
 	allRoots = append(allRoots, ownRoots...)
 	allRoots = append(allRoots, dependencies...)
 
-	if err := modules.CheckSourceCollisions(allRoots); err != nil {
-		return nil, fmt.Errorf("CheckSourceCollisions: %w", err)
-	}
-
 	session := sourceview.NewSession()
+	closeSession := true
 	defer func() {
+		if !closeSession {
+			return
+		}
 		closeErr := session.Close()
 		if closeErr != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("Close: %w", closeErr))
@@ -110,45 +176,22 @@ func Build(ctx context.Context, log logger.Logger, cache modules.Cache, req Requ
 	allowed := allRoots.FileAllowed()
 	opener := allRoots.SourceOpenerIn(session, allowed)
 
-	targets, err := selectTargetFiles(ctx, moduleDir, ownRoots, allRoots, opener, req.Paths, req.Packages)
+	targets, err := discoverTargetsAndCheckCollisions(ctx, moduleDir, ownRoots, dependencies, allRoots, allowed, opener, req.Paths, req.Packages)
 	if err != nil {
-		return nil, fmt.Errorf("selectTargetFiles: %w", err)
+		return nil, fmt.Errorf("discoverTargetsAndCheckCollisions: %w", err)
 	}
 	if len(targets) == 0 {
 		return nil, core.ErrEmptyInputFiles
 	}
 
-	log.Debug(ctx, "compiling build targets",
-		slog.String("module_dir", moduleDir),
-		slog.String("module", module.Name),
-		slog.Int("targets", len(targets)),
-		slog.Bool("exclude_imports", req.ExcludeImports),
-		slog.Bool("exclude_source_info", req.ExcludeSourceInfo),
-	)
-
-	compiled, err := compilerbackend.CompileDescriptorSet(ctx, compilerbackend.Request{
-		Files:             targets,
-		ImportPaths:       allRoots.Paths(),
-		Accessor:          opener,
-		StandardImports:   true,
-		SourceInfo:        !req.ExcludeSourceInfo,
-		ResolveExtensions: req.ResolveExtensions,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("CompileDescriptorSet: %w", err)
-	}
-
-	files := compiled.Files
-	if req.ExcludeImports {
-		files = filterTargetDescriptors(compiled.Files, targets)
-	}
-
-	return &Result{
-		DescriptorSet: &descriptorpb.FileDescriptorSet{File: files},
-		Types:         compiled.Types,
-		Targets:       targets,
-		ModuleDir:     moduleDir,
-		ModuleName:    module.Name,
+	closeSession = false
+	return &preparedBuild{
+		moduleDir:  moduleDir,
+		moduleName: module.Name,
+		targets:    targets,
+		allRoots:   allRoots,
+		opener:     opener,
+		session:    session,
 	}, nil
 }
 
@@ -235,15 +278,23 @@ func loadModuleOrPlainDir(dir string) (string, v1.Module, bool, error) {
 	return dir, v1.Module{Roots: []string{"."}}, false, nil
 }
 
-func selectTargetFiles(
+func discoverTargetsAndCheckCollisions(
 	ctx context.Context,
 	moduleDir string,
 	ownRoots modules.SourceRoots,
+	dependencies modules.SourceRoots,
 	allRoots modules.SourceRoots,
+	allowed func(string) bool,
 	opener func(string) (io.ReadCloser, error),
 	pathSelectors []string,
 	packageSelectors []string,
 ) ([]string, error) {
+	if len(pathSelectors) > 0 {
+		if err := allRoots.CheckSourceCollisionsWith(allRoots, allowed, nil); err != nil {
+			return nil, fmt.Errorf("CheckSourceCollisionsWith: %w", err)
+		}
+	}
+
 	pathMatched := make(map[string]bool, len(pathSelectors))
 	packageMatched := make(map[string]bool, len(packageSelectors))
 
@@ -259,13 +310,17 @@ func selectTargetFiles(
 		return false
 	}
 
-	seen := make(map[string]bool)
+	seenImports := make(map[string]string)
+	addedTargets := make(map[string]bool)
 	var targets []string
 
 	for _, root := range ownRoots {
-		var filter func(string) bool
+		filter := allowed
 		if len(pathSelectors) > 0 {
 			filter = func(absPath string) bool {
+				if allowed != nil && !allowed(absPath) {
+					return false
+				}
 				rel, err := filepath.Rel(moduleDir, absPath)
 				if err != nil {
 					return false
@@ -278,13 +333,30 @@ func selectTargetFiles(
 			if err := ctx.Err(); err != nil {
 				return fmt.Errorf("Err: %w", err)
 			}
-			moduleRel, err := filepath.Rel(moduleDir, absPath)
+
+			importPath, err := filepath.Rel(root.Path, absPath)
 			if err != nil {
 				return fmt.Errorf("Rel: %w", err)
 			}
-			moduleRel = filepath.ToSlash(moduleRel)
-			if !matchesPaths(moduleRel) {
-				return nil
+			importPath = filepath.ToSlash(importPath)
+
+			if len(pathSelectors) == 0 {
+				if prev, ok := seenImports[importPath]; ok && prev != absPath {
+					return fmt.Errorf("duplicate import path %q: %s and %s", importPath, prev, absPath)
+				}
+				seenImports[importPath] = absPath
+			}
+
+			moduleRel := ""
+			if len(pathSelectors) > 0 {
+				rel, err := filepath.Rel(moduleDir, absPath)
+				if err != nil {
+					return fmt.Errorf("Rel: %w", err)
+				}
+				moduleRel = filepath.ToSlash(rel)
+				if !matchesPaths(moduleRel) {
+					return nil
+				}
 			}
 
 			pkgName := ""
@@ -308,19 +380,20 @@ func selectTargetFiles(
 				packageMatched[pkgName] = true
 			}
 
-			importPath, err := filepath.Rel(root.Path, absPath)
-			if err != nil {
-				return fmt.Errorf("Rel: %w", err)
-			}
-			importPath = filepath.ToSlash(importPath)
-			if !seen[importPath] {
-				seen[importPath] = true
+			if !addedTargets[importPath] {
+				addedTargets[importPath] = true
 				targets = append(targets, importPath)
 			}
 			return nil
 		})
 		if err != nil {
 			return nil, fmt.Errorf("WalkSelected: %w", err)
+		}
+	}
+
+	if len(pathSelectors) == 0 && len(dependencies) > 0 {
+		if err := allRoots.CheckSourceCollisionsWith(dependencies, allowed, seenImports); err != nil {
+			return nil, fmt.Errorf("CheckSourceCollisionsWith: %w", err)
 		}
 	}
 

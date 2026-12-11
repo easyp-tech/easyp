@@ -1,22 +1,28 @@
-package build
+package build_test
 
 import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/descriptorpb"
 
+	"github.com/easyp-tech/easyp/internal/build"
 	v1 "github.com/easyp-tech/easyp/internal/config/v1"
 	"github.com/easyp-tech/easyp/internal/core"
 	"github.com/easyp-tech/easyp/internal/logger"
+	"github.com/easyp-tech/easyp/internal/modules"
+	"github.com/easyp-tech/easyp/internal/sourceview"
 )
 
 const testCommitA = "0123456789abcdef0123456789abcdef01234567"
 const testHashA = "h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
+var _ modules.Cache = (*fakeCache)(nil)
 
 type fakeCache struct {
 	installed map[string]struct {
@@ -54,86 +60,8 @@ func descriptorNames(set *descriptorpb.FileDescriptorSet) []string {
 	return names
 }
 
-func TestBuildModuleDiscoveryAndPlainDir(t *testing.T) {
-	t.Parallel()
-
-	t.Run("upward_protobuf_mod_discovery_from_nested_dir", func(t *testing.T) {
-		t.Parallel()
-		root := t.TempDir()
-		require.NoError(t, os.Mkdir(filepath.Join(root, ".git"), 0o755))
-		writeTestFile(t, root, "protobuf.mod", "module github.com/acme/contracts\nroots proto\n")
-		writeTestFile(t, root, "proto/acme/v1/user.proto", `syntax = "proto3";
-package acme.v1;
-import "google/protobuf/timestamp.proto";
-// User represents an account.
-message User {
-  string id = 1;
-  google.protobuf.Timestamp created_at = 2;
-}
-`)
-		nested := filepath.Join(root, "proto", "acme", "v1")
-		res, err := Build(t.Context(), logger.NewNop(), nil, Request{WorkDir: nested})
-		require.NoError(t, err)
-		assert.Equal(t, root, res.ModuleDir)
-		assert.Equal(t, "github.com/acme/contracts", res.ModuleName)
-		assert.Equal(t, []string{"acme/v1/user.proto"}, res.Targets)
-		assert.Equal(t, []string{"google/protobuf/timestamp.proto", "acme/v1/user.proto"}, descriptorNames(res.DescriptorSet))
-		assert.NotNil(t, res.DescriptorSet.GetFile()[1].GetSourceCodeInfo())
-	})
-
-	t.Run("explicit_dir_does_not_climb_to_parent_manifest", func(t *testing.T) {
-		t.Parallel()
-		root := t.TempDir()
-		require.NoError(t, os.Mkdir(filepath.Join(root, ".git"), 0o755))
-		writeTestFile(t, root, "protobuf.mod", "module github.com/acme/root\nroots proto\n")
-		writeTestFile(t, root, "proto/root.proto", "syntax = \"proto3\";\npackage acme.root;\nmessage Root {}\n")
-		writeTestFile(t, root, "standalone/only.proto", "syntax = \"proto3\";\npackage standalone;\nmessage Only {}\n")
-
-		res, err := Build(t.Context(), logger.NewNop(), nil, Request{
-			WorkDir: root,
-			Dir:     "standalone",
-		})
-		require.NoError(t, err)
-		assert.Equal(t, filepath.Join(root, "standalone"), res.ModuleDir)
-		assert.Empty(t, res.ModuleName)
-		assert.Equal(t, []string{"only.proto"}, res.Targets)
-		assert.Equal(t, []string{"only.proto"}, descriptorNames(res.DescriptorSet))
-	})
-
-	t.Run("plain_directory_without_manifest_compiles", func(t *testing.T) {
-		t.Parallel()
-		dir := t.TempDir()
-		writeTestFile(t, dir, "api/echo.proto", "syntax = \"proto3\";\npackage api;\nmessage Echo { string msg = 1; }\n")
-
-		res, err := Build(t.Context(), logger.NewNop(), nil, Request{WorkDir: dir})
-		require.NoError(t, err)
-		assert.Equal(t, []string{"api/echo.proto"}, res.Targets)
-		assert.Equal(t, []string{"api/echo.proto"}, descriptorNames(res.DescriptorSet))
-	})
-
-	t.Run("legacy_v0_config_is_rejected", func(t *testing.T) {
-		t.Parallel()
-		dir := t.TempDir()
-		writeTestFile(t, dir, "easyp.yaml", "lint:\n  use:\n    - MINIMAL\n")
-		writeTestFile(t, dir, "api.proto", "syntax = \"proto3\";\npackage api;\nmessage A {}\n")
-
-		_, err := Build(t.Context(), logger.NewNop(), nil, Request{WorkDir: dir})
-		require.ErrorIs(t, err, v1.ErrLegacyConfiguration)
-	})
-
-	t.Run("empty_directory_returns_err_empty_input_files", func(t *testing.T) {
-		t.Parallel()
-		dir := t.TempDir()
-		writeTestFile(t, dir, "protobuf.mod", "module github.com/acme/empty\n")
-
-		_, err := Build(t.Context(), logger.NewNop(), nil, Request{WorkDir: dir})
-		require.ErrorIs(t, err, core.ErrEmptyInputFiles)
-	})
-}
-
-func TestBuildImportsSourceInfoAndFilters(t *testing.T) {
-	t.Parallel()
-
+func writeShopFixture(t *testing.T) string {
+	t.Helper()
 	root := t.TempDir()
 	writeTestFile(t, root, "protobuf.mod", "module github.com/acme/shop\nroots proto\n")
 	writeTestFile(t, root, "proto/common/v1/money.proto", `syntax = "proto3";
@@ -156,10 +84,122 @@ message Order {
 package acme.users.v1;
 message User { string id = 1; }
 `)
+	return root
+}
+
+func TestBuildModuleDiscoveryAndPlainDir(t *testing.T) {
+	t.Parallel()
+
+	t.Run("upward_protobuf_mod_discovery_from_nested_dir", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		require.NoError(t, os.Mkdir(filepath.Join(root, ".git"), 0o755))
+		writeTestFile(t, root, "protobuf.mod", "module github.com/acme/contracts\nroots proto\n")
+		writeTestFile(t, root, "proto/acme/v1/user.proto", `syntax = "proto3";
+package acme.v1;
+import "google/protobuf/timestamp.proto";
+// User represents an account.
+message User {
+  string id = 1;
+  google.protobuf.Timestamp created_at = 2;
+}
+`)
+		nested := filepath.Join(root, "proto", "acme", "v1")
+		res, err := build.Build(t.Context(), logger.NewNop(), nil, build.Request{WorkDir: nested})
+		require.NoError(t, err)
+		assert.Equal(t, root, res.ModuleDir)
+		assert.Equal(t, "github.com/acme/contracts", res.ModuleName)
+		assert.Equal(t, []string{"acme/v1/user.proto"}, res.Targets)
+		assert.Equal(t, []string{"google/protobuf/timestamp.proto", "acme/v1/user.proto"}, descriptorNames(res.DescriptorSet))
+		assert.NotNil(t, res.DescriptorSet.GetFile()[1].GetSourceCodeInfo())
+	})
+
+	t.Run("explicit_dir_does_not_climb_to_parent_manifest", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		require.NoError(t, os.Mkdir(filepath.Join(root, ".git"), 0o755))
+		writeTestFile(t, root, "protobuf.mod", "module github.com/acme/root\nroots proto\n")
+		writeTestFile(t, root, "proto/root.proto", "syntax = \"proto3\";\npackage acme.root;\nmessage Root {}\n")
+		writeTestFile(t, root, "standalone/only.proto", "syntax = \"proto3\";\npackage standalone;\nmessage Only {}\n")
+
+		res, err := build.Build(t.Context(), logger.NewNop(), nil, build.Request{
+			WorkDir: root,
+			Dir:     "standalone",
+		})
+		require.NoError(t, err)
+		assert.Equal(t, filepath.Join(root, "standalone"), res.ModuleDir)
+		assert.Empty(t, res.ModuleName)
+		assert.Equal(t, []string{"only.proto"}, res.Targets)
+		assert.Equal(t, []string{"only.proto"}, descriptorNames(res.DescriptorSet))
+	})
+
+	t.Run("plain_directory_without_manifest_compiles", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		writeTestFile(t, dir, "api/echo.proto", "syntax = \"proto3\";\npackage api;\nmessage Echo { string msg = 1; }\n")
+
+		res, err := build.Build(t.Context(), logger.NewNop(), nil, build.Request{WorkDir: dir})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"api/echo.proto"}, res.Targets)
+		assert.Equal(t, []string{"api/echo.proto"}, descriptorNames(res.DescriptorSet))
+	})
+
+	t.Run("legacy_v0_config_is_rejected", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		writeTestFile(t, dir, "easyp.yaml", "lint:\n  use:\n    - MINIMAL\n")
+		writeTestFile(t, dir, "api.proto", "syntax = \"proto3\";\npackage api;\nmessage A {}\n")
+
+		_, err := build.Build(t.Context(), logger.NewNop(), nil, build.Request{WorkDir: dir})
+		require.ErrorIs(t, err, v1.ErrLegacyConfiguration)
+	})
+
+	t.Run("empty_directory_returns_err_empty_input_files", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		writeTestFile(t, dir, "protobuf.mod", "module github.com/acme/empty\n")
+
+		_, err := build.Build(t.Context(), logger.NewNop(), nil, build.Request{WorkDir: dir})
+		require.ErrorIs(t, err, core.ErrEmptyInputFiles)
+	})
+
+	t.Run("canceled_context", func(t *testing.T) {
+		t.Parallel()
+		dir := writeShopFixture(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		_, err := build.Build(ctx, logger.NewNop(), nil, build.Request{WorkDir: dir})
+		require.ErrorIs(t, err, context.Canceled)
+	})
+
+	t.Run("escaping_symlink_in_module_is_rejected", func(t *testing.T) {
+		t.Parallel()
+		if runtime.GOOS == "windows" {
+			t.Skip("symlink permissions vary on Windows")
+		}
+		parent := t.TempDir()
+		secret := writeTestFile(t, parent, "outside/secret.proto", "syntax = \"proto3\";\npackage secret;\nmessage Secret {}\n")
+
+		root := filepath.Join(parent, "mod")
+		writeTestFile(t, root, "protobuf.mod", "module github.com/acme/link\nroots proto\n")
+		protoDir := filepath.Join(root, "proto")
+		require.NoError(t, os.MkdirAll(protoDir, 0o755))
+		relTarget, err := filepath.Rel(protoDir, secret)
+		require.NoError(t, err)
+		require.NoError(t, os.Symlink(relTarget, filepath.Join(protoDir, "escape.proto")))
+
+		_, err = build.Build(t.Context(), logger.NewNop(), nil, build.Request{WorkDir: root})
+		require.ErrorIs(t, err, sourceview.ErrOutsideRoot)
+	})
+}
+
+func TestBuildImportsSourceInfoAndFilters(t *testing.T) {
+	t.Parallel()
 
 	tests := []struct {
 		name              string
-		req               Request
+		req               build.Request
 		wantTargets       []string
 		wantFiles         []string
 		wantSourceInfoNil bool
@@ -167,64 +207,64 @@ message User { string id = 1; }
 	}{
 		{
 			name:        "default_includes_all_files_and_imports",
-			req:         Request{WorkDir: root},
+			req:         build.Request{},
 			wantTargets: []string{"common/v1/money.proto", "orders/v1/order.proto", "users/v1/user.proto"},
 			wantFiles:   []string{"common/v1/money.proto", "google/protobuf/timestamp.proto", "orders/v1/order.proto", "users/v1/user.proto"},
 		},
 		{
 			name:        "exclude_imports_strips_wkt_and_unselected_imports",
-			req:         Request{WorkDir: root, Paths: []string{"proto/orders/v1"}, ExcludeImports: true},
+			req:         build.Request{Paths: []string{"proto/orders/v1"}, ExcludeImports: true},
 			wantTargets: []string{"orders/v1/order.proto"},
 			wantFiles:   []string{"orders/v1/order.proto"},
 		},
 		{
 			name:        "path_filter_includes_transitive_imports_by_default",
-			req:         Request{WorkDir: root, Paths: []string{"proto/orders/v1"}},
+			req:         build.Request{Paths: []string{"proto/orders/v1"}},
 			wantTargets: []string{"orders/v1/order.proto"},
 			wantFiles:   []string{"common/v1/money.proto", "google/protobuf/timestamp.proto", "orders/v1/order.proto"},
 		},
 		{
 			name:        "package_filter_selects_exact_package",
-			req:         Request{WorkDir: root, Packages: []string{"acme.users.v1"}},
+			req:         build.Request{Packages: []string{"acme.users.v1"}},
 			wantTargets: []string{"users/v1/user.proto"},
 			wantFiles:   []string{"users/v1/user.proto"},
 		},
 		{
 			name:        "path_and_package_intersection_succeeds",
-			req:         Request{WorkDir: root, Paths: []string{"proto"}, Packages: []string{"acme.orders.v1"}, ExcludeImports: true},
+			req:         build.Request{Paths: []string{"proto"}, Packages: []string{"acme.orders.v1"}, ExcludeImports: true},
 			wantTargets: []string{"orders/v1/order.proto"},
 			wantFiles:   []string{"orders/v1/order.proto"},
 		},
 		{
 			name:            "path_and_package_intersection_unmatched_path_fails",
-			req:             Request{WorkDir: root, Paths: []string{"proto/orders/v1", "proto/users/v1"}, Packages: []string{"acme.orders.v1"}, ExcludeImports: true},
+			req:             build.Request{Paths: []string{"proto/orders/v1", "proto/users/v1"}, Packages: []string{"acme.orders.v1"}, ExcludeImports: true},
 			wantErrContains: "--path did not match any module source files: proto/users/v1",
 		},
 		{
 			name:              "exclude_source_info_omits_locations",
-			req:               Request{WorkDir: root, Packages: []string{"acme.users.v1"}, ExcludeSourceInfo: true},
+			req:               build.Request{Packages: []string{"acme.users.v1"}, ExcludeSourceInfo: true},
 			wantTargets:       []string{"users/v1/user.proto"},
 			wantFiles:         []string{"users/v1/user.proto"},
 			wantSourceInfoNil: true,
 		},
 		{
 			name:            "unmatched_path_fails",
-			req:             Request{WorkDir: root, Paths: []string{"proto/missing"}},
+			req:             build.Request{Paths: []string{"proto/missing"}},
 			wantErrContains: "--path did not match any module source files: proto/missing",
 		},
 		{
 			name:            "unmatched_package_fails",
-			req:             Request{WorkDir: root, Packages: []string{"acme.unknown.v1"}},
+			req:             build.Request{Packages: []string{"acme.unknown.v1"}},
 			wantErrContains: "--package did not match any module source files: acme.unknown.v1",
 		},
 		{
 			name:            "invalid_path_selector_fails",
-			req:             Request{WorkDir: root, Paths: []string{"../escape"}},
+			req:             build.Request{Paths: []string{"../escape"}},
 			wantErrContains: "ValidatePathSelectors",
 		},
 		{
 			name:            "invalid_package_selector_fails",
-			req:             Request{WorkDir: root, Packages: []string{"bad package!"}},
+			req:             build.Request{Packages: []string{"bad package!"}},
 			wantErrContains: "ValidatePackageSelectors",
 		},
 	}
@@ -232,10 +272,12 @@ message User { string id = 1; }
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			res, err := Build(t.Context(), logger.NewNop(), nil, tt.req)
+			req := tt.req
+			req.WorkDir = writeShopFixture(t)
+
+			res, err := build.Build(t.Context(), logger.NewNop(), nil, req)
 			if tt.wantErrContains != "" {
-				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.wantErrContains)
+				require.ErrorContains(t, err, tt.wantErrContains)
 				return
 			}
 			require.NoError(t, err)
@@ -282,11 +324,11 @@ message App { shared.v1.ID id = 1; }
 			},
 		}
 
-		res, err := Build(t.Context(), logger.NewNop(), cache, Request{WorkDir: root, Frozen: true})
+		res, err := build.Build(t.Context(), logger.NewNop(), cache, build.Request{WorkDir: root, Frozen: true})
 		require.NoError(t, err)
 		assert.Equal(t, []string{"shared/v1/id.proto", "app/v1/app.proto"}, descriptorNames(res.DescriptorSet))
 
-		excluded, err := Build(t.Context(), logger.NewNop(), cache, Request{WorkDir: root, Frozen: true, ExcludeImports: true})
+		excluded, err := build.Build(t.Context(), logger.NewNop(), cache, build.Request{WorkDir: root, Frozen: true, ExcludeImports: true})
 		require.NoError(t, err)
 		assert.Equal(t, []string{"app/v1/app.proto"}, descriptorNames(excluded.DescriptorSet))
 	})
@@ -306,13 +348,12 @@ import "localdep/v1/item.proto";
 message Cart { repeated localdep.v1.Item items = 1; }
 `)
 
-		res, err := Build(t.Context(), logger.NewNop(), &fakeCache{}, Request{WorkDir: appDir})
+		res, err := build.Build(t.Context(), logger.NewNop(), &fakeCache{}, build.Request{WorkDir: appDir})
 		require.NoError(t, err)
 		assert.Equal(t, []string{"localdep/v1/item.proto", "app/v1/cart.proto"}, descriptorNames(res.DescriptorSet))
 
-		_, err = Build(t.Context(), logger.NewNop(), &fakeCache{}, Request{WorkDir: appDir, Frozen: true})
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "replace")
+		_, err = build.Build(t.Context(), logger.NewNop(), &fakeCache{}, build.Request{WorkDir: appDir, Frozen: true})
+		require.ErrorContains(t, err, "replace")
 	})
 
 	t.Run("frozen_rejects_missing_lock_and_plain_dir", func(t *testing.T) {
@@ -321,15 +362,13 @@ message Cart { repeated localdep.v1.Item items = 1; }
 		writeTestFile(t, modDir, "protobuf.mod", "module github.com/acme/nolock\n")
 		writeTestFile(t, modDir, "a.proto", "syntax = \"proto3\";\npackage a;\nmessage A {}\n")
 
-		_, err := Build(t.Context(), logger.NewNop(), nil, Request{WorkDir: modDir, Frozen: true})
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "protobuf.lock")
+		_, err := build.Build(t.Context(), logger.NewNop(), nil, build.Request{WorkDir: modDir, Frozen: true})
+		require.ErrorContains(t, err, "protobuf.lock")
 
 		plainDir := t.TempDir()
 		writeTestFile(t, plainDir, "a.proto", "syntax = \"proto3\";\npackage a;\nmessage A {}\n")
-		_, err = Build(t.Context(), logger.NewNop(), nil, Request{WorkDir: plainDir, Frozen: true})
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "protobuf.mod")
+		_, err = build.Build(t.Context(), logger.NewNop(), nil, build.Request{WorkDir: plainDir, Frozen: true})
+		require.ErrorContains(t, err, "protobuf.mod")
 	})
 
 	t.Run("import_collision_between_roots_fails", func(t *testing.T) {
@@ -339,9 +378,38 @@ message Cart { repeated localdep.v1.Item items = 1; }
 		writeTestFile(t, root, "a/same.proto", "syntax = \"proto3\";\npackage dup;\nmessage A {}\n")
 		writeTestFile(t, root, "b/same.proto", "syntax = \"proto3\";\npackage dup;\nmessage B {}\n")
 
-		_, err := Build(t.Context(), logger.NewNop(), nil, Request{WorkDir: root})
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "duplicate import path")
+		_, err := build.Build(t.Context(), logger.NewNop(), nil, build.Request{WorkDir: root})
+		require.ErrorContains(t, err, "duplicate import path")
+	})
+
+	t.Run("import_collision_detected_even_when_package_excludes_colliding_file", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		writeTestFile(t, root, "protobuf.mod", "module github.com/acme/dup\nroots a b\n")
+		writeTestFile(t, root, "a/keep.proto", "syntax = \"proto3\";\npackage keep;\nmessage Keep {}\n")
+		writeTestFile(t, root, "a/same.proto", "syntax = \"proto3\";\npackage dup;\nmessage A {}\n")
+		writeTestFile(t, root, "b/same.proto", "syntax = \"proto3\";\npackage dup;\nmessage B {}\n")
+
+		_, err := build.Build(t.Context(), logger.NewNop(), nil, build.Request{
+			WorkDir:  root,
+			Packages: []string{"keep"},
+		})
+		require.ErrorContains(t, err, "duplicate import path")
+	})
+
+	t.Run("import_collision_between_own_root_and_dependency_fails", func(t *testing.T) {
+		t.Parallel()
+		parent := t.TempDir()
+		depDir := filepath.Join(parent, "dep")
+		writeTestFile(t, depDir, "protobuf.mod", "module github.com/acme/dep\nroots proto\n")
+		writeTestFile(t, depDir, "proto/shared/v1/same.proto", "syntax = \"proto3\";\npackage shared.v1;\nmessage Dep {}\n")
+
+		appDir := filepath.Join(parent, "app")
+		writeTestFile(t, appDir, "protobuf.mod", "module github.com/acme/app\nroots proto\nrequire github.com/acme/dep\nreplace github.com/acme/dep => ../dep\n")
+		writeTestFile(t, appDir, "proto/shared/v1/same.proto", "syntax = \"proto3\";\npackage shared.v1;\nmessage Own {}\n")
+
+		_, err := build.Build(t.Context(), logger.NewNop(), &fakeCache{}, build.Request{WorkDir: appDir})
+		require.ErrorContains(t, err, "duplicate import path")
 	})
 
 	t.Run("compile_error_is_surfaced", func(t *testing.T) {
@@ -349,8 +417,7 @@ message Cart { repeated localdep.v1.Item items = 1; }
 		root := t.TempDir()
 		writeTestFile(t, root, "broken.proto", "syntax = \"proto3\";\npackage broken;\nmessage Broken { UnknownType x = 1; }\n")
 
-		_, err := Build(t.Context(), logger.NewNop(), nil, Request{WorkDir: root})
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "UnknownType")
+		_, err := build.Build(t.Context(), logger.NewNop(), nil, build.Request{WorkDir: root})
+		require.ErrorContains(t, err, "UnknownType")
 	})
 }

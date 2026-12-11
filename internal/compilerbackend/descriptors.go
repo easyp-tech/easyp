@@ -34,6 +34,21 @@ type DescriptorSet struct {
 	Types TypeResolver
 }
 
+// CompileWireBytes compiles the requested proto files and returns the raw
+// deterministic FileDescriptorSet wire bytes directly from the compiler without
+// decoding into Go descriptor structs or running a second link pass.
+// Set Request.ExcludeImports to omit transitive imports from the serialized set.
+func CompileWireBytes(ctx context.Context, req Request) ([]byte, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	result, err := compileEasyprotoc(ctx, req, !req.ExcludeImports)
+	if err != nil {
+		return nil, err
+	}
+	return result.WireBytes(), nil
+}
+
 // CompileDescriptorSet returns validated descriptor messages with dependencies
 // ordered before the files that import them. Set Request.ResolveExtensions to
 // also decode user-defined option extensions into typed Go fields.
@@ -84,7 +99,7 @@ func CompileDescriptorSet(ctx context.Context, req Request) (DescriptorSet, erro
 }
 
 func compileDescriptors(ctx context.Context, req Request) (*descriptorpb.FileDescriptorSet, TypeResolver, error) {
-	result, err := compileEasyprotoc(ctx, req)
+	result, err := compileEasyprotoc(ctx, req, true)
 	if err != nil {
 		return nil, nil, err
 	}

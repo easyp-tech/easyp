@@ -95,8 +95,7 @@ func TestBuildFlagValidation(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			app := newTestBuildApp(&stdout, &stderr)
 			err := app.RunContext(t.Context(), tt.args)
-			require.Error(t, err)
-			assert.Contains(t, err.Error(), tt.wantErrContains)
+			require.ErrorContains(t, err, tt.wantErrContains)
 			assert.Empty(t, stdout.Bytes())
 		})
 	}
@@ -171,6 +170,7 @@ message Order {
 	}))
 	var jsonFDS descriptorpb.FileDescriptorSet
 	require.NoError(t, protojson.Unmarshal(stdout.Bytes(), &jsonFDS))
+	assert.Equal(t, 1, bytes.Count(stdout.Bytes(), []byte("\n")))
 	require.Len(t, jsonFDS.GetFile(), 1)
 	assert.Equal(t, "orders/v1/order.proto", jsonFDS.GetFile()[0].GetName())
 	assert.Nil(t, jsonFDS.GetFile()[0].GetSourceCodeInfo())

@@ -24,7 +24,7 @@ const (
 	_ Format = iota
 	// FormatBinPB encodes a deterministic binary protobuf FileDescriptorSet.
 	FormatBinPB
-	// FormatJSON encodes a deterministic indented JSON FileDescriptorSet.
+	// FormatJSON encodes a deterministic compact JSON FileDescriptorSet.
 	FormatJSON
 	// FormatTxtPB encodes a human-readable textproto FileDescriptorSet.
 	FormatTxtPB
@@ -150,12 +150,13 @@ func Encode(ctx context.Context, res *Result, format Format, compression Compres
 		if marshalErr != nil {
 			return nil, fmt.Errorf("Marshal: %w", marshalErr)
 		}
-		var indented bytes.Buffer
-		if indentErr := json.Indent(&indented, raw, "", "  "); indentErr != nil {
-			return nil, fmt.Errorf("Indent: %w", indentErr)
+		var compact bytes.Buffer
+		compact.Grow(len(raw) + 1)
+		if compactErr := json.Compact(&compact, raw); compactErr != nil {
+			return nil, fmt.Errorf("Compact: %w", compactErr)
 		}
-		indented.WriteByte('\n')
-		encoded = indented.Bytes()
+		compact.WriteByte('\n')
+		encoded = compact.Bytes()
 	case FormatTxtPB:
 		encoded, err = (prototext.MarshalOptions{
 			Multiline: true,
