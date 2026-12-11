@@ -3,6 +3,7 @@ package v1
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -248,25 +249,25 @@ func TestValidateFileReportsSemanticIssues(t *testing.T) {
 			name:            "unsupported lock version",
 			filename:        LockFile,
 			contents:        "version: 2\nmodules: []\n",
-			expectedMessage: "unsupported protobuf.lock version 2",
+			expectedMessage: "got number, want string",
 		},
 		{
 			name:            "incomplete locked module",
 			filename:        LockFile,
 			contents:        "version: v1\nmodules:\n  - source: example.com/dep\n    version: v1.0.0\n",
-			expectedMessage: "incomplete lock entry",
+			expectedMessage: "required property \"commit\" is missing",
 		},
 		{
 			name:            "invalid content hash",
 			filename:        LockFile,
-			contents:        "version: v1\nmodules:\n  - source: example.com/dep\n    version: v1.0.0\n    commit: 0000000000000000000000000000000000000000\n    hash: h1:bad\n",
+			contents:        "version: v1\nmodules:\n  - source: example.com/dep\n    version: v1.0.0\n    commit: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    hash: h1:bad\n",
 			expectedMessage: "invalid content hash",
 		},
 		{
 			name:            "unknown lock field",
 			filename:        LockFile,
 			contents:        "version: v1\nmodules: []\nunknown: true\n",
-			expectedMessage: "field unknown not found",
+			expectedMessage: "additional property \"unknown\" is not allowed",
 		},
 		{
 			name:            "missing module identity",
@@ -299,6 +300,19 @@ func TestValidateFileReportsSemanticIssues(t *testing.T) {
 			issues, err := ValidateFile(path)
 
 			require.NoError(t, err)
+			if tt.filename == LockFile {
+				require.NotEmpty(t, issues)
+				var found bool
+				for _, issue := range issues {
+					assert.Equal(t, "yaml_validation", issue.Code)
+					assert.Equal(t, config.SeverityError, issue.Severity)
+					assert.Positive(t, issue.Line)
+					assert.Positive(t, issue.Column)
+					found = found || strings.Contains(issue.Message, tt.expectedMessage)
+				}
+				assert.True(t, found, "expected %q in %v", tt.expectedMessage, issues)
+				return
+			}
 			require.Len(t, issues, 1)
 			if tt.name == "invalid linter inheritance reference" || tt.name == "unpinned remote plugin" {
 				assert.Equal(t, "yaml_validation", issues[0].Code)

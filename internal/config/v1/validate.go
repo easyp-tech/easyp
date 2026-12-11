@@ -27,7 +27,7 @@ func ValidateFile(path string) ([]config.ValidationIssue, error) {
 			err = validateReplacementDirectories(filepath.Dir(path), module)
 		}
 	case LockFileKind:
-		_, err = ParseLock(bytes.NewReader(raw))
+		return ValidateLockYAML(raw), nil
 	default:
 		return validatePolicy(raw, name), nil
 	}

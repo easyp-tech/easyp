@@ -33,6 +33,7 @@ type schema struct {
 	MinLength            int                `json:"minLength,omitempty"`
 	MaxItems             *int               `json:"maxItems,omitempty"`
 	UniqueItems          bool               `json:"uniqueItems,omitempty"`
+	LockSemantics        bool               `json:"x-easyp-lock-semantics,omitempty"`
 }
 
 // policyExtendsPattern accepts a local ./ or ../ policy path, an exact declared
@@ -191,49 +192,10 @@ func documents() map[string]*schema {
 		}
 	}
 
-	lock := fromType(reflect.TypeFor[Lock]())
-	lock.Required = []string{"version"}
-	lock.Properties["version"] = &schema{Type: "string", Const: "v1"}
-	entry := lock.Properties["modules"].Items
-	entry.Required = []string{"source", "version", "commit", "hash"}
-	entry.Properties["source"].MinLength = 1
-	entry.Properties["version"].Pattern = `^(v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?|[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$`
-	entry.Properties["commit"].Pattern = `^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$`
-	entry.Properties["hash"].Pattern = `^h1:[A-Za-z0-9+/]{43}=$`
-	entry.Properties["roots"].Items.Pattern = PathSelectorPattern
-	entry.Properties["roots"].UniqueItems = true
-	entry.Properties["roots"].Description = "Canonical portable directories relative to the pinned repository, used when source metadata does not declare roots. A single dot selects the repository root. Frozen commands replay the recorded roots; authoritative native, Buf, or EasyP roots cannot be overridden."
-	entry.Properties["bsr"].Description = "BSR requests and their pinned Git targets, recorded on the requiring Git module. Frozen commands replay these bindings without consulting a resolver. compatibility_snapshot does not guarantee BSR revision equivalence or verify the BSR digest; unresolved records an unmapped BSR dependency skipped during resolution (imports from it must remain unused or be provided by an explicit Git module)."
-	binding := entry.Properties["bsr"].Items
-	binding.Required = []string{"dependency", "resolution"}
-	binding.Properties["resolution"].Enum = []string{BSRCompatibilitySnapshot, BSRExactRevision, BSRUnresolved}
-	binding.AllOf = []*schema{
-		{
-			If:   &schema{Required: []string{"resolution"}, Properties: map[string]*schema{"resolution": {Const: BSRUnresolved}}},
-			Then: &schema{Not: &schema{Required: []string{"git"}}},
-		},
-		{
-			If:   &schema{Required: []string{"resolution"}, Properties: map[string]*schema{"resolution": {Enum: []string{BSRCompatibilitySnapshot, BSRExactRevision}}}},
-			Then: &schema{Required: []string{"git"}},
-		},
-	}
-	dependency := binding.Properties["dependency"]
-	dependency.Required = []string{"module", "config"}
-	dependency.Properties["module"].Pattern = bsrModulePattern
-	dependency.Properties["reference"].Pattern = `^[^:\s]*$`
-	dependency.Properties["commit"].Pattern = `^[0-9a-fA-F]{32}$`
-	dependency.Properties["digest"].Pattern = bsrDigestPattern
-	dependency.Properties["config"].MinLength = 1
-	dependency.Properties["config"].Description = "Declaring buf.yaml path relative to the verified Git checkout."
-	git := binding.Properties["git"]
-	git.Required = []string{"module", "version"}
-	git.Properties["module"].MinLength = 1
-	git.Properties["version"].Pattern = entry.Properties["version"].Pattern
-
 	return map[string]*schema{
 		"easyp":         document("https://easyp.tech/schemas/easyp-v1.schema.json", "easyp.yaml v1", policy),
 		"easyp.gen":     document("https://easyp.tech/schemas/easyp.gen-v1.schema.json", "easyp.gen.yaml v1", generate),
-		"protobuf.lock": document("https://easyp.tech/schemas/protobuf.lock-v1.schema.json", "protobuf.lock v1", lock),
+		"protobuf.lock": lockDocument(),
 	}
 }
 

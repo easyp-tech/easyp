@@ -3,7 +3,7 @@ module github.com/easyp-tech/easyp
 go 1.26.6
 
 require (
-	github.com/Yakwilik/go-yamlvalidator v0.3.1
+	github.com/Yakwilik/go-yamlvalidator v1.1.0
 	github.com/a8m/envsubst v1.4.3
 	github.com/charmbracelet/x/term v0.2.1
 	github.com/easyp-tech/easyprotoc v0.3.0
