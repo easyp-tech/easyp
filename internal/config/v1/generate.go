@@ -124,7 +124,7 @@ func ParseGenerate(r io.Reader) (Generate, error) {
 			return Generate{}, fmt.Errorf("plugins[%d]: %w", i, err)
 		}
 	}
-	if err := yamlValidationError(GenerateFile, validateExpandedV1YAML(raw, generateSchema)); err != nil {
+	if err := yamlValidationError(GenerateFile, validateLiteralYAML(raw, generateSchema, nil)); err != nil {
 		return Generate{}, err
 	}
 	return result, nil

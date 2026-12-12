@@ -30,8 +30,8 @@ func TestParseLockRequiresStringV1Version(t *testing.T) {
 		"version: v2\nmodules: []\n",
 		"modules: []\n",
 	} {
-		if _, err := ParseLock(strings.NewReader(raw)); err == nil || !strings.Contains(err.Error(), "unsupported protobuf.lock version") {
-			t.Fatalf("ParseLock(%q) = %v, want unsupported protobuf.lock version", raw, err)
+		if _, err := ParseLock(strings.NewReader(raw)); err == nil || !strings.Contains(err.Error(), "path: version") {
+			t.Fatalf("ParseLock(%q) = %v, want version schema diagnostic", raw, err)
 		}
 	}
 }

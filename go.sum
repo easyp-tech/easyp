@@ -5,8 +5,8 @@ github.com/Microsoft/go-winio v0.6.2 h1:F2VQgta7ecxGYO8k3ZZz3RS8fVIXVxONVUPlNERo
 github.com/Microsoft/go-winio v0.6.2/go.mod h1:yd8OoFMLzJbo9gZq8j5qaps8bJ9aShtEA8Ipt1oGCvU=
 github.com/ProtonMail/go-crypto v1.3.0 h1:ILq8+Sf5If5DCpHQp4PbZdS1J7HDFRXz/+xKBiRGFrw=
 github.com/ProtonMail/go-crypto v1.3.0/go.mod h1:9whxjD8Rbs29b4XWbB8irEcE8KHMqaR2e7GWU1R+/PE=
-github.com/Yakwilik/go-yamlvalidator v0.3.1 h1:LJJ0Fz3oMIh3/pLkyH9naXhuci9jzSiYzjj+E9Bm8/4=
-github.com/Yakwilik/go-yamlvalidator v0.3.1/go.mod h1:glqKfQ9255T6q3xWDNNq0VFaThdP6yc7vnKPF9Z43Ig=
+github.com/Yakwilik/go-yamlvalidator v1.1.0 h1:dXU5cc8G3YYRONlHNo9fxF2Y5CtXW8ypSUxN3TnqE6E=
+github.com/Yakwilik/go-yamlvalidator v1.1.0/go.mod h1:qXJM/j1ApzJq/7CX3nMv8YCF31nEWm97JbyHyx31Ah8=
 github.com/a8m/envsubst v1.4.3 h1:kDF7paGK8QACWYaQo6KtyYBozY2jhQrTuNNuUxQkhJY=
 github.com/a8m/envsubst v1.4.3/go.mod h1:4jjHWQlZoaXPoLQUb7H2qT4iLkZDdmEQiOUogdUmqVU=
 github.com/anmitsu/go-shlex v0.0.0-20200514113438-38f4b401e2be h1:9AeTilPcZAjCFIImctFaOjnTIavg87rW78vTPkQqLI8=

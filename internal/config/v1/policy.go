@@ -88,7 +88,7 @@ func parsePolicyBytes(raw []byte) (Policy, error) {
 	if err := result.validateSemantics(); err != nil {
 		return Policy{}, err
 	}
-	if err := yamlValidationError(PolicyFile, validateExpandedV1YAML(raw, policySchema)); err != nil {
+	if err := yamlValidationError(PolicyFile, validateLiteralYAML(raw, policySchema, nil)); err != nil {
 		return Policy{}, err
 	}
 	return result, nil

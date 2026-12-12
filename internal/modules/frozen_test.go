@@ -26,7 +26,7 @@ func TestEnsureFrozenSourcesPreflight(t *testing.T) {
 		{name: "missing_manifest", lock: "version: v1\nmodules: []\n", wantErr: "protobuf.mod"},
 		{name: "legacy_manifest", manifest: "direct (\nexample.com/a v1.0.0\n)\n", lock: "version: v1\nmodules: []\n", wantErr: "legacy"},
 		{name: "missing_empty_lock", manifest: "module example.com/app\n", wantErr: "run easyp mod tidy without --frozen"},
-		{name: "malformed_empty_lock", manifest: "module example.com/app\n", lock: "version: 99\n", wantErr: "unsupported protobuf.lock"},
+		{name: "malformed_empty_lock", manifest: "module example.com/app\n", lock: "version: 99\n", wantErr: "path: version"},
 		{name: "empty_lock", manifest: "module example.com/app\n", lock: "version: v1\nmodules: []\n"},
 		{name: "unreachable_replace_before_lock", manifest: "module example.com/app\nreplace example.com/unused => ./missing\n", lock: "invalid yaml: [", wantErr: "replace"},
 		{name: "required_replace_before_cache", manifest: "module example.com/app\nrequire example.com/a v1.0.0\nreplace example.com/a => ./missing\n", lock: "version: v1\nmodules: []\n", wantErr: "replace"},

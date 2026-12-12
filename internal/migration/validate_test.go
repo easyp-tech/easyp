@@ -71,15 +71,15 @@ func TestBuildNativeLockRejectsInvalidDocuments(t *testing.T) {
 		lock    string
 		wantErr string
 	}{
-		{name: "unknown_lock_field", lock: valid + "unsupported: true\n", wantErr: "field unsupported not found"},
-		{name: "unknown_module_field", lock: strings.Replace(valid, "    bsr:", "    unsupported: true\n    bsr:", 1), wantErr: "field unsupported not found"},
-		{name: "unknown_binding_field", lock: strings.Replace(valid, "        resolution:", "        unsupported: true\n        resolution:", 1), wantErr: "field unsupported not found"},
-		{name: "unknown_dependency_field", lock: strings.Replace(valid, "          config:", "          unsupported: true\n          config:", 1), wantErr: "field unsupported not found"},
-		{name: "unknown_git_field", lock: strings.Replace(valid, "        git: {module:", "        git: {unsupported: true, module:", 1), wantErr: "field unsupported not found"},
+		{name: "unknown_lock_field", lock: valid + "unsupported: true\n", wantErr: "additional property \"unsupported\" is not allowed"},
+		{name: "unknown_module_field", lock: strings.Replace(valid, "    bsr:", "    unsupported: true\n    bsr:", 1), wantErr: "additional property \"unsupported\" is not allowed"},
+		{name: "unknown_binding_field", lock: strings.Replace(valid, "        resolution:", "        unsupported: true\n        resolution:", 1), wantErr: "additional property \"unsupported\" is not allowed"},
+		{name: "unknown_dependency_field", lock: strings.Replace(valid, "          config:", "          unsupported: true\n          config:", 1), wantErr: "additional property \"unsupported\" is not allowed"},
+		{name: "unknown_git_field", lock: strings.Replace(valid, "        git: {module:", "        git: {unsupported: true, module:", 1), wantErr: "additional property \"unsupported\" is not allowed"},
 		{name: "malformed_yaml", lock: "version: v1\nmodules: [\n", wantErr: "did not find expected node content"},
-		{name: "multiple_documents", lock: valid + "---\nversion: v1\nmodules: []\n", wantErr: "must contain one YAML document"},
+		{name: "multiple_documents", lock: valid + "---\nversion: v1\nmodules: []\n", wantErr: "too many documents"},
 		{name: "malformed_trailing_document", lock: valid + "---\nmodules: [\n", wantErr: "did not find expected node content"},
-		{name: "invalid_lock_version", lock: strings.Replace(valid, "version: v1", "version: v2", 1), wantErr: "unsupported protobuf.lock version"},
+		{name: "invalid_lock_version", lock: strings.Replace(valid, "version: v1", "version: v2", 1), wantErr: "value must be 'v1'"},
 		{name: "invalid_commit", lock: strings.Replace(valid, testCommit, "invalid-commit", 1), wantErr: "invalid commit"},
 		{name: "invalid_hash", lock: strings.Replace(valid, testHash, "h1:invalid", 1), wantErr: "invalid content hash"},
 		{name: "unpinned_binding", lock: strings.Replace(valid, "git: {module: github.com/googleapis/googleapis, version: v1.0.0}", "git: {module: github.com/googleapis/googleapis}", 1), wantErr: "unpinned BSR Git target"},

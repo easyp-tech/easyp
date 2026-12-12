@@ -31,12 +31,14 @@ func ValidateGenerateYAML(raw []byte) []config.ValidationIssue {
 	return validateV1YAML(raw, generateSchema)
 }
 
-func compileSchema(name string) (*yamlvalidator.FieldSchema, error) {
+func compileSchema(name string, keywords ...yamlvalidator.JSONSchemaKeyword) (*yamlvalidator.FieldSchema, error) {
 	raw, err := SchemaJSON(name)
 	if err != nil {
 		return nil, fmt.Errorf("SchemaJSON: %w", err)
 	}
-	schema, err := yamlvalidator.CompileJSONSchema(raw)
+	schema, err := yamlvalidator.CompileJSONSchemaWithOptions(raw, yamlvalidator.JSONSchemaCompileOptions{
+		Keywords: keywords,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("CompileJSONSchema: %w", err)
 	}
@@ -48,23 +50,31 @@ func validateV1YAML(raw []byte, loadSchema func() (*yamlvalidator.FieldSchema, e
 	if err != nil {
 		return []config.ValidationIssue{{Code: "v1_validation", Message: err.Error(), Severity: config.SeverityError}}
 	}
-	return validateExpandedV1YAML(expanded, loadSchema)
+	return validateLiteralYAML(expanded, loadSchema, nil)
 }
 
-// validateExpandedV1YAML also serves parsing, which has already substituted the
-// environment. Expanding again here would interpret escaped $$ expressions.
-func validateExpandedV1YAML(expanded []byte, loadSchema func() (*yamlvalidator.FieldSchema, error)) []config.ValidationIssue {
+// validateLiteralYAML validates a single document without environment
+// substitution. A format can refine its own diagnostics before conversion.
+func validateLiteralYAML(raw []byte, loadSchema func() (*yamlvalidator.FieldSchema, error), filter func([]yamlvalidator.ValidationError) []yamlvalidator.ValidationError) []config.ValidationIssue {
 	schema, err := loadSchema()
 	if err != nil {
 		return []config.ValidationIssue{{Code: "v1_validation", Message: err.Error(), Severity: config.SeverityError}}
 	}
-	result := yamlvalidator.NewValidator(schema).ValidateWithOptions(expanded, yamlvalidator.ValidationContext{
-		StrictKeys:  true,
-		StrictTypes: true,
+	result := yamlvalidator.NewValidator(schema).ValidateWithOptions(raw, yamlvalidator.ValidationContext{
+		StrictKeys:   true,
+		StrictTypes:  true,
+		MaxDocuments: 1,
 	})
 	result.SortByPosition()
 	allIssues := result.Collector.All()
-	values := scalarValuesByPosition(expanded)
+	if filter != nil {
+		allIssues = filter(allIssues)
+	}
+	return yamlValidationIssues(raw, allIssues)
+}
+
+func yamlValidationIssues(raw []byte, allIssues []yamlvalidator.ValidationError) []config.ValidationIssue {
+	var values map[[2]int]string
 	compositePaths := make(map[string]string)
 	for _, issue := range allIssues {
 		if issue.Code == "oneOf" || issue.Code == "anyOf" {
@@ -111,6 +121,9 @@ func validateExpandedV1YAML(expanded []byte, loadSchema func() (*yamlvalidator.F
 		}
 		message := issue.Message
 		if issue.Code == "enum" && isLintRuleValuePath(issue.Path) {
+			if values == nil {
+				values = scalarValuesByPosition(raw)
+			}
 			if value, ok := values[[2]int{issue.Line, issue.Column}]; ok {
 				if err := rules.ValidateV1Names([]string{value}); err != nil {
 					message = err.Error()
