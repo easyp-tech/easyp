@@ -15,6 +15,7 @@ EasyP v1 separates CLI composition, module operations, generation preparation, a
 | <code>internal/migration</code> | Preview plans, legacy conversion, integrity verification gates, backups and rollback | V1 models, module resolution, explicit migration repository, filesystem |
 | <code>internal/workspace</code> | Repository boundary and ancestor/module/config discovery | Filesystem |
 | <code>internal/schemagen</code> | Write versioned JSON Schemas for YAML configs and latest aliases | V1 schema builder, filesystem |
+| <code>internal/build</code> | Producer-level module compilation, path/package filtering, deterministic <code>FileDescriptorSet</code> encoding (<code>binpb</code>/<code>json</code>/<code>txtpb</code>, <code>gzip</code>) and atomic output | V1 models, module source operations, compilerbackend, core marshaler, sourceview, filesystem, logger |
 | <code>internal/generation</code> | Discover generator configs, inherit options, select modules, translate to engine options, run generation | V1 models, module source operations, core, logger |
 | <code>internal/core</code> | Proto parsing/compilation, managed descriptors, plugin execution, lint and breaking engines | Explicit roots/options, rules, plugin executors and Git tree walker; compiler packages (<code>protoc</code>, <code>protoc/syntax</code>, <code>parser</code>) from the pinned <code>github.com/easyp-tech/easyprotoc</code> module |
 | <code>internal/fs/fs</code> | Directory walking, exclusive regular-file copy, temporary-file replacement | OS filesystem |

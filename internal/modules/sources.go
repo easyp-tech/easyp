@@ -117,7 +117,7 @@ func (root SourceRoot) walk(selected func(string) bool, namesOnly bool, targetAl
 			return nil
 		}
 		if resolved.Info.IsDir() {
-			if path_helpers.ShouldSkipV1SourceDir(filepath.Join(physicalBoundary, filepath.FromSlash(physicalRoot.Path)), physical) {
+			if (len(resolved.Links) > 0 || len(physicalRoot.Links) > 0) && path_helpers.ShouldSkipV1SourceDir(filepath.Join(physicalBoundary, filepath.FromSlash(physicalRoot.Path)), physical) {
 				return fs.SkipDir
 			}
 			return nil

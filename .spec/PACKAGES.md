@@ -7,7 +7,8 @@
 |---------|------------|----------------|
 | <code>cmd/easyp</code> | <code>main.go</code> | Registered CLI commands, logger and global flags |
 | <code>cmd/easyp-mcp</code> | <code>main.go</code> | Separate MCP server entry point |
-| <code>internal/api</code> | <code>get_v1.go</code>, <code>mod_v1*.go</code>, <code>generate.go</code> | Parse command inputs and call module/generation operations |
+| <code>internal/api</code> | <code>build.go</code>, <code>get_v1.go</code>, <code>mod_v1*.go</code>, <code>generate.go</code> | Parse command inputs and call build/module/generation operations |
+| <code>internal/build</code> | <code>build.go</code>, <code>format.go</code>, <code>output.go</code> | Producer module compilation, path/package selection, deterministic <code>FileDescriptorSet</code> encoding and preflighted atomic output |
 | <code>internal/api</code> | <code>lint_v1.go</code>, <code>breaking_v1.go</code>, <code>policy_v1.go</code>, <code>policy_imports.go</code>, <code>runtime.go</code> | Policy selection, import-root preparation, lint/breaking engine composition and output |
 | <code>internal/api</code> | <code>validate.go</code>, <code>schema_gen.go</code>, <code>ls_files_v1.go</code>, <code>init_v1.go</code> | Validation presentation, schema generation, file listing and project initialization |
 | <code>internal/api</code> | <code>migrate.go</code>, <code>migrate_interactive.go</code>, <code>migrate_prompt.go</code> | Flag-only migration and terminal wizard, preview and authorization prompts |

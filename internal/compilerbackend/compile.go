@@ -31,6 +31,10 @@ type Request struct {
 	StandardImports bool
 	SourceInfo      bool
 	MaxParallelism  int
+	// ExcludeImports omits transitive imports from CompileWireBytes output.
+	// Compile and CompileDescriptorSet always include transitive imports so
+	// callers receive a complete linked descriptor closure.
+	ExcludeImports bool
 	// ResolveExtensions decodes custom option extensions into typed dynamicpb
 	// fields during CompileDescriptorSet. Leaving it false preserves custom
 	// option wire bytes verbatim in unknown fields without a second unmarshal.
@@ -48,7 +52,7 @@ type Result struct {
 // Compile compiles the requested proto files and returns linked descriptors
 // alongside their descriptor protos.
 func Compile(ctx context.Context, req Request) (*Result, error) {
-	compiled, err := compileEasyprotoc(ctx, req)
+	compiled, err := compileEasyprotoc(ctx, req, true)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +82,7 @@ func Compile(ctx context.Context, req Request) (*Result, error) {
 	return &Result{Files: files, Protos: protos}, nil
 }
 
-func compileEasyprotoc(ctx context.Context, req Request) (*protoc.Result, error) {
+func compileEasyprotoc(ctx context.Context, req Request, includeImports bool) (*protoc.Result, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -104,7 +108,7 @@ func compileEasyprotoc(ctx context.Context, req Request) (*protoc.Result, error)
 			open:        open,
 		}),
 		protoc.WithStandardImports(req.StandardImports),
-		protoc.WithIncludeImports(true),
+		protoc.WithIncludeImports(includeImports),
 		protoc.WithIncludeSourceInfo(req.SourceInfo),
 		protoc.WithErrorHandler(func(diag protoc.Diagnostic) {
 			if diag.IsWarn {

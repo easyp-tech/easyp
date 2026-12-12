@@ -80,6 +80,31 @@ func TestMutableWalkObservesSourceChanges(t *testing.T) {
 	assert.Equal(t, []string{".", "directory", "directory/second.proto"}, second)
 }
 
+func TestMutableWalkUsesLinearLstatsForDeepTrees(t *testing.T) {
+	t.Parallel()
+	for _, depth := range []int{1, 8, 24} {
+		t.Run(fmt.Sprintf("depth_%d", depth), func(t *testing.T) {
+			t.Parallel()
+			backend := &countedWalkFS{MapFS: make(fstest.MapFS)}
+			prefix := strings.Repeat("nested/", depth)
+			const count = 100
+			for index := range count {
+				backend.MapFS[fmt.Sprintf("%sfile-%d.proto", prefix, index)] = &fstest.MapFile{Data: []byte("contract")}
+			}
+			visited := 0
+			err := New(backend).Walk(t.Context(), ".", func(_ string, _ Resolution, err error) error {
+				visited++
+				return err
+			})
+			require.NoError(t, err)
+			assert.Equal(t, count+depth+1, visited)
+			// Root resolve (1) + one live Lstat per non-symlink descendant (count + depth),
+			// avoiding O(N * depth) re-resolution from root.
+			assert.Equal(t, 1+count+depth, backend.lstats)
+		})
+	}
+}
+
 func TestImmutableWalkRejectsUnsupportedEntries(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

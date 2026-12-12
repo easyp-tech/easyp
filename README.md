@@ -91,6 +91,9 @@ easyp init --module github.com/acme/my-proto-project
 mkdir api
 # ... add your .proto files to api/ ...
 
+# Compile and verify proto files (or export a FileDescriptorSet with -o api.pb)
+easyp build
+
 # Download dependencies and generate code
 easyp mod tidy
 easyp mod download
@@ -118,6 +121,7 @@ For comprehensive usage information, consult EasyP's [documentation](https://eas
 * [`easyp breaking`](https://easyp.tech/docs/cli/breaking-changes) - Breaking change detection
 * [`easyp mod`](https://easyp.tech/docs/cli/package-manager) - Package management
 * [`easyp generate`](https://easyp.tech/docs/cli/generator) - Code generation
+* `easyp build` - Compile proto modules and optionally export a deterministic `FileDescriptorSet` (`binpb`, `json`, `txtpb`, optional `gzip`, or stdout `-`) without requiring `easyp.gen.yaml`
 * `easyp validate-config` - Validate `easyp.yaml`, `easyp.gen.yaml`, `protobuf.mod`, and `protobuf.lock` (JSON or text output)
 * Global flag: `--format, -f` / env `EASYP_FORMAT` (`text` or `json`) for commands that support formatted output
 

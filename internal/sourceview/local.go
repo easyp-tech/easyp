@@ -114,15 +114,21 @@ func ReadLocal(ctx context.Context, rootPath, logical string) (_ []byte, resultE
 }
 
 // WalkLocal walks a bounded local tree while preserving logical source names.
+// It uses a bounded directory-handle cache so nested lookups avoid repeated
+// ancestor traversal without exhausting file descriptors.
 func WalkLocal(ctx context.Context, rootPath, logical string, visit WalkFunc) (resultErr error) {
-	root, view, err := localView(rootPath)
+	tree, view, err := localTreeView(rootPath, nil)
 	if err != nil {
-		return fmt.Errorf("localView: %w", err)
+		return fmt.Errorf("localTreeView: %w", err)
 	}
-	defer func() { resultErr = errors.Join(resultErr, root.Close()) }()
+	defer func() {
+		closeErr := tree.Close()
+		drainErr := errors.Join(tree.cache.drainCloseErrs()...)
+		resultErr = errors.Join(resultErr, closeErr, drainErr)
+	}()
 	return view.Walk(ctx, filepath.ToSlash(logical), func(name string, resolved Resolution, err error) error {
 		if err == nil {
-			err = CheckLocalResolution(root, resolved)
+			err = checkLocalResolution(tree.Lstat, resolved)
 		}
 		return visit(name, resolved, err)
 	})
