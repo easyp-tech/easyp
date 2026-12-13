@@ -24,6 +24,14 @@ func TestMigrationBufRootsAcceptsSourceFilters(t *testing.T) {
 	}
 }
 
+func TestMigrationEasyPRootsIgnoresVersion(t *testing.T) {
+	t.Parallel()
+	raw := []byte("version: v1alpha\nname: \"\"\ngenerate:\n  inputs:\n    - directory:\n        path: proto\n        root: proto\n")
+	roots, err := parseMigrationLegacyRoots("easyp.yaml", raw)
+	require.NoError(t, err)
+	require.Equal(t, []string{"proto"}, roots)
+}
+
 func TestFetchMigrationPreservesBufExcludesArchiveHash(t *testing.T) {
 	t.Parallel()
 	config := "version: v2\nmodules: [{path: proto/public}, {path: proto/testing, excludes: [proto/testing/tests]}]\n"

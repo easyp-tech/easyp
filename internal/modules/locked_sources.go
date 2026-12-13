@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/mod/semver"
 
@@ -26,7 +27,7 @@ func EnsureLockedSources(ctx context.Context, moduleDir string, module v1.Module
 	if err != nil {
 		return nil, fmt.Errorf("read protobuf.lock for module %s; run easyp mod tidy: %w", module.Name, err)
 	}
-	if err := ValidateRequirements(remoteRequires, lock); err != nil {
+	if err := validateLockedRequirements(ctx, remoteRequires, lock, repository); err != nil {
 		return nil, err
 	}
 	replaced := replacedModules(module)
@@ -39,7 +40,7 @@ func EnsureLockedSources(ctx context.Context, moduleDir string, module v1.Module
 	if err := repository.Install(ctx, remoteLock); err != nil {
 		return nil, err
 	}
-	return cachedSources(lock, replaced, repository)
+	return cachedSources(ctx, lock, replaced, repository)
 }
 
 // RemoteRequirements excludes requirements supplied by local replacements.
@@ -86,10 +87,10 @@ func ReadLock(path string) (v1.Lock, error) {
 // CachedSources reads installed module roots and validates their transitive requirements.
 // It does not install or verify cached contents; call Install first.
 func CachedSources(lock v1.Lock, repository Cache) (SourceRoots, error) {
-	return cachedSources(lock, nil, repository)
+	return cachedSources(context.Background(), lock, nil, repository)
 }
 
-func cachedSources(lock v1.Lock, replaced map[string]bool, repository Cache) (SourceRoots, error) {
+func cachedSources(ctx context.Context, lock v1.Lock, replaced map[string]bool, repository Cache) (SourceRoots, error) {
 	var roots SourceRoots
 	for _, entry := range lock.Modules {
 		if replaced[entry.Source] {
@@ -99,7 +100,7 @@ func cachedSources(lock v1.Lock, replaced map[string]bool, repository Cache) (So
 		if err != nil {
 			return nil, fmt.Errorf("cached %s: %w", entry.Source, err)
 		}
-		if err := ValidateRequirements(unreplacedRequirements(dependency.Requires, replaced), lock); err != nil {
+		if err := validateLockedRequirements(ctx, unreplacedRequirements(dependency.Requires, replaced), lock, repository); err != nil {
 			return nil, fmt.Errorf("dependency %s: %w", dependency.Name, err)
 		}
 		dependencyRoots, err := cachedModuleSources(installDir, dependency, entry, repository)
@@ -111,8 +112,32 @@ func cachedSources(lock v1.Lock, replaced map[string]bool, repository Cache) (So
 	return roots, nil
 }
 
+// CommitClock reports the UTC committer date of one full commit.
+type CommitClock interface {
+	CommitTime(context.Context, string, string) (time.Time, error)
+}
+
 // ValidateRequirements checks that the lock satisfies every requested version or commit.
 func ValidateRequirements(requirements []v1.Requirement, lock v1.Lock) error {
+	return validateRequirements(context.Background(), requirements, lock, nil)
+}
+
+// ValidateRequirementsWithClock accepts an untagged lock commit whose committer
+// date is not earlier than an untagged requirement commit.
+func ValidateRequirementsWithClock(ctx context.Context, requirements []v1.Requirement, lock v1.Lock, clock CommitClock) error {
+	return validateRequirements(ctx, requirements, lock, clock)
+}
+
+func validateLockedRequirements(ctx context.Context, requirements []v1.Requirement, lock v1.Lock, repository any) error {
+	return validateRequirements(ctx, requirements, lock, commitClock(repository))
+}
+
+func commitClock(repository any) CommitClock {
+	clock, _ := repository.(CommitClock)
+	return clock
+}
+
+func validateRequirements(ctx context.Context, requirements []v1.Requirement, lock v1.Lock, clock CommitClock) error {
 	locked := make(map[string]v1.LockedModule, len(lock.Modules))
 	for _, entry := range lock.Modules {
 		if err := v1.ValidateModuleVersion(entry.Source, entry.Version); err != nil {
@@ -128,11 +153,64 @@ func ValidateRequirements(requirements []v1.Requirement, lock v1.Lock) error {
 			return fmt.Errorf("ValidateModuleVersion: %w", err)
 		}
 		entry, ok := locked[requirement.Module]
-		if !ok || !v1RequirementSatisfied(requirement.Version, entry) {
+		if !ok {
+			return fmt.Errorf("protobuf.lock does not satisfy %s %s; run easyp mod tidy", requirement.Module, requirement.Version)
+		}
+		satisfied, err := requirementSatisfied(ctx, requirement.Version, entry, clock)
+		if err != nil {
+			return fmt.Errorf("requirementSatisfied: %w", err)
+		}
+		if !satisfied {
 			return fmt.Errorf("protobuf.lock does not satisfy %s %s; run easyp mod tidy", requirement.Module, requirement.Version)
 		}
 	}
 	return nil
+}
+
+func requirementSatisfied(ctx context.Context, required string, entry v1.LockedModule, clock CommitClock) (bool, error) {
+	version := required
+	commit := ""
+	if v1.IsCommitRef(required) {
+		commit = strings.ToLower(required)
+		version = commit
+	}
+	// Migration keeps a legacy pseudo-version visible until its metadata is
+	// rewritten. Dated resolution accepts the commit embedded in that form.
+	if clock != nil {
+		classified, pin, err := classifyRequirementVersion(required)
+		if err != nil {
+			return false, err
+		}
+		version, commit = classified, pin
+	}
+	if v1RequirementSatisfied(version, entry) {
+		return true, nil
+	}
+	if commit == "" || !v1.IsCommitRef(entry.Commit) || !v1.IsCommitRef(entry.Version) {
+		return false, nil
+	}
+	return newerCommitSatisfies(ctx, clock, entry.Source, entry.Commit, commit)
+}
+
+func newerCommitSatisfies(ctx context.Context, clock CommitClock, source, locked, required string) (bool, error) {
+	if strings.EqualFold(locked, required) {
+		return true, nil
+	}
+	if clock == nil {
+		return false, nil
+	}
+	lockedTime, err := clock.CommitTime(ctx, source, locked)
+	if err != nil {
+		return false, fmt.Errorf("CommitTime: %w", err)
+	}
+	requiredTime, err := clock.CommitTime(ctx, source, required)
+	if err != nil {
+		return false, fmt.Errorf("CommitTime: %w", err)
+	}
+	if lockedTime.IsZero() || requiredTime.IsZero() {
+		return false, fmt.Errorf("module %s commit has no committer date", source)
+	}
+	return !lockedTime.Before(requiredTime), nil
 }
 
 func v1RequirementSatisfied(required string, entry v1.LockedModule) bool {

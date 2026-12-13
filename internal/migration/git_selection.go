@@ -14,7 +14,8 @@ import (
 )
 
 // RootsRepository supplies verified legacy paths and pinned proto bytes for an
-// explicit Git selection. Non-nil empty roots retain authoritative/intrinsic roots.
+// explicit Git selection. A non-nil empty root list keeps producer metadata or
+// the historical default "."; it does not infer a new import namespace.
 type RootsRepository interface {
 	FetchMigrationWithRoots(context.Context, string, string, string, []string) (modules.Fetched, error)
 }
@@ -36,6 +37,8 @@ func (s gitModuleSelection) needsProof() bool {
 	return s.root != "." || !slices.Contains(s.subdirs, ".")
 }
 
+// An omitted legacy root is a non-nil empty list so the historical installed
+// namespace stays in place. Other files in the repository must not rename it.
 func (s gitModuleSelection) roots() []string {
 	if s.root == "." {
 		return []string{}

@@ -205,7 +205,7 @@ func TestFetchMigrationRejectsGitlinksAndUnprovedAliasPins(t *testing.T) {
 		wantError string
 	}{
 		{name: "unproved file alias pin", wantError: "legacy hash mismatch"},
-		{name: "submodule", submodule: true, wantError: "unsupported non-regular Git mode"},
+		{name: "submodule", submodule: true, wantError: "legacy hash mismatch"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -227,6 +227,19 @@ func TestFetchMigrationRejectsGitlinksAndUnprovedAliasPins(t *testing.T) {
 			assert.Empty(t, entries)
 		})
 	}
+}
+
+func TestMigrationTrackedFilesOmitsGitlinks(t *testing.T) {
+	t.Parallel()
+
+	repository, commit := migrationTestRepository(t, map[string]string{"file.proto": "message"})
+	runTestGit(t, repository, "update-index", "--add", "--cacheinfo", "160000,"+commit+",submodule")
+	tracked, err := migrationTrackedFiles(t.Context(), repository)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"file.proto"}, tracked.regularFiles)
+	assert.Equal(t, []string{"file.proto"}, tracked.trackedFiles)
+	assert.Empty(t, tracked.symlinks)
+	assert.False(t, tracked.hasSymlinks)
 }
 
 func TestMigrationTrackedFilesRecordsMaterializedProtoSymlinkAsPointer(t *testing.T) {

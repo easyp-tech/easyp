@@ -189,7 +189,7 @@ Current and baseline sources use their own module manifests and locks. Descendan
 
 Adds a new direct requirement or promotes an existing indirect requirement, then resolves its transitive dependencies and writes <code>protobuf.mod</code> and <code>protobuf.lock</code>. Exactly one positional module argument is required; the shared <code>--frozen</code> flag is registered in [internal/api/get_v1.go](../internal/api/get_v1.go).
 
-An explicit query accepts a semantic version, named Git tag or full Git commit. Named tags are resolved into full commit pins in the manifest and lock; a branch name is not a tag. Module identities use Go major suffixes: v0/v1 are unsuffixed, v2+ uses matching <code>/vN</code>. For unsuffixed legacy repositories, get automatically marks verified pre-native v2+ releases with <code>+incompatible</code>; it cannot bypass a native manifest. See [major versions and Git mapping](config/dependency.md#major-versions-and-git-mapping). A new requirement without a suffix resolves Git HEAD. Repeating an existing requirement without a suffix preserves its specified version. Module lookup starts at the working directory and searches upward within the workspace.
+An explicit query accepts a semantic version, named Git tag or full Git commit. Named tags are resolved into full commit pins in the manifest and lock; a branch name is not a tag. An unsuffixed module accepts any semantic major. A path that already ends in <code>/vN</code> must use that major. An existing <code>+incompatible</code> marker stays valid for an unsuffixed v2+ requirement and cannot bypass a native manifest; <code>get</code> does not add it. See [major versions and Git mapping](config/dependency.md#major-versions-and-git-mapping). A new requirement without a suffix resolves Git HEAD. Repeating an existing requirement without a suffix preserves its specified version. Module lookup starts at the working directory and searches upward within the workspace.
 
 ~~~bash
 easyp get github.com/googleapis/googleapis
@@ -307,10 +307,15 @@ mapping with the v1 logical source map. Corrections are shown in the verified
 preview. Plugins remain disabled and failures preserve manifest/lock bytes.
 
 Historical <code>easyp.lock</code> entries may use a full SemVer tag followed by
-Git's peeled-ref suffix <code>^{}</code>. Migration verifies the corresponding
-tag and legacy content hash before writing the native lock; it never rewrites
-the historical lock or switches to HEAD. Peeled branches, abbreviated refs,
-repeated suffixes and pseudo-version-shaped peeled tags are rejected.
+Git's peeled-ref suffix <code>^{}</code>. A numeric <code>MAJOR.MINOR.PATCH</code>
+tag such as <code>0.0.326</code> is canonicalized to <code>v0.0.326</code> in
+<code>protobuf.mod</code> and <code>protobuf.lock</code>. Checkout uses the
+<code>v</code>-prefixed Git tag when it exists, and the original numeric tag
+otherwise; both names are accepted only when they peel to the same commit.
+Migration verifies the corresponding tag and legacy content hash before writing
+the native lock; it never rewrites the historical lock or switches to HEAD.
+Peeled branches, abbreviated refs, repeated suffixes and pseudo-version-shaped
+peeled tags are rejected.
 Released v0 lock hashes cover the installed <code>git archive '*.proto'</code>
 contents after legacy root rewrites, while the new lock covers the materialized v1
 snapshot. Migration verifies either the historical archive hash or the existing

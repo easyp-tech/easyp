@@ -222,6 +222,82 @@ func TestMigrateLockChecksEveryRequiredTagBeforeLabeling(t *testing.T) {
 	assert.Empty(t, lock.Modules)
 }
 
+func TestMigrateLockNewerPseudoPinSatisfiesOlderRequirement(t *testing.T) {
+	t.Parallel()
+	const dependency = "example.com/acme/dep"
+	const transitive = "example.com/acme/transitive"
+	const olderCommit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	olderPseudo := "v0.0.0-20260829113941-" + olderCommit
+	newerPseudo := "v0.0.0-20261207015101-" + testCommit
+	for _, tt := range []struct {
+		name, recorded, requirement, wantErr string
+	}{
+		{name: "newer_pin", recorded: newerPseudo, requirement: olderPseudo},
+		{name: "older_pin", recorded: olderPseudo, requirement: newerPseudo, wantErr: "incompatible requirement"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pins, err := parseLegacyLock([]byte(dependency + " " + testCommit + " " + testHash + "\n" + transitive + " " + tt.recorded + " " + testHash + "\n"))
+			require.NoError(t, err)
+			transitiveVersion := pins[transitive].version
+			module := v1.Module{Name: "example.com/acme/local", Requires: []v1.Requirement{{Module: dependency}}}
+			repo := &mockRepository{
+				fetched: map[string]modules.Fetched{
+					dependency + "@" + testCommit:        migrationFetched(dependency, testCommit, testCommit, v1.Requirement{Module: transitive, Version: tt.requirement}),
+					transitive + "@" + transitiveVersion: migrationFetched(transitive, transitiveVersion, transitiveVersion),
+				},
+				wantOldHashes: map[string]string{
+					dependency + "@" + testCommit:        testHash,
+					transitive + "@" + transitiveVersion: testHash,
+				},
+			}
+			lock, err := migrateLock(t.Context(), module, pins, true, repo)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				assert.Empty(t, lock.Modules)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, lock.Modules, 2)
+			for _, entry := range lock.Modules {
+				if entry.Source == transitive {
+					assert.Equal(t, testCommit, entry.Commit)
+					assert.Equal(t, testCommit, entry.Version)
+				}
+			}
+		})
+	}
+}
+
+func TestMigrateLockLowerHistoricalPinKeepsSelectedTag(t *testing.T) {
+	t.Parallel()
+	const dependency = "example.com/acme/dep"
+	const transitive = "example.com/acme/transitive"
+	pins, err := parseLegacyLock([]byte(dependency + " " + testCommit + " " + testHash + "\n" + transitive + " v0.0.45 " + testHash + "\n"))
+	require.NoError(t, err)
+	module := v1.Module{Name: "example.com/acme/local", Requires: []v1.Requirement{{Module: dependency}}}
+	repo := &mockRepository{
+		fetched: map[string]modules.Fetched{
+			dependency + "@" + testCommit: migrationFetched(dependency, testCommit, testCommit, v1.Requirement{Module: transitive, Version: "v0.0.56"}),
+			transitive + "@v0.0.45":       migrationFetched(transitive, "v0.0.45", testCommit),
+		},
+		wantOldHashes: map[string]string{
+			dependency + "@" + testCommit: testHash,
+			transitive + "@v0.0.45":       testHash,
+		},
+	}
+	lock, err := migrateLock(t.Context(), module, pins, true, repo)
+	require.NoError(t, err)
+	require.Len(t, lock.Modules, 2)
+	assert.NotContains(t, repo.calls, transitive+"@v0.0.56")
+	for _, entry := range lock.Modules {
+		if entry.Source == transitive {
+			assert.Equal(t, "v0.0.45", entry.Version)
+			assert.Equal(t, testCommit, entry.Commit)
+		}
+	}
+}
+
 func TestMigrateLockValidatesOnlyFinalSelectedMetadata(t *testing.T) {
 	t.Parallel()
 	const dependency = "example.com/acme/a"
@@ -267,6 +343,7 @@ func TestLockMigration(t *testing.T) {
 		{name: "sha", version: testCommit, resolved: testCommit},
 		{name: "pseudo", version: "v0.0.0-20260101123456-" + testCommit, resolved: testCommit},
 		{name: "tag", version: "v1.2.3", resolved: "v1.2.3"},
+		{name: "numeric_tag", version: "0.0.326", resolved: "v0.0.326"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -305,6 +382,54 @@ func TestLockMigration(t *testing.T) {
 	}
 }
 
+func TestMigrationDependencyNumericTagFetchesCanonicalVersion(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	const dependency = "example.com/acme/dep"
+	writeFixture(t, root, "easyp.yaml", "deps: ["+dependency+"@0.0.326]\n")
+	writeFixture(t, root, "easyp.lock", dependency+" 0.0.326 "+testHash+"\n")
+	repo := &mockRepository{wantOldHash: testHash, fetched: map[string]modules.Fetched{
+		dependency + "@v0.0.326": migrationFetched(dependency, "v0.0.326", testCommit),
+	}}
+
+	plan, err := Build(t.Context(), Options{Dir: root, Module: "example.com/acme/api", ResolveLock: true, Repository: repo})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{dependency + "@v0.0.326"}, repo.calls)
+	assert.Contains(t, string(outputContent(t, plan, "protobuf.mod")), "require "+dependency+" v0.0.326\n")
+	var lock v1.Lock
+	require.NoError(t, yaml.Unmarshal(outputContent(t, plan, "protobuf.lock"), &lock))
+	require.Len(t, lock.Modules, 1)
+	assert.Equal(t, "v0.0.326", lock.Modules[0].Version)
+	assert.Equal(t, testCommit, lock.Modules[0].Commit)
+}
+
+func TestMigrateLockFetchErrorNamesDependency(t *testing.T) {
+	t.Parallel()
+	const dependency = "example.com/acme/dep"
+	const version = "v1.2.3"
+	for _, tt := range []struct {
+		name    string
+		hadLock bool
+	}{
+		{name: "historical_pin", hadLock: true},
+		{name: "initial_resolution", hadLock: false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			module := v1.Module{Name: "example.com/acme/local", Requires: []v1.Requirement{{Module: dependency, Version: version}}}
+			var pins map[string]legacyPin
+			if tt.hadLock {
+				pins = map[string]legacyPin{dependency: {source: dependency, version: version, hash: testHash}}
+			}
+			repo := &mockRepository{err: fmt.Errorf("unsupported legacy config field %q", "version")}
+			_, err := migrateLock(t.Context(), module, pins, tt.hadLock, repo)
+			require.ErrorContains(t, err, "dependency "+dependency+"@"+version)
+			require.ErrorContains(t, err, `unsupported legacy config field "version"`)
+		})
+	}
+}
+
 func TestUnsafeLockMigration(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -317,7 +442,7 @@ func TestUnsafeLockMigration(t *testing.T) {
 		{name: "short_pseudo", old: "v0.0.0-20260101123456-0123456", errorText: "full Git commit"},
 		{name: "hash_mismatch", old: testCommit, mismatch: true, errorText: "legacy hash mismatch"},
 		{name: "transitive_missing", old: "v1.0.0", requirement: "other", errorText: "missing"},
-		{name: "transitive_incompatible", old: "v1.0.0", requirement: "v1.2.0", errorText: "incompatible"},
+		{name: "transitive_higher_keeps_historical_pin", old: "v1.0.0", requirement: "v1.2.0"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -341,7 +466,11 @@ func TestUnsafeLockMigration(t *testing.T) {
 				repo.err = fmt.Errorf("legacy hash mismatch")
 			}
 			_, err := Build(context.Background(), Options{Dir: root, Module: "example.com/acme/api", ResolveLock: true, Repository: repo})
-			require.ErrorContains(t, err, tt.errorText)
+			if tt.errorText == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tt.errorText)
+			}
 			_, err = os.Stat(filepath.Join(root, "easyp.yaml.v0.bak"))
 			assert.ErrorIs(t, err, os.ErrNotExist)
 		})

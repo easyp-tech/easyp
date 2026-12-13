@@ -55,7 +55,7 @@ func sourceFetchPreparer(source Source) (fetchPreparer, bool) {
 	return preparer, true
 }
 
-func (loader *revisionLoader) prepareFetches(ctx context.Context, queue []v1.Requirement, requirements map[string]*versionRequirements, visited map[string]bool) error {
+func (loader *revisionLoader) prepareFetches(ctx context.Context, queue []v1.Requirement, visited map[string]bool) error {
 	preparer, supported := sourceFetchPreparer(loader.source)
 	// Local replacement lookup can itself discover stateful graph edges. Keep
 	// its requests serial until that lookup has selected a remote revision.
@@ -70,16 +70,17 @@ func (loader *revisionLoader) prepareFetches(ctx context.Context, queue []v1.Req
 		if version == "" || v1.ValidateModuleVersion(requirement.Module, version) != nil {
 			continue
 		}
-		if v1.IsCommitRef(version) {
-			version = strings.ToLower(version)
-			if previous := requirements[requirement.Module]; previous != nil && previous.commit != "" && previous.commit != version {
-				continue
-			}
+		commit, err := v1.CommitPin(version)
+		if err != nil {
+			continue
+		}
+		if commit != "" {
+			version = commit
 		} else if !semver.IsValid(version) {
 			continue
 		}
-		// One revision per module preserves tag-to-commit reuse and avoids
-		// fetching a later conflicting exact requirement speculatively.
+		// One revision per module preserves tag-to-commit reuse. Another commit
+		// of the same module is fetched serially when the solver reaches it.
 		if seen[requirement.Module] {
 			continue
 		}

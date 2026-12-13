@@ -39,6 +39,21 @@ func TestMigrationPeeledLockPreservesHistoricalHashAndBackup(t *testing.T) {
 	assert.Equal(t, testNewHash, lock.Modules[0].Hash)
 }
 
+func TestMigrationPeeledLockAcceptsUnprefixedNumericTag(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ name, version string }{
+		{name: "plain", version: "0.0.326"},
+		{name: "peeled", version: "0.0.326^{}"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pins, err := parseLegacyLock([]byte("example.com/acme/dependency " + tt.version + " " + testHash + "\n"))
+			require.NoError(t, err)
+			assert.Equal(t, "v0.0.326", pins["example.com/acme/dependency"].version)
+		})
+	}
+}
+
 func TestMigrationPeeledLockRejectsUnsupportedPins(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ name, version string }{

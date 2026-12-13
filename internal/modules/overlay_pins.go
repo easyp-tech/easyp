@@ -81,7 +81,7 @@ func replacementLockedPass(ctx context.Context, main v1.Module, locals *localRep
 			if expanded[p.Source] {
 				continue
 			}
-			if overlayPinJustified(requirements[p.Source], p) {
+			if overlayPinJustified(ctx, requirements[p.Source], p, commitClock(remote.cache)) {
 				wave = append(wave, p)
 			}
 		}
@@ -101,7 +101,7 @@ func replacementLockedPass(ctx context.Context, main v1.Module, locals *localRep
 		return none, false, nil
 	}
 	for _, p := range lock.Modules {
-		if !overlayPinJustified(requirements[p.Source], p) {
+		if !overlayPinJustified(ctx, requirements[p.Source], p, commitClock(remote.cache)) {
 			return none, false, nil
 		}
 	}
@@ -122,12 +122,15 @@ func recordOverlayPinRequirement(
 	if err != nil {
 		return false
 	}
-	version := r.Version
-	if version != "" && !v1.IsCommitRef(version) && !semver.IsValid(version) {
+	version, commit, err := classifyRequirementVersion(r.Version)
+	if err != nil {
+		return false
+	}
+	if version != "" && commit == "" && !semver.IsValid(version) {
 		return false
 	}
 	p, ok := pins[r.Module]
-	if !ok || !v1RequirementSatisfied(version, p) {
+	if !ok || !overlayRequirementAllowed(version, p) {
 		return false
 	}
 	req := requirements[r.Module]
@@ -138,12 +141,8 @@ func recordOverlayPinRequirement(
 	switch {
 	case version == "":
 		req.weak = true
-	case v1.IsCommitRef(version):
-		version = strings.ToLower(version)
-		if req.commit != "" && req.commit != version {
-			return false
-		}
-		req.commit = version
+	case commit != "":
+		req.addCommit(commit)
 	default:
 		if req.minimum == "" || semver.Compare(version, req.minimum) > 0 || (semver.Compare(version, req.minimum) == 0 && version > req.minimum) {
 			req.minimum = version
@@ -152,20 +151,44 @@ func recordOverlayPinRequirement(
 	return true
 }
 
-func overlayPinJustified(req *versionRequirements, p v1.LockedModule) bool {
+func overlayRequirementAllowed(version string, entry v1.LockedModule) bool {
+	if version == "" || v1RequirementSatisfied(version, entry) {
+		return true
+	}
+	return v1.IsCommitRef(version) && v1.IsCommitRef(entry.Commit) && v1.IsCommitRef(entry.Version)
+}
+
+func overlayPinJustified(ctx context.Context, req *versionRequirements, entry v1.LockedModule, clock CommitClock) bool {
 	if req == nil {
 		return false
 	}
 	switch {
 	case req.minimum != "":
-		if p.Version != req.minimum {
+		if entry.Version != req.minimum {
 			return false
 		}
-		return req.commit == "" || strings.EqualFold(p.Commit, req.commit)
-	case req.commit != "":
-		return v1.IsCommitRef(p.Version) && strings.EqualFold(p.Commit, req.commit)
+		for _, commit := range req.commits {
+			if !strings.EqualFold(entry.Commit, commit) {
+				return false
+			}
+		}
+		return true
+	case len(req.commits) > 0:
+		if !v1.IsCommitRef(entry.Version) || !strings.EqualFold(entry.Version, entry.Commit) {
+			return false
+		}
+		for _, commit := range req.commits {
+			if strings.EqualFold(entry.Commit, commit) {
+				continue
+			}
+			newer, err := newerCommitSatisfies(ctx, clock, entry.Source, entry.Commit, commit)
+			if err != nil || !newer {
+				return false
+			}
+		}
+		return true
 	case req.weak:
-		return v1.IsCommitRef(p.Version) && strings.EqualFold(p.Version, p.Commit)
+		return v1.IsCommitRef(entry.Version) && strings.EqualFold(entry.Version, entry.Commit)
 	default:
 		return false
 	}

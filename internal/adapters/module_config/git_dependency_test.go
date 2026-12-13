@@ -289,6 +289,14 @@ func TestParseLegacyV1RequirementWithoutVersion(t *testing.T) {
 	}
 }
 
+func TestParseLegacyV1RequirementAcceptsNumericTag(t *testing.T) {
+	t.Parallel()
+
+	got, err := parseLegacyV1Requirement("github.com/acme/common@0.0.326")
+	require.NoError(t, err)
+	require.Equal(t, v1.Requirement{Module: "github.com/acme/common", Version: "v0.0.326"}, got)
+}
+
 func TestParseLegacyV1RequirementRejectsBranchRef(t *testing.T) {
 	t.Parallel()
 
@@ -300,6 +308,14 @@ func TestParseLegacyV1RequirementRejectsBranchRef(t *testing.T) {
 func TestParseLegacyV1RequirementByCommit(t *testing.T) {
 	commit := strings.Repeat("a", 40)
 	got, err := parseLegacyV1Requirement("github.com/acme/common@" + commit)
+	require.NoError(t, err)
+	require.Equal(t, v1.Requirement{Module: "github.com/acme/common", Version: commit}, got)
+}
+
+func TestParseLegacyV1RequirementPseudoVersion(t *testing.T) {
+	t.Parallel()
+	commit := strings.Repeat("b", 40)
+	got, err := parseLegacyV1Requirement("github.com/acme/common@v0.0.0-20260829113941-" + commit)
 	require.NoError(t, err)
 	require.Equal(t, v1.Requirement{Module: "github.com/acme/common", Version: commit}, got)
 }

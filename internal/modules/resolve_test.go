@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -68,10 +69,74 @@ func TestResolve(t *testing.T) {
 			want:      []v1.LockedModule{{Source: "a", Version: "v1.0.0", Commit: commitA}}, wantCalls: []string{"a@v1.0.0"},
 		},
 		{
-			name:      "different commits conflict before fetching the second",
-			requires:  []v1.Requirement{{Module: "a", Version: commitA}, {Module: "a", Version: commitB}},
-			revisions: map[string]Fetched{"a@" + commitA: {Lock: v1.LockedModule{Source: "a", Version: commitA, Commit: commitA}}},
-			wantCalls: []string{"a@" + commitA}, wantMessage: "has conflicting requirements",
+			name:     "newer committer date wins",
+			requires: []v1.Requirement{{Module: "a", Version: commitA}, {Module: "a", Version: commitB}},
+			revisions: map[string]Fetched{
+				"a@" + commitA: {Lock: v1.LockedModule{Source: "a", Version: commitA, Commit: commitA}, CommitTime: time.Unix(1, 0).UTC()},
+				"a@" + commitB: {Lock: v1.LockedModule{Source: "a", Version: commitB, Commit: commitB}, CommitTime: time.Unix(2, 0).UTC()},
+			},
+			want:      []v1.LockedModule{{Source: "a", Version: commitB, Commit: commitB}},
+			wantCalls: []string{"a@" + commitA, "a@" + commitB},
+		},
+		{
+			name:     "older requirement order still selects newer commit",
+			requires: []v1.Requirement{{Module: "a", Version: commitB}, {Module: "a", Version: commitA}},
+			revisions: map[string]Fetched{
+				"a@" + commitA: {Lock: v1.LockedModule{Source: "a", Version: commitA, Commit: commitA}, CommitTime: time.Unix(1, 0).UTC()},
+				"a@" + commitB: {Lock: v1.LockedModule{Source: "a", Version: commitB, Commit: commitB}, CommitTime: time.Unix(2, 0).UTC()},
+			},
+			want:      []v1.LockedModule{{Source: "a", Version: commitB, Commit: commitB}},
+			wantCalls: []string{"a@" + commitB, "a@" + commitA},
+		},
+		{
+			name:     "equal committer dates conflict",
+			requires: []v1.Requirement{{Module: "a", Version: commitA}, {Module: "a", Version: commitB}},
+			revisions: map[string]Fetched{
+				"a@" + commitA: {Lock: v1.LockedModule{Source: "a", Version: commitA, Commit: commitA}, CommitTime: time.Unix(1, 0).UTC()},
+				"a@" + commitB: {Lock: v1.LockedModule{Source: "a", Version: commitB, Commit: commitB}, CommitTime: time.Unix(1, 0).UTC()},
+			},
+			wantCalls:   []string{"a@" + commitA, "a@" + commitB},
+			wantMessage: "share committer date",
+		},
+		{
+			name:     "missing committer date",
+			requires: []v1.Requirement{{Module: "a", Version: commitA}, {Module: "a", Version: commitB}},
+			revisions: map[string]Fetched{
+				"a@" + commitA: {Lock: v1.LockedModule{Source: "a", Version: commitA, Commit: commitA}, CommitTime: time.Unix(1, 0).UTC()},
+				"a@" + commitB: {Lock: v1.LockedModule{Source: "a", Version: commitB, Commit: commitB}},
+			},
+			wantCalls:   []string{"a@" + commitA, "a@" + commitB},
+			wantMessage: "no committer date",
+		},
+		{
+			name:     "lock pin newer than pseudo-version",
+			requires: []v1.Requirement{{Module: "a"}, {Module: "bridge", Version: "v1.0.0"}},
+			pins:     map[string]v1.LockedModule{"a": {Source: "a", Commit: commitB}},
+			revisions: map[string]Fetched{
+				"bridge@v1.0.0": {Module: v1.Module{Requires: []v1.Requirement{{Module: "a", Version: "v0.0.0-20260829113941-" + commitA}}}, Lock: v1.LockedModule{Source: "bridge", Version: "v1.0.0", Commit: commitA}},
+				"a@" + commitA:  {Lock: v1.LockedModule{Source: "a", Version: commitA, Commit: commitA}, CommitTime: time.Unix(1, 0).UTC()},
+				"a@" + commitB:  {Lock: v1.LockedModule{Source: "a", Version: commitB, Commit: commitB}, CommitTime: time.Unix(2, 0).UTC()},
+			},
+			want: []v1.LockedModule{
+				{Source: "a", Version: commitB, Commit: commitB},
+				{Source: "bridge", Version: "v1.0.0", Commit: commitA},
+			},
+			wantCalls: []string{"bridge@v1.0.0", "a@" + commitA, "a@" + commitB},
+		},
+		{
+			name:     "semantic tag is not ordered by committer date",
+			requires: []v1.Requirement{{Module: "a", Version: "v1.0.0"}, {Module: "a", Version: commitB}},
+			revisions: map[string]Fetched{
+				"a@v1.0.0":     {Lock: v1.LockedModule{Source: "a", Version: "v1.0.0", Commit: commitA}, CommitTime: time.Unix(1, 0).UTC()},
+				"a@" + commitB: {Lock: v1.LockedModule{Source: "a", Version: commitB, Commit: commitB}, CommitTime: time.Unix(9, 0).UTC()},
+			},
+			wantCalls:   []string{"a@v1.0.0", "a@" + commitB},
+			wantMessage: "conflicting requirements",
+		},
+		{
+			name:        "short pseudo-version",
+			requires:    []v1.Requirement{{Module: "a", Version: "v0.0.0-20260101123456-0123456"}},
+			wantMessage: "full Git commit",
 		},
 		{
 			name:      "tag and equivalent commit agree",

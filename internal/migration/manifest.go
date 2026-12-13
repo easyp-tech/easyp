@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"time"
 
 	"golang.org/x/mod/semver"
 
@@ -65,20 +64,18 @@ func migrationVersion(value string) (string, error) {
 	if strings.Contains(value, "$") {
 		return "", fmt.Errorf("dependency version placeholder prevents safe analysis; migrate manually without persisting expanded secrets")
 	}
-	if match := legacyPseudo.FindStringSubmatch(value); match != nil {
-		if _, err := time.Parse("20060102150405", match[1]); err != nil {
-			return "", fmt.Errorf("Parse: %w", err)
-		}
-		if !v1.IsCommitRef(match[2]) {
-			return "", fmt.Errorf("legacy pseudo-version %q requires a full Git commit; recover the original pin manually", value)
-		}
-		return strings.ToLower(match[2]), nil
+	commit, err := v1.CommitPin(value)
+	if err != nil {
+		return "", fmt.Errorf("CommitPin: %w", err)
 	}
-	if v1.IsCommitRef(value) {
-		return strings.ToLower(value), nil
+	if commit != "" {
+		return commit, nil
 	}
 	if semver.IsValid(value) && fullSemver.MatchString(value) {
 		return value, nil
+	}
+	if canonical, ok := v1.NormalizeTagVersion(value); ok {
+		return canonical, nil
 	}
 	return "", fmt.Errorf("unsupported ref %q: use a semantic version or full Git commit; resolve branches, short hashes and non-semver tags manually", value)
 }

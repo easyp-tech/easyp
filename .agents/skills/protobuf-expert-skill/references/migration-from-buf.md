@@ -44,7 +44,7 @@ Coming from EasyP v0 instead? Use [migration-v0-to-v1.md](./migration-v0-to-v1.m
 | buf.yaml `deps` | `protobuf.mod` |
 |---|---|
 | `buf.build/googleapis/googleapis` | `require github.com/googleapis/googleapis` |
-| `buf.build/grpc-ecosystem/grpc-gateway` | `require github.com/grpc-ecosystem/grpc-gateway` (v2 tags without a native manifest get `+incompatible` — let `easyp get` add it) |
+| `buf.build/grpc-ecosystem/grpc-gateway` | `require github.com/grpc-ecosystem/grpc-gateway v2.26.0` (unsuffixed v2+ is valid as written; `+incompatible` is optional and cannot bypass a native `protobuf.mod`) |
 | `buf.build/bufbuild/protovalidate` | `require github.com/bufbuild/protovalidate` |
 | `buf.build/envoyproxy/protoc-gen-validate` | `require github.com/envoyproxy/protoc-gen-validate` |
 | `buf.build/mercari/grpc-federation` | `require github.com/mercari/grpc-federation` |
