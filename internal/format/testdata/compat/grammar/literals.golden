@@ -1,0 +1,83 @@
+syntax = "proto3";
+
+package grammar.literals;
+
+import "google/protobuf/descriptor.proto";
+
+option (angles) = {
+  a: 1
+  b: {c: "x"}
+  d: [
+    1,
+    2
+  ]
+};
+option (any) = {
+  [type.googleapis.com/foo.Bar]: {x: 1}
+  [ext.name]: 5
+};
+option (colonless) = {
+  inner: {x: 1}
+  list: [
+    1,
+    2
+  ]
+  empty: {}
+  none: []
+};
+option (empty_array) = [];
+option (empty_dict) = {};
+option (eq_in_dict) = {a= 1};
+option (negative) = {
+  a: -1
+  b: -inf
+  c: -2.5e3
+  d: nan
+};
+option (nested_arrays) = [
+  [1],
+  [],
+  [
+    {}
+  ]
+];
+option (separators) = {
+  a: 1
+  b: 2
+  c: 3
+};
+option (single) = {
+  a: {
+    b: {c: 1}
+  }
+};
+option (strings) = {
+  a:
+    "one"
+    "two"
+  b: [
+    'x'
+    'y',
+    "z"
+  ]
+};
+
+message Ranges {
+  reserved 1, 2 to 5, 10 to max;
+  reserved "a", "b";
+  extensions 100 to 199 [verification = UNVERIFIED];
+  extensions 1000 to max [
+    declaration = {
+      number: 1000
+      full_name: ".foo.bar"
+      type: ".foo.Baz"
+    },
+    verification = DECLARATION
+  ];
+}
+
+enum Negative {
+  ZERO = 0;
+  MINUS = -1 [deprecated = true];
+  HEX = 0x10;
+}

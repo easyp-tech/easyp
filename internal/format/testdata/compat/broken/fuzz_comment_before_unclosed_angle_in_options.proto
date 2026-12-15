@@ -1,0 +1,4 @@
+message M {
+  int32 a = 1 [(x) = /*c*/ <];
+  option b = /* d */ < 1;
+}

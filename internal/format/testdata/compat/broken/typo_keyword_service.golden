@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+enum E {
+  E_UNSPECIFIED = 0;
+}
+
+servic S

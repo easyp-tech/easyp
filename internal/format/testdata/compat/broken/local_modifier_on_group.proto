@@ -1,0 +1,1 @@
+syntax="proto2";message A{local group B = 1 {}} A

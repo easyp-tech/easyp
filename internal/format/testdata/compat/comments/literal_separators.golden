@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+option (w) = {
+  a: 1 // after comma
+  b: 2
+};
+option (x) = {
+  a: 1 // trailing a
+  b: 2
+  c: 3
+  d: 4
+  e: 5 // line before comma
+  f: 6
+};
+option (y) = {
+  a: 1
+  b: 2
+};
+option (z) = {
+  a: [1]
+  b: {c: 1}
+  d: 1
+};

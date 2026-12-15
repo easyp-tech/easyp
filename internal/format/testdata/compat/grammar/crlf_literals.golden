@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+option (x) = {
+  a: 1
+  b: 2 // trailing
+  c: [
+    1,
+    2
+  ]
+};
+
+message A {
+  int32 a = 1 [
+    (b) = "x", // c
+    deprecated = true
+  ];
+}

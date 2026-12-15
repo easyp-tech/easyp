@@ -1,0 +1,2 @@
+Failure: typo_keyword_syntax.proto:3:1:missing name in message field
+typo_keyword_syntax.proto:3:1:unexpected message field at file scope

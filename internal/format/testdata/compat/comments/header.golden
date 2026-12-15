@@ -1,0 +1,24 @@
+syntax /* a */ = /* b */ "proto3" /* c */; /* d */
+
+package /* e */ acme /* f */ . /* g */ v1 /* h */; // i
+
+import /* j */ public /* k */ "x.proto" // l
+;
+
+option /* m */ go_package /* n */ = // o
+"x" /* p */;
+
+message /* q */ Foo /* r */ { /* s */
+  repeated /* t */ string /* u */ name /* v */ = /* w */ 1 // x
+  ;
+  map /* y */ < /* z */ string /* aa */, /* bb */ int32 /* cc */> /* dd */ m = 2;
+  .acme /* ee */ .v1.Foo f = 3;
+  reserved 5 /* ff */, /* gg */ 6 // hh
+  ;
+}
+
+service S {
+  rpc A /* ii */ (/* jj */ Foo /* kk */) /* ll */ returns /* mm */ (/* nn */ stream /* oo */ Foo /* pp */) /* qq */; /* rr */
+  rpc B(Foo /* ss */) returns (Foo);
+  rpc C( /* tt */ Foo) returns (Foo);
+}

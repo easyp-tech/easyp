@@ -1,0 +1,7 @@
+syntax = "proto2";
+
+package test;
+
+import "foo.proto";
+import "foo.proto"; // This should not trip the diagnostic again.
+import "foo\x2eproto";

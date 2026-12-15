@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package p;
+
+import "z.proto";
+
+option java_package = "x";
+option optimize_for = SPEED;
+message A {}
+enum E {
+  E_UNSPECIFIED = 0;
+}
+message B {}

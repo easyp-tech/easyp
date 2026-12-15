@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+import "z.proto";
+import "b" ".proto";
+import "a.proto";
+import public "c" /* part */ "d.proto";
+
+option (x) = "a"
+  "b";

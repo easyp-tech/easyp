@@ -1,0 +1,47 @@
+/*
+ * Star-prefixed license header.
+ *
+ *    Indented line keeps its text.
+ */
+syntax = "proto3";
+
+/* Plain block
+      with indented lines
+   and a closing line */
+message Foo {
+  /**
+   * Javadoc style.
+   */
+  int32 a = 1;
+
+  /*
+     Tab indented
+     	nested by a tab
+  */
+  int32 b = 2;
+
+  /* trailing spaces
+     on lines    */
+  int32 c = 3;
+
+  /*
+   - dash prefixed
+   - second dash
+  */
+  int32 d = 4;
+
+  /*
+     * mixed prefix
+     - breaks the prefix
+  */
+  int32 e = 5;
+
+  /* one */
+  /* two */
+  int32 f = 6; /* after */ /* again */
+
+  int32 g = 7; // line with */ inside
+  /*
+     closing text on last line */
+  int32 h = 8;
+}

@@ -1,0 +1,16 @@
+Failure: 18_error_bad_number.proto:1:2:invalid digit in octal integer literal
+18_error_bad_number.proto:1:5:invalid digit in octal integer literal
+18_error_bad_number.proto:1:8:invalid digit in decimal integer literal
+18_error_bad_number.proto:1:15:invalid digit in hexadecimal integer literal
+18_error_bad_number.proto:1:20:invalid digit in decimal integer literal
+18_error_bad_number.proto:1:36:extra decimal point in floating-point literal
+18_error_bad_number.proto:1:39:unexpected characters in integer literal
+18_error_bad_number.proto:1:42:unexpected characters in integer literal
+18_error_bad_number.proto:1:46:missing name in message field
+18_error_bad_number.proto:1:46:unexpected message field at file scope
+18_error_bad_number.proto:1:46:unexpected type name
+18_error_bad_number.proto:1:50:unexpected floating-point literal in definition
+18_error_bad_number.proto:1:53:invalid digit in decimal floating-point literal
+18_error_bad_number.proto:1:55:unexpected characters in integer literal
+18_error_bad_number.proto:1:55:unexpected integer literal after definition
+18_error_bad_number.proto:1:55:unexpected integer literal in file scope

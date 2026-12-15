@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+enum E {
+  A = 0
+  B = 1;
+}
+
+service S {
+  rpc Get(Req) returns (Resp)
+}

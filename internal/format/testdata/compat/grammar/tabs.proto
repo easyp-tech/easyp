@@ -1,0 +1,14 @@
+syntax	=	"proto3";
+
+message	A {
+	int32	a = 1;	// trailing
+	/*
+	 * Block
+	 *	comment
+	 */
+	message B {
+		string	b = 1 [
+			deprecated = true
+		];
+	}
+}

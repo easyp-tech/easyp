@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+message M {
+  int32 a = 1 [
+    (x) = 0b101,
+    (y) = 0x,
+    (z) = 1_000
+  ];
+}

@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package acme.ping.v1;
+
+import "google/protobuf/empty.proto";
+
+option go_package = "example.com/acme/ping/v1;pingv1";
+
+service PingService {
+  rpc Ping(PingRequest) returns (PingResponse);
+  rpc Stream(stream PingRequest) returns (stream PingResponse) {}
+  rpc Empty(google.protobuf.Empty) returns (google.protobuf.Empty) {}
+
+  rpc WithOption(PingRequest) returns (PingResponse) {
+    option deprecated = true;
+  }
+}
+
+service EmptyService {}
+
+message PingRequest {
+  string text = 1;
+}
+
+message PingResponse {
+  string text = 1;
+}

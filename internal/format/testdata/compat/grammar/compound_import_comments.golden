@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+import
+"a"
+"b.proto";
+import
+/* before */
+"b"
+/* mid */
+".proto" /* end */;
+import weak
+"c"
+// own line
+"d"
+".proto";
+import
+"z"
+// inside
+".proto"; // after

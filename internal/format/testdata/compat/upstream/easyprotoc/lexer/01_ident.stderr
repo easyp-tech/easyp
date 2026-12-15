@@ -1,0 +1,41 @@
+Failure: 01_ident.proto:1:1:missing message field tag in declaration
+01_ident.proto:1:1:unexpected message field at file scope
+01_ident.proto:1:1:unexpected type name
+01_ident.proto:1:10:missing message field tag in declaration
+01_ident.proto:1:10:unexpected identifier after definition
+01_ident.proto:1:10:unexpected message field at file scope
+01_ident.proto:1:10:unexpected type name
+01_ident.proto:1:19:missing message field tag in declaration
+01_ident.proto:1:19:unexpected identifier after definition
+01_ident.proto:1:19:unexpected message field at file scope
+01_ident.proto:1:19:unexpected type name
+01_ident.proto:2:9:unexpected `syntax` after definition
+01_ident.proto:2:9:unexpected `syntax` declaration
+01_ident.proto:2:23:unexpected `package` in `syntax` declaration
+01_ident.proto:2:31:missing message field tag in declaration
+01_ident.proto:2:31:unexpected `option` after `syntax` declaration
+01_ident.proto:2:31:unexpected `option` modifier on message field
+01_ident.proto:2:31:unexpected message field at file scope
+01_ident.proto:2:45:missing message field tag in declaration
+01_ident.proto:2:45:unexpected `inf` after definition
+01_ident.proto:2:45:unexpected message field at file scope
+01_ident.proto:2:45:unexpected type name
+01_ident.proto:2:53:unexpected `edition` after definition
+01_ident.proto:2:53:unexpected `edition` declaration
+01_ident.proto:2:68:unexpected `service` in `edition` declaration
+01_ident.proto:2:76:missing message field tag in declaration
+01_ident.proto:2:76:unexpected `enum` after `edition` declaration
+01_ident.proto:2:76:unexpected message field at file scope
+01_ident.proto:2:76:unexpected type name
+01_ident.proto:2:85:message field appears to have method signature
+01_ident.proto:2:93:missing `(...)` around method return type
+01_ident.proto:2:129:missing message field tag in declaration
+01_ident.proto:2:129:unexpected `default` after definition
+01_ident.proto:2:129:unexpected message field at file scope
+01_ident.proto:2:129:unexpected type name
+01_ident.proto:2:142:missing message field tag in declaration
+01_ident.proto:2:142:missing name in message field
+01_ident.proto:2:142:unexpected `public` after definition
+01_ident.proto:2:142:unexpected message field at file scope
+01_ident.proto:2:142:unexpected type name
+01_ident.proto:2:148:unexpected end-of-file after definition

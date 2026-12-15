@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+// Leading CRLF.
+message A { // open
+  /* block
+   * crlf
+   */
+  int32 a = 1; // trailing
+}
+// eof
