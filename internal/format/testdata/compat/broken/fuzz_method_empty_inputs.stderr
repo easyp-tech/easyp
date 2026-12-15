@@ -1,0 +1,9 @@
+Failure: fuzz_method_empty_inputs.proto:1:16:expected exactly one type in method parameter list, got 0
+fuzz_method_empty_inputs.proto:1:18:missing method return type in service method
+fuzz_method_empty_inputs.proto:1:26:unexpected `}` after `returns`
+fuzz_method_empty_inputs.proto:1:26:unexpected `}` after definition
+fuzz_method_empty_inputs.proto:1:27:missing message field tag in declaration
+fuzz_method_empty_inputs.proto:1:27:missing name in message field
+fuzz_method_empty_inputs.proto:1:27:unexpected message field at file scope
+fuzz_method_empty_inputs.proto:1:27:unexpected type name
+fuzz_method_empty_inputs.proto:1:28:unexpected end-of-file after definition

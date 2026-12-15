@@ -1,0 +1,54 @@
+// License header.
+// Second line.
+
+// Detached before syntax.
+
+syntax = "proto3"; // Trailing on syntax.
+
+// Leading on package.
+package acme.comments.v1; // Trailing on package.
+
+import "google/protobuf/empty.proto"; // Trailing on import.
+
+option go_package = "example.com/acme/comments/v1"; // Trailing on option.
+
+// Leading on Foo.
+// Second leading line.
+message Foo { // Trailing on open.
+  // Leading on name.
+  string name = 1; // Trailing on name.
+
+  // Detached inside body.
+
+  // Leading on id after two blank lines.
+  int32 id = 2;
+  int32 tight = 3; /* Block trailing. */
+  /* Block leading. */
+  int32 inline = 4;
+
+  // Comment before close.
+} // Trailing on close.
+// After Foo, no blank line.
+
+/* Block detached. */
+
+enum Kind {
+  KIND_UNSPECIFIED = 0; // Trailing on value.
+  // Last leading on close.
+}
+
+message Empty {
+  // Only a comment.
+}
+
+message EmptyTrailing {
+  // Only trailing on open.
+}
+
+message EmptyTwo {
+  // Trailing on open.
+
+  // After blank.
+}
+
+// Comment at end of file.

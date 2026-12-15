@@ -1,0 +1,8 @@
+Failure: fuzz_local_modifier_on_field.proto:1:11:unexpected `local` modifier on message field
+fuzz_local_modifier_on_field.proto:1:21:unexpected integer literal in definition
+fuzz_local_modifier_on_field.proto:1:22:unexpected `}` after definition
+fuzz_local_modifier_on_field.proto:1:23:missing message field tag in declaration
+fuzz_local_modifier_on_field.proto:1:23:missing name in message field
+fuzz_local_modifier_on_field.proto:1:23:unexpected message field at file scope
+fuzz_local_modifier_on_field.proto:1:23:unexpected type name
+fuzz_local_modifier_on_field.proto:1:24:unexpected end-of-file after definition

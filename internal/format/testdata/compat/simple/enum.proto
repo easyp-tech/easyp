@@ -1,0 +1,12 @@
+syntax = "proto3";
+package acme.status;
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_ACTIVE = 1;
+  STATUS_RETIRED = 2 [deprecated = true];
+  STATUS_NEGATIVE = -1;
+  STATUS_HEX = 0x10;
+}
+
+enum Empty {
+}

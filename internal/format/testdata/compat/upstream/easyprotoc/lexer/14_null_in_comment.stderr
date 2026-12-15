@@ -1,0 +1,5 @@
+Failure: 14_null_in_comment.proto:3:1:missing message field tag in declaration
+14_null_in_comment.proto:3:1:missing name in message field
+14_null_in_comment.proto:3:1:unexpected message field at file scope
+14_null_in_comment.proto:3:1:unexpected type name
+14_null_in_comment.proto:3:6:unexpected end-of-file after definition

@@ -1,0 +1,9 @@
+Failure: bad_path.proto:5:12:unexpected `.` in identifier
+bad_path.proto:6:14:unexpected `.` in identifier
+bad_path.proto:7:14:unexpected `.` in identifier
+bad_path.proto:9:12:unexpected `.` in identifier
+bad_path.proto:11:9:unexpected `.` in identifier
+bad_path.proto:12:9:unexpected `.` in identifier
+bad_path.proto:15:12:unexpected nested extension path in message extension block
+bad_path.proto:17:12:unexpected `.` in identifier
+bad_path.proto:18:12:unexpected `.` in identifier

@@ -1,0 +1,7 @@
+Failure: fuzz_angle_option_value.proto:1:10:cannot use `<...>` for message expression here
+fuzz_angle_option_value.proto:1:12:missing message field tag in declaration
+fuzz_angle_option_value.proto:1:12:missing name in message field
+fuzz_angle_option_value.proto:1:12:unexpected identifier after definition
+fuzz_angle_option_value.proto:1:12:unexpected message field at file scope
+fuzz_angle_option_value.proto:1:12:unexpected type name
+fuzz_angle_option_value.proto:1:13:unexpected end-of-file after definition

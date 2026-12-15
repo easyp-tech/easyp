@@ -1,0 +1,8 @@
+syntax = "proto3"
+package a.b
+
+import "x.proto"
+message M {
+  int32 a = 1
+  string b = 2;
+}

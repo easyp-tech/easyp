@@ -1,0 +1,27 @@
+// Comments on empty declarations survive although `;` is dropped.
+
+syntax = "proto3";
+
+;;/* file level */;;
+
+message Foo {
+  int32 a = 1;;;/* tight */;;
+  int32 b = 2;; /* spaced */ ;;
+  int32 c = 3;;
+  /* own line */
+  ;;
+  int32 d = 4;/* before */;/* after */;
+  int32 f = 6;;; // line comment
+  ;;
+  int32 g = 7;;
+
+  /* blank separated */
+
+  ;;
+  int32 h = 8;;;;
+}
+
+message OnlyEmpty { ; // trailing on empty
+}
+;
+// after a final empty declaration

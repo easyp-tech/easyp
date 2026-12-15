@@ -1,0 +1,4 @@
+syntax = "proto3";
+option (b) = 1;
+option () = 2;
+option (a = 3;

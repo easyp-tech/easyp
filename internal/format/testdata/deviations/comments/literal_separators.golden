@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+option (w) = {
+  a: 1
+  /* own block */
+  // after comma
+  b: 2
+  /* last */
+};
+option (x) = {
+  a: 1
+  /* inline */
+  // trailing a
+  b: 2
+  // own line
+  c: 3
+  d: 4
+  /* before semi */
+  e: 5 // line before comma
+  f: 6
+};
+option (y) = {
+  a: 1
+  /* inl */
+  b: 2
+};
+option (z) = {
+  a: [1]
+  /* after array */
+  b: {c: 1}
+  /* after dict */
+  d: 1
+};

@@ -1,0 +1,2 @@
+syntax = "proto3";
+// no newline at EOF

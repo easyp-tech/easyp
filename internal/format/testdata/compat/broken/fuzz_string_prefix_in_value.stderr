@@ -1,0 +1,7 @@
+Failure: fuzz_string_prefix_in_value.proto:1:12:unrecognized prefix for string literal
+fuzz_string_prefix_in_value.proto:1:15:missing message field tag in declaration
+fuzz_string_prefix_in_value.proto:1:15:missing name in message field
+fuzz_string_prefix_in_value.proto:1:15:unexpected identifier after definition
+fuzz_string_prefix_in_value.proto:1:15:unexpected message field at file scope
+fuzz_string_prefix_in_value.proto:1:15:unexpected type name
+fuzz_string_prefix_in_value.proto:1:16:unexpected end-of-file after definition

@@ -1,0 +1,29 @@
+syntax = "proto2";
+
+package test;
+
+message Foo {
+  enum Foo {}
+  oneof Foo {}
+}
+extend bar.Foo {}
+
+service FooService {}
+
+message Foo {
+  enum Foo {}
+  oneof Foo {}
+}
+extend bar.Foo {}
+
+service FooService {}
+
+message Foo {
+  enum Foo {}
+  oneof Foo {}
+}
+extend bar.Foo {}
+
+service FooService {}
+
+message Foo {}

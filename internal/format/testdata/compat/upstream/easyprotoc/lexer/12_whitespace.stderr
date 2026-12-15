@@ -1,0 +1,9 @@
+Failure: 12_whitespace.proto:4:1:missing message field tag in declaration
+12_whitespace.proto:4:1:unexpected message field at file scope
+12_whitespace.proto:4:1:unexpected type name
+12_whitespace.proto:8:1:missing message field tag in declaration
+12_whitespace.proto:8:1:missing name in message field
+12_whitespace.proto:8:1:unexpected identifier after definition
+12_whitespace.proto:8:1:unexpected message field at file scope
+12_whitespace.proto:8:1:unexpected type name
+12_whitespace.proto:8:7:unexpected end-of-file after definition
