@@ -60,10 +60,15 @@ func runCLI(args []string) int {
 }
 
 func runCLIWithWriters(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	return runCLIWithIO(ctx, args, os.Stdin, stdout, stderr)
+}
+
+func runCLIWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	app := newApp()
+	app.Reader = stdin
 	app.Writer = stdout
 	app.ErrWriter = stderr
 	if err := app.RunContext(ctx, args); err != nil {
