@@ -372,7 +372,14 @@ func TestFormatPathWithLineBreakPrintsOneFailureLine(t *testing.T) {
 
 	assert.Equal(t, api.ExitCodeError, code, stderr)
 	assert.Empty(t, stdout)
-	assert.Equal(t, `Failure: Module "path: "absent\npath"" had no .proto files`+"\n", stderr)
+	assert.True(t, strings.HasPrefix(stderr, "Failure: "), stderr)
+	assert.Equal(t, 1, strings.Count(stderr, "\n"), "one failure line: %s", stderr)
+	assert.Contains(t, stderr, `absent\npath`, "the line break is escaped")
+	if runtime.GOOS != "windows" {
+		// Windows rejects a line break in a file name before selection
+		// decides the path has no .proto files.
+		assert.Equal(t, `Failure: Module "path: "absent\npath"" had no .proto files`+"\n", stderr)
+	}
 }
 
 func TestFormatUnreadableFilePrintsOneFailureLine(t *testing.T) {
