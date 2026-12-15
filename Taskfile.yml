@@ -63,6 +63,18 @@ tasks:
         go run ./cmd/easyp schema-gen --out-dir "$schema_check_dir"
         diff -r schemas "$schema_check_dir"
 
+  format:reference:
+    desc: Regenerate the format compatibility corpus expected outputs with the pinned buf
+    cmds:
+      - go test -count=1 ./internal/format -run '^TestCorpusMatchesReference$' -update
+
+  format:check:
+    desc: Verify the format corpus expected outputs equal what the pinned buf prints
+    env:
+      CI: "true"
+    cmds:
+      - go test -count=1 ./internal/format/reference ./internal/format -run '^(TestBufReturnsPinnedVersion|TestCorpusMatchesReference)$'
+
   test:
     desc: Run Go tests with race detection and coverage
     preconditions:
