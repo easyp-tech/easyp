@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+option ( foo . baz ) = 2;
+option (a). b = 1;
+option (a).a = 1;
+option a .c = 1;
+option a.b = 1;
+option (z) = 1;
+option ( b ).c = 1;
+option (y).x . (q).r = 1;
+option (y).x.(q).r = 1;

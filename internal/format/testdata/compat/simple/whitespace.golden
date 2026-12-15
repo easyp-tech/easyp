@@ -1,0 +1,16 @@
+syntax = "proto3";
+package acme.ws;
+
+message Tabs {
+  int32 a = 1;
+  int32 b = 2;
+
+  message Inner {}
+}
+
+enum E {
+  E_ZERO = 0;
+}
+service S {
+  rpc M(Tabs) returns (Tabs);
+}

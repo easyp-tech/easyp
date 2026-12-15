@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package p;
+
+option (foo).bar = 1;
+option go_package = "x";
+option (a) = 1;
+option java_package = "y";
+option cc_enable_arenas = true;
+
+option (foo.baz) = 2;
+option java_package = "z";
+option (a.b).c = 1;
+
+message M {}
+option deprecated = true;

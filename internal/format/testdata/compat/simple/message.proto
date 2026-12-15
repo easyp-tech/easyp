@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package acme.catalog.v1;
+
+message Product {
+  string id = 1;
+    string name=2;
+  repeated string tags = 3 ;
+  optional int64 price_cents = 4;
+  map<string,string> labels = 5;
+  map < int32 , Product > related = 6;
+  .acme.catalog.v1.Product.Kind kind = 7;
+  Dimensions dimensions = 8;
+
+
+  message Dimensions {
+    double width = 1;
+    double height = 2;
+    message Unit { string symbol = 1; }
+  }
+
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_PHYSICAL = 1;
+  }
+  oneof availability {
+    bool in_stock = 9;
+    string backorder_until = 10;
+  }
+}
+
+message Empty {}
+message AlsoEmpty {
+}

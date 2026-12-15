@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+import "google/protobuf/descriptor.proto";
+
+option java_package = "x" /* block */; // line
+option (my.opt) = 1 // before semi
+;
+
+message A {
+  int32 a = 1 [deprecated = true]; // after options
+  int32 b = 2 [deprecated = true // inside bracket
+  ];
+  int32 d = 4 // before options
+    [deprecated = true];
+  int32 e = 5 [deprecated /* key */ = /* value */ true /* end */];
+  repeated
+  // between label and type
+  int32 f = 6;
+}
+
+service S {
+  rpc A(stream // after stream
+    A) returns (A);
+  rpc B(A) returns (A) // before semi
+  ;
+}
+
+service T {
+  rpc C( // open paren
+    A) returns (A);
+  rpc D(A /* block */) returns ( // ret open
+    stream A);
+  rpc E(
+    /* multi
+       line */ A) returns (A);
+}

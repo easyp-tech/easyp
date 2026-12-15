@@ -1,0 +1,52 @@
+syntax = "proto2";
+package grammar.types;
+
+import public "other.proto";
+import weak "weak.proto";
+
+option java_package = "x";
+option (foo).bar = 1;
+
+message Outer {
+  optional .grammar.types.Outer self = 1 [deprecated = true];
+  repeated int32 values = 2 [
+    packed = true,
+    deprecated = false
+  ];
+  map<string, Outer> by_name = 3;
+  map<int32, .grammar.types.Outer> by_id = 4;
+  required group Result = 5 [deprecated = true] {
+    optional string url = 6;
+  }
+  optional group Empty = 7 {}
+  oneof choice {
+    option (o) = 1;
+    string a = 8;
+    group Inline = 9 {
+      optional int32 x = 10;
+    }
+  }
+  extensions 100 to 200;
+  message Inner {
+    enum E {
+      A = 0;
+    }
+  }
+}
+
+extend Outer {
+  optional int32 ext = 100;
+}
+
+extend .grammar.types.Outer {
+  repeated string ext2 = 101;
+}
+
+service S {
+  rpc Unary(Outer) returns (Outer);
+  rpc Stream(stream Outer) returns (stream .grammar.types.Outer) {
+    option deadline = 1.5;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc Empty(Outer) returns (Outer) {}
+}

@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+import "b/c.proto";
+
+
+import weak "y.proto";
+import "a.proto";
+import public "0.proto";
+import "b/c.proto";
+import "B.proto";
+import "a_b.proto";
+import "a-b.proto";
+import public "a.proto";
+
+message M {}
