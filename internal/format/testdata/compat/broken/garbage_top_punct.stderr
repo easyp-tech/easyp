@@ -1,0 +1,8 @@
+Failure: garbage_top_punct.proto:3:1:unexpected `,` in file scope
+garbage_top_punct.proto:3:3:missing message field tag in declaration
+garbage_top_punct.proto:3:3:missing name in message field
+garbage_top_punct.proto:3:3:unexpected message field at file scope
+garbage_top_punct.proto:3:5:unexpected `:` after definition
+garbage_top_punct.proto:3:5:unexpected `:` after qualified name
+garbage_top_punct.proto:3:9:encountered unmatched `)` delimiter
+garbage_top_punct.proto:3:11:encountered unmatched `]` delimiter

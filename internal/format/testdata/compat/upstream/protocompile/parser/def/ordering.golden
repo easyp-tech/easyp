@@ -1,0 +1,30 @@
+syntax = "proto2";
+
+package test;
+
+message M {
+  M x;
+  M x;
+  M x;
+  M x [foo = bar];
+  M x
+  (T);
+
+  M x;
+  M x [foo = bar];
+  M x
+  returns (T);
+
+  M x;
+  M x [];
+  M x [foo = bar];
+  M x
+  returns T;
+
+  M x = 1;
+  M x = 1 [foo = bar];
+  M x
+
+  M x [foo = bar];
+  M x
+}

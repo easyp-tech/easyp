@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"flag"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -47,13 +48,32 @@ var deviations = map[string]int{
 	// formatting its output sorts the header again.
 	"header/options_noncanonical.proto":    6,
 	"header/options_comment_in_name.proto": 6,
+	// Also in a file with syntax errors elsewhere; buf sorts its own
+	// output differently again.
+	"broken/option_spaced_name_in_broken_file.proto":    6,
+	"broken/fuzz_option_empty_parens_mixed_order.proto": 6,
 	// buf drops a comment before an omitted `,` or `;` in a message literal.
-	"upstream/buf/proto2/option/v1/option_message_field.proto": 7,
-	"comments/literal_separators.proto":                        7,
+	"upstream/buf/proto2/option/v1/option_message_field.proto":      7,
+	"comments/literal_separators.proto":                             7,
+	"broken/fuzz_comment_before_separator_after_unrecognized.proto": 7,
+	// buf prints a message literal field written with `=` as `a= 1`.
+	"grammar/literals.proto":                           8,
+	"upstream/protocompile/parser/field/options.proto": 8,
 	// buf breaks a compound import path across lines.
 	"grammar/compound_import.proto":                     9,
 	"upstream/protocompile/parser/import/escapes.proto": 9,
 	"grammar/compound_import_comments.proto":            9,
+	"broken/fuzz_compound_import_in_block.proto":        9,
+}
+
+// duplicatesComments lists corpus cases on which the reference buf prints
+// comments twice. EasyP prints what buf prints, so the comments invariant
+// expects the listed comments once more.
+var duplicatesComments = map[string][]string{
+	// An unclosed `<` is its own close token, so the comment before it is
+	// printed before the open bracket and again before the close.
+	"broken/fuzz_comment_before_unclosed_angle.proto":            {""},
+	"broken/fuzz_comment_before_unclosed_angle_in_options.proto": {"c", "d"},
 }
 
 // corpusCase is one input and what the pinned buf makes of it: the
@@ -158,10 +178,13 @@ func TestCorpusMatchesReference(t *testing.T) {
 	}
 }
 
-// TestCorpusFormatsLikeReference checks that every corpus case is printed
-// exactly like the pinned buf prints it, unless the case shows one of buf's
-// defects (deviations 6-9), in which case EasyP prints its hand-reviewed
-// expected output from deviationsDir, and that formatting is idempotent.
+// TestCorpusFormatsLikeReference checks every corpus case against what the
+// pinned buf did with it. A rejected input fails with buf's position of the
+// first error (deviation 3). A formatted input is printed exactly like buf,
+// unless buf's output loses an identifier, keyword, number or string of the
+// input, in which case EasyP fails instead (deviation 2), or the case shows
+// one of buf's defects (deviations 6-9), in which case EasyP prints its
+// hand-reviewed expected output from deviationsDir.
 func TestCorpusFormatsLikeReference(t *testing.T) {
 	t.Parallel()
 
@@ -171,10 +194,24 @@ func TestCorpusFormatsLikeReference(t *testing.T) {
 			input, err := os.ReadFile(tc.input)
 			require.NoError(t, err)
 			want, bufStderr := tc.expected(t)
-			require.Empty(t, bufStderr, "the corpus holds only inputs the pinned buf formats")
 
-			got, err := format.Source(input)
+			got, formatErr := format.Source(input)
+			if bufStderr != "" {
+				var synErr *syntax.Error
+				require.ErrorAs(t, formatErr, &synErr, "buf rejects this input")
+				assert.Equal(t, firstErrorPosition(t, bufStderr), fmt.Sprintf("%d:%d", synErr.Line, synErr.Column))
+				return
+			}
+			parsed, err := syntax.Parse(input)
 			require.NoError(t, err)
+			lost, err := syntax.FirstLost(input, want)
+			require.NoError(t, err)
+			if lost != nil && len(parsed.Errors()) > 0 {
+				var synErr *syntax.Error
+				require.ErrorAs(t, formatErr, &synErr, "buf drops %s here; formatting must fail", lost.Message)
+				return
+			}
+			require.NoError(t, formatErr)
 			if tc.deviation != "" {
 				bufOut := want
 				want, err = os.ReadFile(tc.deviation)
@@ -183,10 +220,38 @@ func TestCorpusFormatsLikeReference(t *testing.T) {
 			}
 			assert.Equal(t, string(want), string(got))
 
+			if len(parsed.Errors()) > 0 {
+				// Idempotence is guaranteed only for files without
+				// syntax errors (.spec/CLI.md): a broken file prints
+				// exactly like buf, even where buf itself is not
+				// idempotent. Deviation 6 is checked separately by
+				// TestDeviation6IsIdempotentInBrokenFiles.
+				return
+			}
 			again, err := format.Source(got)
 			require.NoError(t, err)
 			assert.Equal(t, string(got), string(again), "formatting is not idempotent")
 		})
+	}
+}
+
+// Deviation 6 sorts a cleanly parsed option name by its printed form even
+// when other declarations of the file are broken, so formatting the output
+// again keeps the order. buf reorders its own output for these inputs.
+func TestDeviation6IsIdempotentInBrokenFiles(t *testing.T) {
+	t.Parallel()
+	for _, src := range []string{
+		"syntax = \"proto3\";\noption ( z ) = 1; option (a) = 2; message M {\n",
+		"option /* c */ (z) = 1;\noption (a). b = 2;\nmessage M { int32 a = }\n",
+		"option (z) = 1; option ( y ) = 2; option (x) = 3; message M { int32 = 1; }\n",
+	} {
+		got, err := format.Source([]byte(src))
+		require.NoError(t, err, src)
+
+		again, err := format.Source(got)
+
+		require.NoError(t, err, src)
+		assert.Equal(t, string(got), string(again), "formatting is not idempotent for %q", src)
 	}
 }
 
@@ -216,6 +281,18 @@ func TestDeviationsAreListed(t *testing.T) {
 	assert.Empty(t, listed, "cases listed in deviations without an expected output")
 }
 
+// firstErrorPosition returns "line:column" of the first diagnostic buf
+// printed: the line "Failure: <path>:<line>:<column>:<message>".
+func firstErrorPosition(t *testing.T, stderr string) string {
+	t.Helper()
+	first, _, _ := strings.Cut(stderr, "\n")
+	rest, ok := strings.CutPrefix(first, "Failure: ")
+	require.True(t, ok, "unexpected buf stderr: %s", stderr)
+	parts := strings.SplitN(rest, ":", 4)
+	require.Len(t, parts, 4, "unexpected buf stderr: %s", stderr)
+	return parts[1] + ":" + parts[2]
+}
+
 // TestCorpusKeepsComments checks that formatting loses no comment text: the
 // formatter may move comments, rewrite `//` to `/* */` and reindent block
 // comments, but every comment's words survive.
@@ -229,8 +306,10 @@ func TestCorpusKeepsComments(t *testing.T) {
 			require.NoError(t, err)
 
 			got, err := format.Source(input)
-			require.NoError(t, err)
-			want := commentTexts(t, input)
+			if err != nil {
+				t.Skip("EasyP does not format this input")
+			}
+			want := append(commentTexts(t, input), duplicatesComments[tc.name]...)
 			slices.Sort(want)
 			assert.Equal(t, want, commentTexts(t, got))
 		})

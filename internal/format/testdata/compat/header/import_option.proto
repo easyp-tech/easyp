@@ -1,0 +1,10 @@
+edition = "2024";
+
+import option "z.proto";
+import "c.proto";
+import option "a.proto";
+import weak "y.proto";
+import public "b.proto";
+import option "a.proto";
+
+message M {}

@@ -1,0 +1,7 @@
+Failure: fuzz_string_prefix_mismatch.proto:1:16:implicitly-concatenated string has incompatible prefix
+fuzz_string_prefix_mismatch.proto:1:19:missing message field tag in declaration
+fuzz_string_prefix_mismatch.proto:1:19:missing name in message field
+fuzz_string_prefix_mismatch.proto:1:19:unexpected identifier after import
+fuzz_string_prefix_mismatch.proto:1:19:unexpected message field at file scope
+fuzz_string_prefix_mismatch.proto:1:19:unexpected type name
+fuzz_string_prefix_mismatch.proto:1:20:unexpected end-of-file after definition

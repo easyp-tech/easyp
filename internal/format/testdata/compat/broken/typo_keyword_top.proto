@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package typo;
+
+mesage Bad {
+  int32 a = 1;
+}
+
+message Good {
+  string b = 1;
+}

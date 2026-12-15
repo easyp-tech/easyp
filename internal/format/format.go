@@ -12,8 +12,14 @@ import (
 	"github.com/easyp-tech/easyp/internal/format/syntax"
 )
 
-// Source formats one .proto source. A source with syntax errors is not
-// formatted: Source returns its first error as a *syntax.Error.
+// Source formats one .proto source. Like buf, it formats sources with syntax
+// errors as far as the parser recovers from them, with two exceptions that
+// return a *syntax.Error: a source with a corrupt top-level definition,
+// which buf rejects, reports the first syntax error (deviation 3: the
+// position matches buf, the message is EasyP's own); and a source with
+// syntax errors whose formatted output would lose an identifier, keyword,
+// number or string reports the first lost token instead of printing it
+// (deviation 2: buf silently drops such code).
 func Source(src []byte) ([]byte, error) {
 	return appendSource(make([]byte, 0, len(src)), src)
 }
@@ -24,9 +30,20 @@ func appendSource(dst, src []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("Parse: %w", err)
 	}
-	if errs := f.Errors(); len(errs) > 0 {
-		first := errs[0]
+	if f.Corrupt() {
+		first := f.Errors()[0]
 		return nil, &first
 	}
-	return printer.Print(dst, f), nil
+	out := printer.Print(dst, f)
+	if len(f.Errors()) == 0 {
+		return out, nil
+	}
+	lost, err := syntax.FirstLost(src, out[len(dst):])
+	if err != nil {
+		return nil, fmt.Errorf("FirstLost: %w", err)
+	}
+	if lost != nil {
+		return nil, lost
+	}
+	return out, nil
 }

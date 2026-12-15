@@ -1,0 +1,6 @@
+Failure: local_modifier_on_group.proto:1:27:unexpected `local` modifier on group definition
+local_modifier_on_group.proto:1:49:missing message field tag in declaration
+local_modifier_on_group.proto:1:49:missing name in message field
+local_modifier_on_group.proto:1:49:unexpected message field at file scope
+local_modifier_on_group.proto:1:49:unexpected type name
+local_modifier_on_group.proto:1:50:unexpected end-of-file after definition

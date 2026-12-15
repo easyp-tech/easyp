@@ -1,0 +1,24 @@
+edition = "2024";
+
+package grammar.editions;
+
+import "google/protobuf/descriptor.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.(pb.cpp).string_type = VIEW;
+option features.field_presence = IMPLICIT;
+
+export message Exported {
+  string name = 1 [features.field_presence = EXPLICIT];
+  local enum Local {
+    option features.enum_type = CLOSED;
+    LOCAL_UNSPECIFIED = 0;
+  }
+  reserved reserved_name, other;
+  Local kind = 2 [
+    features.(pb.cpp).legacy_closed_enum = true,
+    default = LOCAL_UNSPECIFIED
+  ];
+}
+
+local message Hidden {}

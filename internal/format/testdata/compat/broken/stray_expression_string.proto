@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+message M {
+  "stray";
+  int32 a = 1;
+}

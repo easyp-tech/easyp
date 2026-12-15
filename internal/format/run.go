@@ -60,8 +60,9 @@ type file struct {
 }
 
 // Run formats the selected files and prints them to Options.Stdout. Nothing
-// is printed unless every file formats: a file with syntax errors fails the
-// run with a *Failure at its first error in path order. A cancelled ctx
+// is printed unless every file formats: a file with syntax errors that buf
+// rejects, or whose formatting would lose source (see Source), fails the run
+// with a *Failure at its first error in path order. A cancelled ctx
 // stops the run and returns its error, also in place of any other error.
 func Run(ctx context.Context, opts Options) error {
 	err := run(ctx, opts)

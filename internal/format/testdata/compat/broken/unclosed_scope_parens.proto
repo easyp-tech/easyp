@@ -1,0 +1,5 @@
+syntax = "proto3";
+
+service S {
+  rpc Get(Req returns (Resp);
+}

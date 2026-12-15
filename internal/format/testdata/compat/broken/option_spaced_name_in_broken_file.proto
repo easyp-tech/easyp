@@ -1,0 +1,2 @@
+syntax = "proto3";
+option ( z ) = 1; option (a) = 2; message M {

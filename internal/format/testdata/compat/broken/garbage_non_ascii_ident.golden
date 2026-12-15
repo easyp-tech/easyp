@@ -1,0 +1,5 @@
+syntax = "proto3";
+
+message Привет {
+  int32 поле = 1;
+}

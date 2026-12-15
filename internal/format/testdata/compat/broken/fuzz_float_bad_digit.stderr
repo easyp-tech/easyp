@@ -1,0 +1,6 @@
+Failure: fuzz_float_bad_digit.proto:1:5:invalid digit in decimal floating-point literal
+fuzz_float_bad_digit.proto:1:8:missing name in message field
+fuzz_float_bad_digit.proto:1:8:unexpected message field at file scope
+fuzz_float_bad_digit.proto:1:8:unexpected type name
+fuzz_float_bad_digit.proto:1:10:unexpected integer literal in definition
+fuzz_float_bad_digit.proto:1:11:unexpected end-of-file after definition
