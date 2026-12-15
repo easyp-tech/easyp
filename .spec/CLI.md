@@ -236,7 +236,7 @@ Known differences that are not part of the output contract:
 
 Not supported: buf configuration files (<code>buf.yaml</code>, <code>buf.work.yaml</code>) are ignored; BSR modules, Git and archive inputs, <code>--config</code>, <code>--deprecate</code> and <code>--error-format</code> are not supported. <code>-d</code> headers carry the timestamps of temporary files in the platform <code>diff</code> format, as in buf.
 
-Compatibility is enforced by tests against the pinned buf binary (corpus in [internal/format/testdata/compat](../internal/format/testdata/compat), CLI comparisons in [cmd/easyp](../cmd/easyp)). Performance is measured by [scripts/bench-format.sh](../scripts/bench-format.sh), not in CI; results are in [docs/benchmarks/format.md](../docs/benchmarks/format.md).
+Compatibility is enforced by tests against the pinned buf binary (corpus in [internal/format/testdata/compat](../internal/format/testdata/compat), CLI comparisons in [cmd/easyp](../cmd/easyp)).
 
 ### <code>easyp get &lt;module&gt;[@version|@tag|@commit]</code>
 
