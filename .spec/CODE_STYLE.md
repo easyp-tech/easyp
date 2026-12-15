@@ -12,6 +12,9 @@ cmd/easyp
     -> internal/generation     consumer selection, engine preparation, descriptor export
     -> internal/migration      preview, conversion, verification and file application
     -> internal/core           lint, breaking, compilation and plugin engines
+    -> internal/format         easyp format: file selection, output modes
+      -> internal/format/syntax   lossless tree over easyprotoc tokens
+      -> internal/format/printer  buf-compatible printer
 
 internal/adapters/gitmodules   Git object/install cache and revision verification
 internal/adapters/module_config dependency metadata adaptation
