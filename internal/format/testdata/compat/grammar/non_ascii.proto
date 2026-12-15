@@ -1,0 +1,9 @@
+// Комментарий на русском и emoji 🚀.
+syntax = "proto3";
+
+message A {
+  string name = 1 [json_name = "имя"]; // ✓ trailing
+  /* блок
+     комментарий */
+  string other = 2;
+}

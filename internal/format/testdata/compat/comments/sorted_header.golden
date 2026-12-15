@@ -1,0 +1,19 @@
+// File header comment.
+
+syntax = "proto3";
+
+// Section: options first in source.
+
+// Detached section comment stays in place.
+
+package acme.sorted; // trailing on package
+
+/* Leading block on a.proto. */
+import "a.proto";
+import "z.proto"; // trailing on z
+
+// Leading on go_package travels with it.
+option go_package = "a";
+option java_package = "z"; // trailing on java_package
+
+message M {}

@@ -1,0 +1,4 @@
+Failure: invalid_defs.proto:2:1:missing name after `message`
+invalid_defs.proto:4:3:missing name in message field
+invalid_defs.proto:7:9:missing method parameter list in service method
+invalid_defs.proto:7:9:unexpected extension name in service method

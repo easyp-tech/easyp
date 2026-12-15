@@ -21,6 +21,19 @@ task proto:check       # validate native v1 example end-to-end
 task dev-tools:check   # verify Taskfile targets offline
 ```
 
+`easyp format` is checked against the pinned buf (`internal/format/reference`):
+
+```sh
+task format:check              # corpus expected outputs equal what the pinned buf prints
+task format:reference          # regenerate the corpus expected outputs with the pinned buf
+task format:corpus BASE=main   # corpus inputs are append-only: fail if one changed since BASE
+task format:googleapis         # compare the pinned googleapis commit with the stored hashes
+task format:googleapis:update  # regenerate those hashes with the pinned buf
+task format:oracle             # compare with the protocompile oracle (nested module)
+task format:oracle:coverage    # protocompile coverage of the corpus against the baseline
+task format:fuzz               # fuzz against the oracle (FUZZTIME=30s by default)
+```
+
 You can also run `task quality` (`test` + `lint`) or invoke `go test -race -count=1 ./...` directly.
 
 ## Go Linting & Style

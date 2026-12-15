@@ -1,0 +1,5 @@
+syntax = "proto3";
+
+1 + 2;
+
+message M {}

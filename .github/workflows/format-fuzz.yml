@@ -1,0 +1,81 @@
+name: format-fuzz
+
+# Nightly differential fuzzing of easyp format against the protocompile
+# oracle (internal/format/oracle). A mismatch is reported in the job summary
+# and uploaded as an artifact; add the minimized input to
+# internal/format/testdata/compat/broken/, regenerate its expected output with
+# `task format:reference`, and only then fix it.
+#
+# The job does not fail on a mismatch while protocompile's remaining semantic
+# checks (legalizeValue, legalizeLiteral, compact-option entries) are not
+# ported: their first-error positions are known debt. Make the fuzz step
+# blocking again (drop continue-on-error) when krus210/easyp#11 is done.
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: Fuzzing duration (go test -fuzztime)
+        default: 30m
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: internal/format/oracle/go.mod
+          cache-dependency-path: internal/format/oracle/go.sum
+
+      - name: Locate the fuzzing cache
+        id: gocache
+        run: echo "dir=$(go env GOCACHE)/fuzz" >> "$GITHUB_OUTPUT"
+
+      # The generated corpus carries over between nights, so each run
+      # starts from the inputs earlier runs found interesting.
+      - name: Restore the fuzzing corpus
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.gocache.outputs.dir }}
+          key: format-fuzz-${{ github.run_id }}
+          restore-keys: format-fuzz-
+
+      - name: Fuzz against the protocompile oracle
+        id: fuzz
+        continue-on-error: true
+        working-directory: internal/format/oracle
+        env:
+          FUZZTIME: ${{ inputs.fuzztime || '30m' }}
+        run: go test -run '^$' -fuzz '^FuzzFormatAgainstOracle$' -fuzztime "$FUZZTIME" .
+
+      - name: Show the minimized mismatch
+        if: steps.fuzz.outcome == 'failure'
+        working-directory: internal/format/oracle
+        run: |
+          {
+            echo "### Minimized mismatch"
+            echo
+            echo "Add the input to internal/format/testdata/compat/broken/ and run task format:reference before fixing it."
+            echo "The job stays green until krus210/easyp#11 makes fuzzing blocking again."
+            echo
+            echo '```'
+            cat testdata/fuzz/FuzzFormatAgainstOracle/* || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the minimized mismatch
+        if: steps.fuzz.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: format-fuzz-mismatch
+          path: internal/format/oracle/testdata/fuzz/

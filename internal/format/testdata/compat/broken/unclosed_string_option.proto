@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+message M {
+  string a = 1 [default = "abc];
+  int32 b = 2;
+}

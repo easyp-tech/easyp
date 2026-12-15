@@ -1,2 +1,4 @@
 testdata/**/*.proto text eol=lf
+# Formatter corpus inputs and expected outputs are compared byte for byte.
+internal/format/testdata/** -text
 .agents export-ignore

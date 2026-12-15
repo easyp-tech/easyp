@@ -1,0 +1,55 @@
+syntax = "proto2";
+
+package acme.positions;
+
+option (acme.ext /* in ext */) = true;
+option (/* before ext */ acme.ext2) /* after name */ = 5;
+
+enum Status {
+  // Leading on value.
+  STATUS_UNKNOWN /* after name */ = /* before number */ 0; // trailing
+
+  STATUS_NEGATIVE = - /* inside */ 1;
+  reserved 10 to /* max */ max; // trailing on reserved
+  reserved "FOO" /* name */;
+}
+
+message Outer { /* block trailing open */
+  optional /* label */ int32 a = 1;
+
+  oneof /* oneof name */ choice { // open
+    string b = 2;
+    // Before oneof close.
+  } // after oneof
+
+  message Inner {} // trailing on empty body
+  message Inner2 {
+    /* only block */
+  }
+  message Inner3 {
+    // first
+    // second after blank
+
+    // third after two blanks
+  }
+  extensions 100 to 199 /* ext */;
+
+  optional group G = 3 { // group open
+    optional int32 x = 1;
+    /* last in group */
+  }
+}
+
+extend Outer { // extend open
+  optional int32 ext = 100;
+} /* block after close */ // and line
+
+service S {
+  // Leading on rpc.
+  rpc A(Outer) returns (Outer) {
+    // body open
+    // Inside rpc body.
+  }
+  // Detached at end of service.
+}
+// Trailing on file, no blank.

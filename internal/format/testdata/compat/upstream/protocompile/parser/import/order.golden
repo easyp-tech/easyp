@@ -1,0 +1,10 @@
+edition = "2024";
+
+package test;
+
+import "bar.proto";
+import "foo.proto";
+import weak "weak.proto";
+import "wrong.proto";
+import option "bang.proto";
+import option "baz.proto";

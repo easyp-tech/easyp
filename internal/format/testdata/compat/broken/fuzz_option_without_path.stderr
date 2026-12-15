@@ -1,0 +1,8 @@
+Failure: fuzz_option_without_path.proto:1:1:missing option setting path
+fuzz_option_without_path.proto:1:7:unexpected string literal in definition
+fuzz_option_without_path.proto:1:9:missing message field tag in declaration
+fuzz_option_without_path.proto:1:9:missing name in message field
+fuzz_option_without_path.proto:1:9:unexpected identifier after definition
+fuzz_option_without_path.proto:1:9:unexpected message field at file scope
+fuzz_option_without_path.proto:1:9:unexpected type name
+fuzz_option_without_path.proto:1:10:unexpected end-of-file after definition

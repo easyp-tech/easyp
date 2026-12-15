@@ -1,0 +1,6 @@
+// Leading comment after a byte order mark.
+syntax = "proto3";
+
+message A {
+  int32 a = 1;
+}

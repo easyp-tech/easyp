@@ -63,6 +63,62 @@ tasks:
         go run ./cmd/easyp schema-gen --out-dir "$schema_check_dir"
         diff -r schemas "$schema_check_dir"
 
+  format:reference:
+    desc: Regenerate the format compatibility corpus expected outputs with the pinned buf
+    cmds:
+      - go test -count=1 ./internal/format -run '^TestCorpusMatchesReference$' -update
+
+  format:check:
+    desc: Verify the format corpus expected outputs equal what the pinned buf prints
+    env:
+      CI: "true"
+    cmds:
+      - go test -count=1 ./internal/format/reference ./internal/format -run '^(TestBufReturnsPinnedVersion|TestCorpusMatchesReference)$'
+
+  format:corpus:
+    desc: Fail when a format corpus input changed since the merge-base with BASE (default origin/$GITHUB_BASE_REF; skipped without either)
+    cmds:
+      - sh scripts/check-format-corpus.sh {{.BASE | default "" | shellQuote}}
+
+  format:googleapis:
+    desc: Compare easyp format on the pinned googleapis commit with the stored hashes of the pinned buf's output
+    vars:
+      GOOGLEAPIS_PINNED:
+        sh: sed -n 's/^# googleapis \([0-9a-f]*\) .*/\1/p' internal/format/testdata/googleapis.sha256 2>/dev/null || true
+      GOOGLEAPIS_COMMIT: '{{.GOOGLEAPIS_COMMIT | default .GOOGLEAPIS_PINNED}}'
+      GOOGLEAPIS_DIR: '{{.GOOGLEAPIS_DIR | default (printf "%s/.cache/easyp/googleapis/%s" .HOME .GOOGLEAPIS_COMMIT)}}'
+    env:
+      EASYP_FORMAT_GOOGLEAPIS: '{{.GOOGLEAPIS_DIR}}'
+    cmds:
+      - sh scripts/fetch-googleapis.sh {{.GOOGLEAPIS_COMMIT | shellQuote}} {{.GOOGLEAPIS_DIR | shellQuote}}
+      - go test -count=1 ./internal/format -run '^TestGoogleapisMatchesManifest$' {{.GO_TEST_FLAGS}}
+
+  format:googleapis:update:
+    desc: Regenerate the googleapis manifest with the pinned buf (GOOGLEAPIS_COMMIT=<sha> to move the pin)
+    cmds:
+      - task: format:googleapis
+        vars:
+          GOOGLEAPIS_COMMIT: '{{.GOOGLEAPIS_COMMIT}}'
+          GOOGLEAPIS_DIR: '{{.GOOGLEAPIS_DIR}}'
+          GO_TEST_FLAGS: -update
+
+  format:oracle:
+    desc: Compare easyp format with the protocompile oracle on the corpus (nested module; needs Go >= 1.26.7)
+    dir: internal/format/oracle
+    cmds:
+      - go test -count=1 ./...
+
+  format:oracle:coverage:
+    desc: Report the protocompile coverage of the format corpus and fail if it is below the baseline (-- -update records it)
+    cmds:
+      - sh scripts/check-oracle-coverage.sh {{.CLI_ARGS}}
+
+  format:fuzz:
+    desc: Fuzz easyp format against the protocompile oracle (FUZZTIME=30s by default)
+    dir: internal/format/oracle
+    cmds:
+      - go test -run '^$' -fuzz '^FuzzFormatAgainstOracle$' -fuzztime {{.FUZZTIME | default "30s" | shellQuote}} .
+
   test:
     desc: Run Go tests with race detection and coverage
     preconditions:

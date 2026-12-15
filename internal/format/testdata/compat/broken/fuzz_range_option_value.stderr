@@ -1,0 +1,7 @@
+Failure: fuzz_range_option_value.proto:1:10:unexpected range expression in option setting value
+fuzz_range_option_value.proto:1:17:missing message field tag in declaration
+fuzz_range_option_value.proto:1:17:missing name in message field
+fuzz_range_option_value.proto:1:17:unexpected identifier after definition
+fuzz_range_option_value.proto:1:17:unexpected message field at file scope
+fuzz_range_option_value.proto:1:17:unexpected type name
+fuzz_range_option_value.proto:1:18:unexpected end-of-file after definition

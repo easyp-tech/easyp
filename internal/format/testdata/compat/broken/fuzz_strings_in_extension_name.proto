@@ -1,0 +1,2 @@
+option(x "a")=1;
+option(x.y "a" "b" "c")=2;
