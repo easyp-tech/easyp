@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+option go_package = "g";
+option java_package /* plain */ = "p";
+option /* lead */ (a).a = 1;
+option (a)/*x*/.b = 1;
+option (a).c = 1;
+option (/* in */ b).c = 1;
+option (c) = 1;

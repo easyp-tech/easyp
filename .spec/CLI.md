@@ -26,6 +26,7 @@ easyp
 ├── lint (l)                         Lint Protocol Buffer files
 ├── generate (g)                     Generate selected consumer projects
 ├── breaking                         Check API compatibility against Git
+├── format                           Format .proto files like buf format
 ├── get                              Add or promote a direct Git module requirement
 ├── mod (m)                          Manage protobuf.mod / protobuf.lock
 │   ├── download                     Install the exact locked dependencies
@@ -184,6 +185,29 @@ easyp --format json breaking --against HEAD~1
 Without an explicit <code>--against</code>, the effective policy's <code>breaking.baseline</code> wins, with an optional <code>git:</code> prefix removed; only an empty baseline falls back to <code>master</code>. Nonempty policy baselines accept a raw Git ref or <code>git:&lt;ref&gt;</code>, matching the CLI flag. The v0 <code>breaking_check.against_git_ref</code> YAML key is obsolete. Findings use lint's text/JSON formats.
 
 Current and baseline sources use their own module manifests and locks. Descendant policies and <code>breaking.ignore</code> are evaluated with policy ownership; ignore paths are relative to the policy file. Explicit FILE/PACKAGE/WIRE_JSON/WIRE profiles compare linked descriptors; omitted or empty categories default to FILE for v1 policies. See [breaking-profiles.md](config/breaking-profiles.md). <code>breaking.ignore_unstable</code> is supported. Section-scoped <code>extends</code> uses bounded local policies or verified consumer dependencies. See [internal/api/breaking_v1.go](../internal/api/breaking_v1.go), [breaking_scope.go](../internal/api/breaking_scope.go), and [breaking_ignore.go](../internal/api/breaking_ignore.go).
+
+### <code>easyp format [path]</code>
+
+Formats <code>.proto</code> files byte for byte like <code>buf format</code> of the reference version, except for the deviations below. The reference is buf v1.75.0 with protocompile commit <code>56248e8</code>, pinned with per-platform checksums in [internal/format/reference/reference.json](../internal/format/reference/reference.json); changing it is a dedicated change that regenerates the compatibility corpus (<code>task format:reference</code>). No configuration, <code>protobuf.mod</code>, <code>protobuf.lock</code> or network access is used; imports are not resolved. The command is [internal/api/format.go](../internal/api/format.go); the formatter is [internal/format](../internal/format).
+
+The path is a directory or a <code>.proto</code> file; without one, the working directory is formatted. Results go to stdout, concatenated in path order. Every selected file is formatted before anything is printed, so a file with syntax errors prints nothing to stdout and fails with <code>Failure: path:line:col:message</code> at its first error and exit 2. Symlinks inside a directory input are not followed.
+
+~~~bash
+easyp format        # print the formatted files of the current directory
+easyp format api    # print the formatted files below api
+~~~
+
+Deviations from buf, all intentional:
+
+- **1. File selection.** Without an explicit path, it skips <code>easyp_vendor</code>, <code>node_modules</code>, hidden directories and nested Git repositories, as other EasyP commands do. Hidden <code>.proto</code> files (e.g. <code>.foo.proto</code>) outside skipped directories are formatted, as in buf. An explicit path argument is walked like buf walks it, except that symlinks inside a directory input are not followed yet.
+- **6. Option names with spaces or comments.** Option names written with spaces or comments (<code>option ( foo . baz ) = 2</code>) are sorted by their canonical printed name. buf sorts by a key that drops the parenthesised part and then prints the name without spaces, so formatting buf's output reorders the header again; EasyP's output is idempotent. The sort key is the printed name without its comments (<code>(foo.baz)</code>).
+- **7. Comments next to a separator.** Comments next to a separator in a message literal are kept: a comment on its own line before an omitted <code>,</code>, or an inline comment before an explicit <code>,</code>/<code>;</code> (<code>{ a: 1 /*c*/; b: 2 }</code>). buf drops them. EasyP prints the separator's comments, each on its own line, before the next field (also for <code>;</code> and for comments on the value's line).
+- **8. <code>=</code> in message literals.** A message-literal field written with <code>=</code> keeps a space on both sides: <code>{a = 1}</code>. buf prints <code>{a= 1}</code>.
+- **9. Compound import paths.** A compound import path (<code>import "b" ".proto";</code>) stays on one line. buf breaks it across lines. The strings are one space apart, the flat form of the line breaks buf puts between adjacent strings elsewhere; comments between them stay inline, <code>//</code> ones rewritten to <code>/* */</code>.
+
+Deviations 6–9 are buf defects: EasyP does not reproduce them, so on those inputs its output differs from buf's. The corpus keeps buf's output for each such case next to EasyP's hand-reviewed expected output in [internal/format/testdata/deviations](../internal/format/testdata/deviations); a test fails when buf stops showing the defect, so the deviation can be dropped. Formatting is idempotent: formatting the output again changes nothing.
+
+Compatibility is enforced by tests against the pinned buf binary (corpus in [internal/format/testdata/compat](../internal/format/testdata/compat), CLI comparisons in [cmd/easyp](../cmd/easyp)).
 
 ### <code>easyp get &lt;module&gt;[@version|@tag|@commit]</code>
 

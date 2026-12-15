@@ -118,6 +118,7 @@ func newApp() *cli.App {
 			api.SchemaGen{},
 			api.Validate{},
 			api.BreakingCheck{},
+			api.Format{},
 			api.LSP{},
 		),
 		Flags: []cli.Flag{
