@@ -122,6 +122,7 @@ For comprehensive usage information, consult EasyP's [documentation](https://eas
 * [`easyp mod`](https://easyp.tech/docs/cli/package-manager) - Package management
 * [`easyp generate`](https://easyp.tech/docs/cli/generator) - Code generation
 * `easyp build` - Compile proto modules and optionally export a deterministic `FileDescriptorSet` (`binpb`, `json`, `txtpb`, optional `gzip`, or stdout `-`) without requiring `easyp.gen.yaml`
+* `easyp format` - Format `.proto` files like `buf format`
 * `easyp validate-config` - Validate `easyp.yaml`, `easyp.gen.yaml`, `protobuf.mod`, and `protobuf.lock` (JSON or text output)
 * Global flag: `--format, -f` / env `EASYP_FORMAT` (`text` or `json`) for commands that support formatted output
 
