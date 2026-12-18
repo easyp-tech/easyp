@@ -25,7 +25,7 @@ var knownModules = map[string]v1.Requirement{
 	"buf.build/grpc-ecosystem/grpc-gateway":    {Module: "github.com/grpc-ecosystem/grpc-gateway", Version: "v2.31.0+incompatible"},
 	"buf.build/mercari/grpc-federation":        {Module: "github.com/mercari/grpc-federation", Version: "v1.27.0"},
 	"buf.build/envoyproxy/protoc-gen-validate": {Module: "github.com/envoyproxy/protoc-gen-validate", Version: "v1.3.3"},
-	"buf.build/bufbuild/protovalidate":         {Module: "github.com/bufbuild/protovalidate", Version: "v1.2.2"},
+	"buf.build/bufbuild/protovalidate":         {Module: "github.com/bufbuild/protovalidate", Version: "v1.3.0"},
 	"buf.build/temporalio/nexus-annotations":   {Module: "github.com/nexus-rpc/nexus-proto-annotations", Version: "v0.1.0"},
 }
 
