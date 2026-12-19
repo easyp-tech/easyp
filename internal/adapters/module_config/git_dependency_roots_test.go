@@ -28,6 +28,9 @@ func TestGitDependencyRootsProvenance(t *testing.T) {
 		{name: "legacy directory default", files: map[string]string{"easyp.yaml": "generate:\n  inputs:\n    - directory: api\n"}, authoritative: true},
 		{name: "legacy path without root", files: map[string]string{"easyp.yaml": "generate:\n  inputs:\n    - directory:\n        path: ./api/ptaf_auth_mgr/v1\n"}, roots: []string{"."}},
 		{name: "legacy explicit default root", files: map[string]string{"easyp.yaml": "generate:\n  inputs:\n    - directory:\n        path: .\n        root: .\n"}, roots: []string{"."}, authoritative: true},
+		{name: "legacy scalar directory alias", files: map[string]string{"easyp.yaml": "x-dir: &dir api\ngenerate:\n  inputs:\n    - directory: *dir\n"}, roots: []string{"."}, authoritative: true},
+		{name: "legacy mapping directory alias with root", files: map[string]string{"easyp.yaml": "x-dir: &dir\n  path: proto/service\n  root: proto\ngenerate:\n  inputs:\n    - directory: *dir\n"}, roots: []string{"proto"}, authoritative: true},
+		{name: "legacy mapping directory alias without root", files: map[string]string{"easyp.yaml": "x-dir: &dir\n  path: proto/service\ngenerate:\n  inputs:\n    - directory: *dir\n"}, roots: []string{"."}, authoritative: false},
 		{name: "nested native default", files: map[string]string{"api/protobuf.mod": "module example.test/dependency\n"}, authoritative: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

@@ -45,9 +45,12 @@ The reachable byte comparison below applies to multiple copies in the final
 selected graph, not to alternative versions of one module.
 
 Module identity includes the major suffix described below; MVS does not select
-the lowest major or merge different identities. Full Git commits are exact
-constraints, not semantic minima: different exact commits for one module remain
-a conflict, and a tag combined with an exact commit must resolve to that commit.
+the lowest major or merge different identities. Untagged full Git commits
+(including normalized legacy pseudo-versions) are ordered by UTC committer
+date when no semantic tag is required, with a zero-network cached commit
+parent-header ancestry tie-breaker for commits sharing the same Unix second;
+incomparable commits sharing a committer second remain a conflict, and a tag
+combined with an exact commit must resolve to that commit.
 
 The real-Git regression
 <code>internal/generation/mvs_integration_test.go</code> covers both directions
@@ -58,9 +61,9 @@ lower lock, idempotent tidy, and warm/cold frozen generation.
 
 EasyP uses Go-style semantic import versioning for module identities. Native <code>module</code>, <code>require</code>, <code>replace</code> source identities, fetched metadata and lock entries are checked; changing only the consumer manifest cannot bypass the check.
 
-- An unsuffixed identity accepts any semantic major, including v0, v1, and v2 or later. When the final path component is <code>vN</code>, N is a decimal integer of at least 2 without leading zeros, and the SemVer major must equal N.
+- An unsuffixed identity accepts any semantic major, including v0, v1, and v2 or later (including non-<code>+incompatible</code> build metadata such as <code>v2.0.0+build.1</code>). When the final path component is <code>vN</code>, N is a decimal integer of at least 2 without leading zeros, and the SemVer major must equal N.
 - <code>/v0</code>, <code>/v1</code>, <code>/v01</code> and numeric dotted suffixes such as <code>/v2.0</code> are invalid module suffixes. Ordinary components such as <code>/2024</code> or <code>/v2beta</code> are not major suffixes. The check concerns module identities, not directories or protobuf import paths inside a module.
-- <code>golang.org/x/mod/module.SplitPathVersion</code> and <code>CheckPathMajor</code> implement the suffix rules (including Go's <code>gopkg.in/name.vN</code> spelling). Absolute local Git fixture paths and explicit transport URLs remain supported; the URL host/path is checked without treating credentials or a port as a module suffix. Transport spelling remains part of identity and is not silently normalized.
+- <code>golang.org/x/mod/module.SplitPathVersion</code> and <code>CheckPathMajor</code> validate major suffixes (including Go's <code>gopkg.in/name.vN</code> spelling), while unsuffixed module identities accept any semantic major without requiring <code>+incompatible</code>. Absolute local Git fixture paths and explicit transport URLs remain supported; the URL host/path is checked without treating credentials or a port as a module suffix. Transport spelling remains part of identity and is not silently normalized.
 - Omitting a version or using a full commit does not waive exact native manifest identity checks. These refs provide no semantic major to infer; a valid declared identity is still required.
 
 | Requested identity | Allowed physical manifest directory | Release tag |
@@ -198,7 +201,7 @@ from silently changing commit/hash; explicit versionless updates still refresh
 HEAD. See <code>internal/modules/immutable_versions.go</code> and [ERRORS.md](../ERRORS.md)
 for the distinction between such errors and CLI exit classification.
 
-The resolver accepts <code>Source.Fetch</code>, independent of Git/cache. It selects the highest required semantic version, treats versionless requirements as weak constraints, and rejects incompatible exact commits (including tag/commit disagreement). It caches revision fetches within a resolution, rebuilds provisional HEAD edges when stronger requirements appear, and sorts resulting entries. <code>Update</code> additionally needs version enumeration; vendor and published download only need the cache contract; local-overlay download additionally uses Source when a new remote requirement needs resolution.
+The resolver accepts <code>Source.Fetch</code>, independent of Git/cache. It selects the highest required semantic version, treats versionless requirements as weak constraints, orders untagged commits by committer date (breaking same-second ties only via cached commit parent headers), and rejects incomparable same-second commits or tag/commit disagreement. It caches revision fetches within a resolution, rebuilds provisional HEAD edges when stronger requirements appear, and sorts resulting entries. <code>Update</code> additionally needs version enumeration; vendor and published download only need the cache contract; local-overlay download additionally uses Source when a new remote requirement needs resolution.
 
 The Git adapter installs independent entries of a validated lock with at most eight workers. Normal resolution can also prepare independent known revisions concurrently through an optional source capability, then consume their metadata in the original request order. Weak versionless requests wait for stronger constraints; graph selection, root validation and BSR metadata callbacks remain serial. Generic sources and local replacement overlays retain serial fetch semantics. Snapshot and object-store locks still protect shared cache publication. Definite missing-repository or authentication failures skip the redundant full-history fetch of the same remote; other candidate repository URLs and valid historical-commit fallback remain supported.
 

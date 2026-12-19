@@ -30,6 +30,14 @@ func (s lockedVersionSource) Fetch(ctx context.Context, source, version string) 
 	return fetched, nil
 }
 
+func (s lockedVersionSource) IsCommitAncestor(ctx context.Context, source, ancestor, descendant string) (bool, error) {
+	ancestry := commitAncestry(s.Source)
+	if ancestry == nil {
+		return false, nil
+	}
+	return ancestry.IsCommitAncestor(ctx, source, ancestor, descendant)
+}
+
 func checkLockedVersion(old v1.LockedModule, fetched Fetched) error {
 	if err := checkLockedRevision(old, fetched); err != nil {
 		return err

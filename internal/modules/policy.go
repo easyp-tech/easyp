@@ -87,7 +87,7 @@ func ResolvePolicyGraphAt(ctx context.Context, moduleDir string, cache Cache, fr
 		if !local {
 			// Every incoming edge is checked, including stronger edges encountered
 			// after the same module has already been loaded. Never resolve a version.
-			if err := ValidateRequirements([]v1.Requirement{requirement}, lock); err != nil {
+			if err := validateLockedRequirements(ctx, []v1.Requirement{requirement}, lock, cache); err != nil {
 				return nil, fmt.Errorf("policy dependency: %w", err)
 			}
 		}

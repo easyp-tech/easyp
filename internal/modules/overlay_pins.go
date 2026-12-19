@@ -177,8 +177,10 @@ func overlayPinJustified(ctx context.Context, req *versionRequirements, entry v1
 		if !v1.IsCommitRef(entry.Version) || !strings.EqualFold(entry.Version, entry.Commit) {
 			return false
 		}
+		matched := false
 		for _, commit := range req.commits {
 			if strings.EqualFold(entry.Commit, commit) {
+				matched = true
 				continue
 			}
 			newer, err := newerCommitSatisfies(ctx, clock, entry.Source, entry.Commit, commit)
@@ -186,7 +188,9 @@ func overlayPinJustified(ctx context.Context, req *versionRequirements, entry v1
 				return false
 			}
 		}
-		return true
+		// Without a versionless (weak) requirement, an unrequested newer commit
+		// in the replacement lock is not justified; fall back to ordinary resolution.
+		return matched || req.weak
 	case req.weak:
 		return v1.IsCommitRef(entry.Version) && strings.EqualFold(entry.Version, entry.Commit)
 	default:

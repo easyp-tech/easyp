@@ -32,7 +32,7 @@ func resolveV1LockWithRoots(ctx context.Context, root string, module v1.Module, 
 	if err := repository.Install(ctx, lock); err != nil {
 		return v1.Lock{}, fmt.Errorf("module %s: %w", module.Name, err)
 	}
-	dependencyRoots, err := CachedSources(lock, repository)
+	dependencyRoots, err := cachedSources(ctx, lock, nil, repository)
 	if err != nil {
 		return v1.Lock{}, fmt.Errorf("module %s: %w", module.Name, err)
 	}

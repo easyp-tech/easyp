@@ -211,6 +211,16 @@ type moduleTag struct {
 	commit string
 }
 
+func canonicalModuleTagVersion(name string) (string, bool) {
+	if canonical, ok := v1.NormalizeTagVersion(name); ok {
+		return canonical, true
+	}
+	if semver.IsValid(name) && semver.Build(name) != "+incompatible" {
+		return name, true
+	}
+	return "", false
+}
+
 func listV1CandidateTags(ctx context.Context, candidate v1GitModuleCandidate) ([]string, error) {
 	tags, err := remoteModuleTags(ctx, candidate)
 	if err != nil {
@@ -218,8 +228,7 @@ func listV1CandidateTags(ctx context.Context, candidate v1GitModuleCandidate) ([
 	}
 	seen := make(map[string]struct{})
 	for _, tag := range tags {
-		canonical, ok := v1.NormalizeTagVersion(tag.name)
-		if ok && semver.Build(canonical) != "+incompatible" {
+		if canonical, ok := canonicalModuleTagVersion(tag.name); ok {
 			seen[canonical] = struct{}{}
 		}
 	}
@@ -276,17 +285,19 @@ func remoteModuleTags(ctx context.Context, candidate v1GitModuleCandidate) ([]mo
 }
 
 // selectModuleTag matches a requested semantic version to the Git tag that
-// publishes it. A numeric tag such as 0.0.326 satisfies v0.0.326. Both names
-// are accepted only when they peel to the same commit.
+// publishes it. Exact valid non-+incompatible SemVer tags (including short
+// forms such as v1 and v1.2) match directly, and a numeric major.minor.patch
+// tag such as 0.0.326 satisfies v0.0.326. Both names are accepted only when
+// they peel to the same commit.
 func selectModuleTag(tags []moduleTag, version string) (string, bool, error) {
 	requested := strings.TrimSuffix(version, "+incompatible")
-	canonical, ok := v1.NormalizeTagVersion(requested)
+	canonical, ok := canonicalModuleTagVersion(requested)
 	if !ok {
 		canonical = requested
 	}
 	var matches []moduleTag
 	for _, tag := range tags {
-		normalized, valid := v1.NormalizeTagVersion(tag.name)
+		normalized, valid := canonicalModuleTagVersion(tag.name)
 		if valid && normalized == canonical {
 			matches = append(matches, tag)
 		}

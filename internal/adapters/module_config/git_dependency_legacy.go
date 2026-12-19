@@ -25,6 +25,10 @@ type legacyDependencyDirectory struct {
 }
 
 func (d *legacyDependencyDirectory) UnmarshalYAML(value *yaml.Node) error {
+	value = dependencyYAMLValue(value)
+	if value == nil {
+		return fmt.Errorf("directory must not be empty")
+	}
 	switch value.Kind {
 	case yaml.ScalarNode:
 		d.declaresRoot = true

@@ -79,6 +79,64 @@ func TestFetchUnprefixedNumericTag(t *testing.T) {
 	}
 }
 
+func TestFetchShortSemverAndNumericTags(t *testing.T) {
+	t.Parallel()
+	remote := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(remote, "protobuf.mod"), []byte("module "+remote+"\n"), 0o644))
+	runTestGit(t, remote, "init", "-q")
+	runTestGit(t, remote, "add", ".")
+	runTestGit(t, remote, "-c", "user.name=EasyP Test", "-c", "user.email=test@example.com", "commit", "-qm", "initial")
+	commit := strings.TrimSpace(runTestGit(t, remote, "rev-parse", "HEAD"))
+	for _, tag := range []string{"v1", "v1.2", "0.0.326", "v0.0.326"} {
+		runTestGit(t, remote, "tag", tag)
+	}
+
+	versions, err := (&Cache{root: t.TempDir()}).Versions(t.Context(), remote)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"v0.0.326", "v1", "v1.2"}, versions)
+
+	for _, tt := range []struct {
+		name      string
+		requested string
+		wantVer   string
+	}{
+		{name: "short_major", requested: "v1", wantVer: "v1"},
+		{name: "short_minor", requested: "v1.2", wantVer: "v1.2"},
+		{name: "canonical_numeric", requested: "v0.0.326", wantVer: "v0.0.326"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fetched, err := (&Cache{root: t.TempDir()}).Fetch(t.Context(), remote, tt.requested)
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantVer, fetched.Lock.Version)
+			assert.Equal(t, commit, fetched.Lock.Commit)
+		})
+	}
+
+	// selectModuleTag matches exact valid semver tags and canonicalizes 0.0.326 -> v0.0.326.
+	tags := []moduleTag{
+		{name: "v1", commit: commit},
+		{name: "v1.2", commit: commit},
+		{name: "0.0.326", commit: commit},
+	}
+	for _, tc := range []struct {
+		requested string
+		wantTag   string
+		wantOK    bool
+	}{
+		{requested: "v1", wantTag: "v1", wantOK: true},
+		{requested: "v1.2", wantTag: "v1.2", wantOK: true},
+		{requested: "0.0.326", wantTag: "0.0.326", wantOK: true},
+		{requested: "v0.0.326", wantTag: "0.0.326", wantOK: true},
+		{requested: "1.2", wantOK: false},
+	} {
+		got, ok, err := selectModuleTag(tags, tc.requested)
+		require.NoError(t, err)
+		assert.Equal(t, tc.wantOK, ok, "requested=%s", tc.requested)
+		assert.Equal(t, tc.wantTag, got, "requested=%s", tc.requested)
+	}
+}
+
 func TestFetchV1ModuleRemovesTemporaryCheckouts(t *testing.T) {
 	t.Parallel()
 

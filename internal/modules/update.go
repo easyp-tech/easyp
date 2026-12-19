@@ -71,7 +71,11 @@ func latestCompatibleV1Tag(ctx context.Context, source, current string, reposito
 		// Versionless requirements resolve the current Git HEAD.
 		return "", nil
 	}
-	if v1.IsCommitRef(current) {
+	commit, err := v1.CommitPin(current)
+	if err != nil {
+		return "", fmt.Errorf("%s: CommitPin: %w", source, err)
+	}
+	if commit != "" {
 		return current, nil
 	}
 	if !semver.IsValid(current) {

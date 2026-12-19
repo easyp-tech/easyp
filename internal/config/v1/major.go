@@ -24,7 +24,7 @@ func ModulePathMajor(source string) (string, error) {
 	}
 	_, major, ok := module.SplitPathVersion(logical)
 	if !ok {
-		return "", fmt.Errorf("module %q has an invalid major version suffix; use an unsuffixed path for v0/v1 or /vN for v2 and later (no leading zeros)", source)
+		return "", fmt.Errorf("module %q has an invalid major version suffix; use an unsuffixed path or /vN for v2 and later (no leading zeros)", source)
 	}
 	return major, nil
 }
@@ -50,9 +50,10 @@ func ValidateModuleVersion(source, version string) error {
 		return nil
 	}
 	if err := module.CheckPathMajor(version, major); err != nil {
-		// A path with no major suffix keeps the written v2+ version.
+		// A path with no major suffix accepts any semantic major, including v2+
+		// with build metadata (+incompatible was already validated above).
 		// Suffixed identities still have to match.
-		if major == "" && semver.Build(version) == "" {
+		if major == "" {
 			return nil
 		}
 		return fmt.Errorf("module %s@%s: %w; select a published /%s module, or an unsuffixed identity; update protobuf.mod explicitly (migration never renames sources or versions)", source, version, err, semver.Major(version))

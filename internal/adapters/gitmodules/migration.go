@@ -195,5 +195,5 @@ func (c *Cache) fetchMigration(ctx context.Context, source, version, legacyHash 
 	}
 	return modules.Fetched{Module: module, Lock: v1.LockedModule{
 		Source: request.source, Version: request.version, Commit: checkout.commit, Hash: hash, Roots: lockedV1ModuleRoots(module, request.roots), BSR: bindings,
-	}, Inspection: checkout.inspection}, nil
+	}, Inspection: checkout.inspection, CommitTime: checkout.commitTime}, nil
 }

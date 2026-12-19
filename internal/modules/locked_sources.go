@@ -117,13 +117,20 @@ type CommitClock interface {
 	CommitTime(context.Context, string, string) (time.Time, error)
 }
 
+// CommitAncestry checks whether ancestor is reachable from descendant by
+// walking locally cached commit parent headers without network fetches.
+type CommitAncestry interface {
+	IsCommitAncestor(ctx context.Context, source, ancestor, descendant string) (bool, error)
+}
+
 // ValidateRequirements checks that the lock satisfies every requested version or commit.
 func ValidateRequirements(requirements []v1.Requirement, lock v1.Lock) error {
 	return validateRequirements(context.Background(), requirements, lock, nil)
 }
 
 // ValidateRequirementsWithClock accepts an untagged lock commit whose committer
-// date is not earlier than an untagged requirement commit.
+// date is later than an untagged requirement commit, or equal when cached commit
+// parent headers prove the required commit is an ancestor of the locked commit.
 func ValidateRequirementsWithClock(ctx context.Context, requirements []v1.Requirement, lock v1.Lock, clock CommitClock) error {
 	return validateRequirements(ctx, requirements, lock, clock)
 }
@@ -135,6 +142,11 @@ func validateLockedRequirements(ctx context.Context, requirements []v1.Requireme
 func commitClock(repository any) CommitClock {
 	clock, _ := repository.(CommitClock)
 	return clock
+}
+
+func commitAncestry(repository any) CommitAncestry {
+	ancestry, _ := repository.(CommitAncestry)
+	return ancestry
 }
 
 func validateRequirements(ctx context.Context, requirements []v1.Requirement, lock v1.Lock, clock CommitClock) error {
@@ -210,7 +222,23 @@ func newerCommitSatisfies(ctx context.Context, clock CommitClock, source, locked
 	if lockedTime.IsZero() || requiredTime.IsZero() {
 		return false, fmt.Errorf("module %s commit has no committer date", source)
 	}
-	return !lockedTime.Before(requiredTime), nil
+	if lockedTime.After(requiredTime) {
+		return true, nil
+	}
+	if lockedTime.Before(requiredTime) {
+		return false, nil
+	}
+	// Equal Unix-second committer dates are satisfied only when locally cached
+	// commit parent headers prove required is an ancestor of locked.
+	ancestry := commitAncestry(clock)
+	if ancestry == nil {
+		return false, nil
+	}
+	isAncestor, err := ancestry.IsCommitAncestor(ctx, source, required, locked)
+	if err != nil {
+		return false, fmt.Errorf("IsCommitAncestor: %w", err)
+	}
+	return isAncestor, nil
 }
 
 func v1RequirementSatisfied(required string, entry v1.LockedModule) bool {
