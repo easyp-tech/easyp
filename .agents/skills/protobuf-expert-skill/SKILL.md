@@ -1,6 +1,6 @@
 ---
 name: protobuf-expert-skill
-description: "Protocol Buffers expert with deep EasyP CLI v1 knowledge, including migration from EasyP v0 and buf. Use when: writing or reviewing .proto files; configuring easyp.yaml, easyp.gen.yaml, named *.easyp.yaml / *.easyp.gen.yaml profiles, protobuf.mod or protobuf.lock; choosing lint rules or breaking profiles; setting up code generation plugins; managing proto dependencies (easyp get, mod tidy); detecting breaking API changes; debugging easyp errors; upgrading or migrating an EasyP v0 project (easyp.lock, deps:, lint.use, generate.inputs) to v1 with easyp migrate, or when easyp reports 'legacy EasyP configuration detected'; migrating from buf; protobuf style and API design. Don't use for generating MCP servers with protoc-gen-mcp (use protoc-gen-mcp-skill instead)."
+description: "Protocol Buffers expert with deep EasyP CLI v1 knowledge, including migration from EasyP v0 and buf. Use when: writing or reviewing .proto files; configuring easyp.yaml, easyp.gen.yaml, named *.easyp.yaml / *.easyp.gen.yaml profiles, protobuf.mod or protobuf.lock; choosing lint rules or breaking profiles; building FileDescriptorSets with easyp build; setting up the easyp lsp language server; setting up code generation plugins; managing proto dependencies (easyp get, mod tidy); detecting breaking API changes; debugging easyp errors; upgrading or migrating an EasyP v0 project (easyp.lock, deps:, lint.use, generate.inputs) to v1 with easyp migrate, or when easyp reports 'legacy EasyP configuration detected'; migrating from buf; protobuf style and API design. Don't use for generating MCP servers with protoc-gen-mcp (use protoc-gen-mcp-skill instead)."
 argument-hint: "Describe your protobuf or easyp task (e.g. 'migrate this repo to easyp v1', 'set up linting', 'fix breaking change errors')"
 ---
 
@@ -33,16 +33,18 @@ Also check the binary: `easyp --version`. EasyP v1.0.0+ is the current stable re
 
 | Command | Purpose |
 |---|---|
+| `easyp build [-o FILE] [--output-format binpb\|json\|txtpb] [--compression none\|gzip]` | Compile proto files and optionally export a deterministic `FileDescriptorSet` (no `easyp.gen.yaml` or plugins needed) |
 | `easyp lint [--config FILE]` / `easyp breaking [--config FILE] [--against ref]` | Policy checks (keep `--path/-p`, `--root/-r`) |
 | `easyp generate` / `--config FILE` / `--project DIR` / `--all` | Run the nearest / named / selected / all `easyp.gen.yaml` (no `-p/-r` in v1) |
-| `easyp get repo[@v1.2.3\|@commit\|@tag]` | Add a dependency, update mod + lock |
+| `easyp lsp [--stdio] [--config FILE]` | Built-in Protocol Buffers Language Server (LSP 3.17) over stdio |
+| `easyp get repo[@v1.2.3\|@0.0.326\|@commit\|@tag]` | Add a dependency, update mod + lock |
 | `easyp mod tidy` / `download` / `update` / `vendor` | Resolve / install / upgrade / vendor dependencies |
 | `easyp init --module …` | Create the three config files |
 | `easyp migrate --module … [--resolve-lock] [--write]` | v0 → v1 conversion (preview by default) |
 | `easyp validate-config [--config PATH]` | Validate all v1 files and `*.easyp(.gen)?.yaml` profiles in the tree (hidden dirs too) |
 | `easyp ls-files`, `easyp schema-gen --out-dir` | Inspect sources; JSON Schemas |
 
-Global flags: `--debug` (`-d`), `--format text|json` (`-f`), `--frozen` (use the committed lock exactly; never inferred from `CI=true`). Global `--cfg` and `EASYP_CFG` were removed: pass `--config <file>` **after** `lint`, `breaking`, `generate`, or `validate-config`.
+Global flags: `--debug` (`-d`), `--format text|json` (`-f`), `--frozen` (use the committed lock exactly; never inferred from `CI=true`). Global `--cfg` and `EASYP_CFG` were removed: pass `--config <file>` **after** `lint`, `breaking`, `generate`, `validate-config`, or `lsp`.
 
 ### Canonical v1 templates (use directly; no need to dump `easyp schema-gen`)
 
@@ -51,7 +53,7 @@ Global flags: `--debug` (`-d`), `--format text|json` (`-f`), `--frozen` (use the
 module github.com/acme/contracts
 roots proto
 require github.com/googleapis/googleapis
-require github.com/bufbuild/protovalidate v1.1.1
+require github.com/bufbuild/protovalidate v1.3.0
 ```
 
 ```yaml
@@ -97,9 +99,11 @@ User wants to...
 │  ├─ fix findings ────────────────► easyp lint; rule table in lint-rules.md
 │  └─ suppress ────────────────────► linters.disable, linters.ignore, linters.exclude_rules, // easyp:disable RULE
 │
+├─ BUILD / DESCRIPTORS ────────────► easyp build (cli-commands.md § build)
+├─ EDITOR / LSP ───────────────────► easyp lsp --stdio (cli-commands.md § lsp)
 ├─ GENERATE ───────────────────────► easyp.gen.yaml (config-reference.md)
 │  ├─ local plugins: name / path / command
-│  ├─ remote plugins: remote + version (pinned)
+│  ├─ remote plugins: remote + version (pinned); EASYP_TOKEN / EASYP_REMOTE_TIMEOUT
 │  └─ dependency targets: inputs.modules
 │
 ├─ DEPENDENCIES ───────────────────► easyp get / mod tidy (config-reference.md § protobuf.mod)
@@ -205,19 +209,21 @@ See [protobuf-best-practices.md](./references/protobuf-best-practices.md).
 ### CI/CD
 
 Follow [ci-cd-integration.md](./references/ci-cd-integration.md):
-- Pin the exact EasyP version (`v1.0.0` once GA, `@main`, or a published `v1.0.0-nightly.YYYYMMDD.N` tag).
-- Run `easyp --frozen mod download`, then `--frozen lint`, `--frozen breaking` (with `fetch-depth: 0`), and `--frozen generate && git diff --exit-code`.
+- Pin the exact EasyP version (for example `v1.2.0`).
+- Run `easyp --frozen mod download`, then `--frozen lint`, `--frozen build` (optional compile/descriptor check), `--frozen breaking` (with `fetch-depth: 0`), and `--frozen generate && git diff --exit-code`.
 - Cache `~/.easyp/v1` keyed on `protobuf.lock`.
-- With `easyp-tech/actions`, always set `version`; the default image is v0 until `v1.0.0` is tagged.
+- With `easyp-tech/actions@v1` (`setup`, `validate-config`, `lint`, `breaking`, `generate`) or `https://easyp.tech/ci/gitlab.yml`, pin `version` (for example `v1.2.0`) for reproducible CI; `latest` resolves to the latest stable v1 release.
 
 ## Important constraints
 
 - v1 and v0 configurations are mutually incompatible; one repository must not mix them, nested projects included.
 - Dependency versions live only in `protobuf.mod` (`require repo v1.2.3`, a separate token) and `protobuf.lock`. `repo@v1.2.3` syntax is v0 and v1 rejects it.
-- Remote plugins: `remote` (`plugins.easyp.tech/…`) + pinned `version`. `version` is forbidden on `name`/`path`/`command` plugins.
+- Major versions & tags: an unsuffixed module identity accepts any semantic major (`v2.26.0`, `v2.0.0+build.1`); `/vN` is optional for parallel major lines and must match `N` when present (`/v0`, `/v1`, `/v01`, `/v2.0` are invalid). `+incompatible` remains valid for unsuffixed pre-native `v2+` (never bypasses a native `protobuf.mod`); `easyp get` does not add it. Numeric Git tags (`0.0.326`) canonicalize to `v0.0.326` (preferring `v`-prefixed on the same commit, erroring on divergence), and exact non-`+incompatible` short SemVer tags (`v1`, `v1.2`) match directly.
+- Commit pins & BSR compatibility: when no semantic tag is required, untagged full commits (including normalized legacy pseudo-versions) order by UTC committer date with a zero-network cached `parent`-header tie-breaker (`--depth=1` safe); only incomparable same-second commits or tag/commit mismatches conflict. Known BSR deps in dependency `buf.yaml` files map to 6 fixed Git compatibility snapshots (including `temporalio/nexus-annotations` and `protovalidate v1.3.0`); unknown BSR modules warn and record `resolution: unresolved` instead of failing fetch.
+- Remote plugins: `remote` (`plugins.easyp.tech/…`) + pinned `version`. `version` is forbidden on `name`/`path`/`command` plugins. `EASYP_REMOTE_TIMEOUT` overrides remote gRPC deadlines (default `120s` for `GenerateCode`, `30s` for `Plugins` lookup); `EASYP_TOKEN` sends `authorization: Bearer <token>` over TLS or loopback only (blocked on plaintext non-loopback `http://`; mTLS is unsupported).
 - `breaking.baseline` takes a Git ref (e.g. `main`, `refs/tags/v1.2.0`; optional `git:<ref>` prefix is also accepted), matching `--against <ref>`.
-- Global `--cfg` and `EASYP_CFG` do not exist: pass `--config <file>` after `lint`, `breaking`, `generate`, or `validate-config`.
-- When `protobuf.mod` uses a subdirectory root (e.g. `roots proto`) and `.proto` files import each other, pass `--root proto` to `easyp lint`.
+- Global `--cfg` and `EASYP_CFG` do not exist: pass `--config <file>` after `lint`, `breaking`, `generate`, `validate-config`, or `lsp`.
+- Bare `easyp lint` resolves cross-file imports under subdirectory `roots` (for example `roots proto`) automatically.
 - `ENUM_ZERO_VALUE_SUFFIX` defaults to `NONE` (not `_UNSPECIFIED`): set `linters.settings.ENUM_ZERO_VALUE_SUFFIX.suffix: _UNSPECIFIED` explicitly in `easyp.yaml` for Google/buf style.
 - `--frozen` is explicit; it is never implied by `CI=true`.
 - Rule names are UPPER_SNAKE_CASE. JSON output (`--format json`) is JSONL for lint/breaking.

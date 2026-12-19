@@ -6,20 +6,20 @@ var descriptions = map[string]map[string]string{
 	v1.LockFile: {
 		"version":                              "Lock format version; v1 is the only supported value.",
 		"modules":                              "Published dependency graph, with one verified revision per module identity. An empty list is valid for a dependency-free module.",
-		"modules[].source":                     "Exact module identity; separate v2+ lines use their matching /vN suffix.",
-		"modules[].version":                    "Selected semantic version or a full commit. A commit-valued version must equal commit; major suffix and legacy +incompatible provenance are checked.",
+		"modules[].source":                     "Exact module identity. An unsuffixed path accepts any semantic major (including v2+); an optional /vN suffix is used for parallel v2+ major lines and must match major N when present.",
+		"modules[].version":                    "Selected semantic version (including canonicalized numeric Git tags such as v0.0.326 and exact short SemVer tags such as v1 or v1.2) or a full commit. A commit-valued version must equal commit; any /vN major suffix and legacy +incompatible provenance are checked.",
 		"modules[].commit":                     "Full 40- or 64-character hexadecimal Git commit. Tags and short SHAs are not commit pins.",
 		"modules[].hash":                       "h1: followed by standard base64 encoding of a 32-byte SHA-256 content digest. Fetch/install verify the materialized logical snapshot from the pinned Git tree, including resolved internal aliases; a sample hash is not proof of a real repository.",
 		"modules[].roots":                      "Verified fallback import-root directories relative to the pinned Git repository snapshot of a dependency without root metadata. Inferred only from imports inside that dependency or supplied by checked get --import-root/migration hints, then replayed on cold-cache and frozen operations. Consumer imports validate the resulting namespace but never select roots. Authoritative native/Buf/legacy roots retain priority; roots are independent of generation paths/packages.",
-		"modules[].bsr":                        "BSR requests declared by this Git dependency and their recorded Git targets; frozen commands replay these bindings without calling a resolver.",
+		"modules[].bsr":                        "BSR requests declared by this Git dependency and their recorded resolution status or Git targets; frozen commands replay these bindings without calling a resolver.",
 		"modules[].bsr[].dependency.module":    "Original BSR identity, separate from the selected Git source.",
 		"modules[].bsr[].dependency.reference": "Requested Buf label or BSR commit; preserved even when a compatibility snapshot cannot prove equivalence.",
 		"modules[].bsr[].dependency.commit":    "Optional 32-character hexadecimal BSR commit from buf.lock; not a Git commit.",
 		"modules[].bsr[].dependency.digest":    "Optional opaque BSR digest from buf.lock. Compatibility snapshots preserve but do not verify it.",
 		"modules[].bsr[].dependency.config":    "Declaring buf.yaml path relative to the verified Git checkout, including v1 workspace directories.",
-		"modules[].bsr[].git.module":           "Git module selected by the BSR resolver; it participates in the existing dependency graph.",
-		"modules[].bsr[].git.version":          "Pinned Git semantic version or full commit. Moving references and implicit latest are not accepted.",
-		"modules[].bsr[].resolution":           "compatibility_snapshot does not guarantee BSR revision equivalence or verify its digest. exact is reserved for a backend that proves the correspondence.",
+		"modules[].bsr[].git.module":           "Git module selected by the BSR resolver (omitted when resolution is unresolved); it participates in the existing dependency graph.",
+		"modules[].bsr[].git.version":          "Pinned Git semantic version or full commit (omitted when resolution is unresolved). Moving references and implicit latest are not accepted.",
+		"modules[].bsr[].resolution":           "compatibility_snapshot does not guarantee BSR revision equivalence or verify its digest. exact is reserved for a backend that proves the correspondence. unresolved records an unmapped BSR dependency skipped with a warning during resolution (omits git; reachable imports must be unused or supplied by an explicit Git require).",
 	},
 	v1.PolicyFile: {
 		"version":                       "Configuration version; v1 is the only supported value.",
@@ -136,7 +136,7 @@ func selectExamples(file, path string, limit int) []Example {
 func notesFor(file, path string) []string {
 	switch {
 	case file == v1.LockFile:
-		return []string{"Schema comes directly from v1.SchemaJSON. EasyP validates it with the x-easyp-lock-semantics extension for duplicate sources, matching module majors, commit-valued versions and BSR metadata. Generic JSON Schema tools enforce structural constraints only. Examples contain synthetic commits/hashes, not fetched data.", "Local replace never rewrites the published lock. --frozen requires a valid complete manifest/lock graph and rejects replacements; it may download exact pinned contents but never resolves a new version. Preserve the lock when investigating a cache mismatch.", "BSR compatibility_snapshot bindings preserve the original request and Buf lock pin, but do not prove BSR revision equivalence or verify the BSR digest. Frozen commands validate metadata and reuse recorded Git targets; older locks with BSR dependencies require easyp mod tidy."}
+		return []string{"Schema comes directly from v1.SchemaJSON. EasyP validates it with the x-easyp-lock-semantics extension for duplicate sources, valid module major suffixes, commit-valued versions and BSR metadata. Generic JSON Schema tools enforce structural constraints only. Examples contain synthetic commits/hashes, not fetched data.", "Local replace never rewrites the published lock. --frozen requires a valid complete manifest/lock graph and rejects replacements; it may download exact pinned contents but never resolves a new version. Preserve the lock when investigating a cache mismatch.", "BSR compatibility_snapshot bindings preserve the original request and Buf lock pin, but do not prove BSR revision equivalence or verify the BSR digest; unresolved entries record unmapped BSR modules skipped with a warning (without a git target). Frozen commands validate metadata and reuse recorded bindings; older locks with BSR dependencies require easyp mod tidy."}
 	case file == v1.GenerateFile && within("inputs.packages", path):
 		return []string{"Names match exact protobuf packages, not prefixes or file paths. Package and path filters intersect. Every selector must match an output source across the selected modules of each project, even without plugins. Unknown names fail before plugins and descriptor writes. Generation filters are not inherited. with_imports is independent per plugin; descriptor include_imports controls exported dependencies."}
 	case file == v1.GenerateFile && within("inputs.paths", path):

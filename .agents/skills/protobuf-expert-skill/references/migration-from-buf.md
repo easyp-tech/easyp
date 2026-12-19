@@ -26,8 +26,9 @@ Coming from EasyP v0 instead? Use [migration-v0-to-v1.md](./migration-v0-to-v1.m
 | `buf dep prune` / tidy | `easyp mod tidy` | |
 | add a dep | `easyp get github.com/org/repo[@v1.2.3]` | |
 | `buf config init` / `buf mod init` | `easyp init --module …` | Remove `buf.yaml` first |
-| `buf build -o x.binpb` | `easyp generate --descriptor_set_out x.binpb [--include_imports]` | |
-| `buf format`, `buf push`, `buf registry` | — | No formatter; no registry (Git is the registry) |
+| `buf build -o x.binpb` | `easyp build -o x.binpb` | Supports `binpb`, `json`, `txtpb`, `--compression gzip`, `-o -`, `--exclude-imports`, `--exclude-source-info`, `--frozen` |
+| `buf format` | `easyp lsp` (`textDocument/formatting`) | Built-in lossless 2-space `.proto` formatter in LSP (no standalone CLI formatter yet) |
+| `buf push`, `buf registry` | — | No registry (Git is the registry) |
 
 ## Step by step
 
@@ -44,13 +45,14 @@ Coming from EasyP v0 instead? Use [migration-v0-to-v1.md](./migration-v0-to-v1.m
 | buf.yaml `deps` | `protobuf.mod` |
 |---|---|
 | `buf.build/googleapis/googleapis` | `require github.com/googleapis/googleapis` |
-| `buf.build/grpc-ecosystem/grpc-gateway` | `require github.com/grpc-ecosystem/grpc-gateway v2.26.0` (unsuffixed v2+ is valid as written; `+incompatible` is optional and cannot bypass a native `protobuf.mod`) |
+| `buf.build/grpc-ecosystem/grpc-gateway` | `require github.com/grpc-ecosystem/grpc-gateway v2.26.0` (unsuffixed `v2+` is valid as written; `+incompatible` is optional and cannot bypass a native `protobuf.mod`) |
 | `buf.build/bufbuild/protovalidate` | `require github.com/bufbuild/protovalidate` |
 | `buf.build/envoyproxy/protoc-gen-validate` | `require github.com/envoyproxy/protoc-gen-validate` |
 | `buf.build/mercari/grpc-federation` | `require github.com/mercari/grpc-federation` |
+| `buf.build/temporalio/nexus-annotations` | `require github.com/nexus-rpc/nexus-proto-annotations` |
 | Other BSR modules | Find the source Git repo, then `easyp get <repo>`; use `--import-root` when the protos sit in a subdirectory |
 
-A Git dependency may itself carry a `buf.yaml` with BSR deps. EasyP maps the known modules above to fixed Git compatibility snapshots and logs a warning. An unknown BSR module fails explicitly.
+A Git dependency may itself carry a `buf.yaml` with BSR deps. EasyP maps the 6 known modules above to fixed Git compatibility snapshots (`resolution: compatibility_snapshot`, including `protovalidate v1.3.0`) and logs a warning. Unknown BSR modules emit a warning and are recorded in `protobuf.lock` with `resolution: unresolved` instead of failing fetch; if a consumer-reachable import actually needs a file from one, add the corresponding Git module to `protobuf.mod`.
 
 ## Lint: buf.yaml → easyp.yaml
 

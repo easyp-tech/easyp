@@ -2,7 +2,7 @@
 
 EasyP v1 replaces the single `easyp.yaml` with four files and refuses to run on v0 configuration. The supported path is the built-in `easyp migrate` command. This guide wraps it in a procedure an agent can follow end to end: inventory → baseline → preview → fix blockers → apply → verify → update the surroundings.
 
-Verified against EasyP `main` (`1fc28b0`, v1.0 contract; v0 baseline: `v0.17.0`).
+Verified against EasyP `main` (`4c67c9c`, v1.2+ contract).
 
 ## Contents
 
@@ -61,7 +61,7 @@ legacy EasyP configuration detected; run easyp migrate --module <identity> to pr
    | `easyp.yaml` has `version: v1` / `linters:`; `easyp.gen.yaml` exists; `protobuf.mod` starts with `module` | **v1**, nothing to migrate |
    | `easyp.yaml` that is only an example or a template (docs, skill assets) | Rename it (`easyp-example.yaml`, **never** `*.easyp.yaml` or `*.easyp.gen.yaml`) or migrate it; `validate-config` scans all of those names |
 
-3. **Check the binary:** `easyp --version`. Until the `v1.0.0` tag is cut, `install.sh` (unpinned) and `brew` still install v0.17.0; install a published `v1.0.0-nightly.YYYYMMDD.N` tag side by side via `install.sh -b`; see [installation.md](./installation.md). Keep v0 available for Step 2.
+3. **Check the binary:** `easyp --version`. EasyP v1 (`v1.2.0+`) is the current stable release across `install.sh`, Homebrew, and Docker `:latest`; see [installation.md](./installation.md). If you still need a v0 binary for Step 2, install the legacy v0 release side by side in a separate directory.
 
 ## Step 2 — Baseline with v0
 
@@ -72,7 +72,7 @@ Work on a dedicated branch. If `git status` shows unrelated changes, ask the use
 Run lint, generate and breaking **exactly the way the project already does**: copy the flags from its Taskfile, Makefile or CI (`-p api`, `-p proto -r .` or no flags at all). Write logs inside the repo's ignored scratch area, or in the agent's scratch directory, not in `/tmp`.
 
 ```bash
-EASYP_V0="go run github.com/easyp-tech/easyp/cmd/easyp@v0.17.0"   # or an installed v0 binary
+EASYP_V0="easyp-v0"   # installed legacy v0 binary (see installation.md)
 
 $EASYP_V0 --format json lint > .easyp-v0-lint.json; echo "lint exit=$?"     # + the project's -p/-r flags
 $EASYP_V0 generate                                                           # + the project's flags
@@ -90,7 +90,8 @@ git status --short
 - Usually the repository path: `github.com/acme/contracts`. For a module nested in a subdirectory, append the directory: `github.com/acme/contracts/proto/billing`.
 - It is **not** the Go `go_package` and **not** the protobuf package.
 - Derive a candidate from `git remote get-url origin`, then **confirm it with the user**. Other repositories will `require` this identity, so it is hard to change later.
-- An unsuffixed identity is valid at any major. Add `/vN` only when that suffix is the published module path; the version major must then equal N.
+- An unsuffixed identity is valid at any semantic major (including `v2.26.0` and `v2.0.0+build.1`). Add `/vN` only when that suffix is the published parallel major-line module path; when present, the version major must equal `N` (`/v0`, `/v1`, `/v01`, and `/v2.0` are invalid).
+- `easyp migrate` keeps unsuffixed `v2+` dependencies as written — it never invents `/vN` or appends `+incompatible`.
 
 ## Step 4 — Preview
 
@@ -117,9 +118,16 @@ easyp migrate --dir . --module github.com/acme/contracts
 | `Legacy directory selection is preserved through literal paths selectors` | `generate.inputs[].directory` became `inputs.paths`. Files outside these paths are not generation targets even when they share a package. |
 | `easyp.lock is retained byte-for-byte` | The old lock stays; delete it later (Step 9). |
 | `Relative paths and variable placeholders are preserved; no plugin is executed` | `${VAR}` in `out`/`opts` is kept; make sure CI still sets the variable. |
-| `using BSR compatibility snapshot` | A dependency's `buf.yaml` declares BSR deps; EasyP maps them to fixed Git snapshots. See [troubleshooting.md](./troubleshooting.md). |
+| `using BSR compatibility snapshot` | A dependency's `buf.yaml` declares BSR deps; EasyP maps 6 known BSR modules (including `temporalio/nexus-annotations` and `protovalidate v1.3.0`) to fixed Git snapshots and records unknown BSR modules as `resolution: unresolved` with a warning instead of failing fetch. See [troubleshooting.md](./troubleshooting.md). |
 | `generate.plugins[N].remote host "plugins.beta.easyp.tech" was updated to "plugins.easyp.tech"` | Legacy beta registry host is rewritten to production automatically. |
 | `generate.plugins[N].remote "…" has no pinned version` / `was pinned to latest version vX.Y.Z` | Unpinned `<host>/<group>/<name>` (or `:latest`) remote plugins are automatically resolved to the highest published semver version when `--resolve-lock` (or wizard network access) is enabled. |
+
+Additional legacy handling built into `easyp migrate`:
+- Numeric `MAJOR.MINOR.PATCH` tags (including peeled `0.0.326^{}` in legacy `easyp.lock`) are accepted and canonicalized to `v0.0.326` in `protobuf.mod` and `protobuf.lock` (prefers `v`-prefixed when both peel to the same commit; errors if they diverge), alongside exact non-`+incompatible` short SemVer tags (`v1`, `v1.2`).
+- Omitted `directory.root` in a dependency's legacy `easyp.yaml` is not treated as declared root metadata, and omitted `git_repo.root` (`git_selection`) keeps producer metadata or historical `.` without triggering intrinsic root inference.
+- Unused legacy `version` and `name` keys in a dependency's `easyp.yaml` are ignored.
+- Gitlink submodules (mode `160000`) are skipped during migration file checks (matching `git archive` and native snapshots).
+- Strict lock validation uses commit-date ordering (`CommitTime`, with a zero-network cached `parent`-header tie-breaker for same-second commits) with no silent `pin < req` bypass, ensuring migrated locks pass `--frozen`.
 
 Show the user the candidate `easyp.yaml`, `easyp.gen.yaml` and `protobuf.mod`, and confirm before applying.
 
@@ -131,10 +139,10 @@ migrate refuses to convert what it cannot prove equivalent. The error is printed
 |---|---|---|
 | `unsupported legacy breaking.use "WIRE_JSON"` (or `WIRE`, `PACKAGE`) | Only FILE converts automatically | Remove `breaking.use`, migrate, then set `breaking.categories: [WIRE_JSON]` in the new `easyp.yaml`. |
 | `generate.plugins[N].remote needs a pinned semantic version` (or `was not found`) | Unpinned remote plugin whose version is hidden behind `${ENV}`, uses a non-`<host>/<group>/<name>` path, or is not published in the registry (ordinary unpinned `<host>/<group>/<name>` and `:latest` plugins resolve automatically with `--resolve-lock` or wizard confirmation). | Pin them in the v0 file (`remote: plugins.easyp.tech/grpc/go:v1.6.2`) or check the plugin name on `plugins.easyp.tech`, then rerun preview. See [choosing remote plugin pins](#choosing-remote-plugin-pins). |
-| `unsupported ref "<name>": use a semantic version or full Git commit` | `deps` entry pinned to a branch, short hash or non-numeric tag (`@common-protos-1_3_1`) | Replace it with the full commit: `git ls-remote https://<repo> <name>` (for an annotated tag, use the `^{}` line). Or remove the pin and add it after migration with `easyp get repo@<name>`, which resolves named tags. A numeric `MAJOR.MINOR.PATCH` tag such as `@0.0.326` is accepted and written as `v0.0.326`. |
+| `unsupported ref "<name>": use a semantic version or full Git commit` | `deps` entry pinned to a branch, short hash or non-numeric tag (`@common-protos-1_3_1`) | Replace it with the full commit: `git ls-remote https://<repo> <name>` (for an annotated tag, use the `^{}` line). Or remove the pin and add it after migration with `easyp get repo@<name>`, which resolves named tags. A numeric `MAJOR.MINOR.PATCH` tag such as `@0.0.326` (or peeled `0.0.326^{}` in `easyp.lock`) is accepted and written as `v0.0.326`. |
 | `legacy easyp.lock is missing required dependency X; recover its historical pin` | `deps` lists X but `easyp.lock` has no entry for it | Restore the entry from git history (`git log -p -- easyp.lock`), or run v0 `easyp mod download` to record it. migrate never silently picks HEAD for a dependency it expected to be locked. |
-| `incompatible requirement X@A: historical commit is B` | Another dependency (through its BSR snapshot) needs X at a commit different from your `easyp.lock` pin | Use the [re-resolution fallback](#fallback-re-resolve-dependencies). *(Note: current v1 `migrate` accepts Buf v2 `includes`/`excludes` metadata and prefers verified historical Git pins for BSR snapshots.)* |
-| *(fallback)* `module X has conflicting requirements A and B` from `mod tidy` | Your pin for X disagrees with the commit another dependency requires (typically a fixed BSR snapshot such as googleapis `03a91044…` required through grpc-gateway) | Pin X to the commit the other dependency requires: the snapshot is fixed and cannot move. Or drop the version from X's `require` line. Then compare the generated code (Step 7) and tell the user that X moved. |
+| `incompatible requirement X@A: historical commit is B` | Untagged commits (including normalized legacy pseudo-versions) are ordered by UTC committer date (`CommitTime`, with cached `parent`-header tie-breaking for same-second commits), so this triggers when your historical `easyp.lock` pin is older than another dependency's requirement (for example a newer BSR snapshot), two same-second commits are incomparable, or a tag disagrees with an exact commit | Use the [re-resolution fallback](#fallback-re-resolve-dependencies). *(Current v1 `migrate` accepts Buf v2 `includes`/`excludes` metadata, keeps unsuffixed `v2+` dependencies as written, and validates historical pins strictly so migrated locks pass `--frozen`.)* |
+| *(fallback)* `module X has conflicting requirements A and B` from `mod tidy` | A SemVer tag disagrees with an exact commit requirement, or two untagged commits share the same committer second without a cached parent relationship (ordinary different-second untagged commits resolve to the newer UTC committer date automatically) | Pin X to the commit or tag the other dependency requires, or drop the version from X's `require` line. Then compare the generated code (Step 7) and tell the user that X moved. |
 | `legacy EasyP configuration detected` from a **nested** path | Another v0 project inside the tree | Migrate that directory too (`--dir path --module <its identity>`), or rename it if it is only an example. |
 | `Resolve <dir>: no such file or directory` | `generate.inputs[].directory.path` is resolved relative to its `root` | Fix the v0 input. It is already broken in v0. |
 | *(after apply)* `malformed lint directive "easyp:off"` from `easyp lint` | v1 accepts only `easyp:disable RULE` / `easyp:enable RULE`; any other `easyp:` comment fails the run | `grep -rn 'easyp:' --include='*.proto' .` and rewrite each one as a `// easyp:disable RULE[, RULE]` / `// easyp:enable RULE` pair that names the rules. `buf:lint:ignore` and `nolint:` still work. |
@@ -211,7 +219,7 @@ easyp breaking --against HEAD            # v1 vs v1 sanity check once the migrat
 Expected results:
 
 - **Lint:** same issue set as the baseline. migrate expands v0 groups into exact rule lists, so the result is identical unless you change `linters.default` later.
-- **Generated code:** identical, **except** the descriptor header line `// 	protoc v0.14.1-v0.17.0-…-easyp` → `…-v1.0.0-…`. Any other diff needs an explanation: plugin version, dependency version from the fallback, or `inputs.paths` selection.
+- **Generated code:** identical, **except** the descriptor header line `// 	protoc ...-v0.x-...-easyp` → `…-v1.2.0-…`. Any other diff needs an explanation: plugin version, dependency version from the fallback, or `inputs.paths` selection.
 - **Breaking against the v0 base branch:** v1 `easyp breaking` reads and verifies the v0 baseline's committed `easyp.lock` (including in `--frozen` mode), so `easyp breaking --against <default-branch>` works directly on projects with locked dependencies. If the v0 repo also has nested subprojects (`examples/.../easyp.yaml`), scope the root check with `--path proto` (`easyp breaking --path proto --against <default-branch>`) because the v0 baseline lacks `protobuf.mod` boundaries for nested directories. Only if the v0 baseline lacked `easyp.lock` pins or used unverifiable legacy local replacements will it fail — in that case, rely on the Step 2 v0 `breaking` check for the migration PR, and once merged both sides are v1.
 - **Base branch name:** use the repository's real default branch (`git symbolic-ref refs/remotes/origin/HEAD`), not `main` by assumption.
 - **`symbol … already defined`** across unrelated directories means the module root `.` includes example or test projects. Scope the check with `--path proto` (as the old CI did), or narrow `roots` in `protobuf.mod`.
@@ -246,8 +254,8 @@ Agent instructions count too: `AGENTS.md`, `.github/agents`, `.github/instructio
 | `easyp mod download` in CI | `easyp --frozen mod download` |
 | `easyp mod update` | `easyp mod update` (rewrites `protobuf.mod` + `protobuf.lock`) |
 | cache key on `easyp.lock`, path `~/.easyp` | key on `protobuf.lock`, path `~/.easyp/v1` |
-| `install.sh` (unpinned), `brew install` | pin a nightly tag explicitly (see [ci-cd-integration.md](./ci-cd-integration.md)) |
-| `easyp-tech/actions/*@v1` without `version` | pass `version: v1.0.0-nightly.YYYYMMDD.N` (the action runs the Docker image of that tag) |
+| `install.sh` (unpinned), `brew install` | pin a stable v1 tag such as `v1.2.0` in CI (unpinned installs the latest stable v1 release; see [ci-cd-integration.md](./ci-cd-integration.md)) |
+| `easyp-tech/actions/*@v1` without `version` | pin `version: v1.2.0` for reproducible pipelines (omitting `version` resolves `latest` stable v1) |
 | `.gitignore` ignoring `easyp.lock` patterns | commit `protobuf.mod` and `protobuf.lock` |
 
 Cleanup, **only after the user confirms** the verification results: delete `easyp.lock` (or `easyp.lock.v0`), `*.v0.bak` and `*.v0.orig` (they stay in git history), and update README/docs that show v0 config or commands.

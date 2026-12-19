@@ -4,31 +4,31 @@
 
 | Channel | Installs | Notes |
 |---|---|---|
-| `curl -fsSL https://easyp.tech/install.sh \| sh` | **v0.17.0** until `v1.0.0` GA (then **v1**) | SHA-256 verified; installs `easyp` (and `easyp-mcp` on v1) into `~/.local/bin`; supports `-b <dir> <tag>` for CI and pinned nightlies |
-| `brew install easyp-tech/tap/easyp` | **v0.17.0** until `v1.0.0` GA (then **v1**) | Installs `easyp` (and `easyp-mcp` once `v1.0.0` is tagged) |
-| `ghcr.io/easyp-tech/easyp:latest` | **v0** until `v1.0.0` GA (then **v1**) | Nightlies never move Docker `latest` |
-| `v1.0.0-nightly.YYYYMMDD.N` tags | **v1 (nightly)** | Explicit opt-in: install script (`sh -s -- <tag>`), release archive, or Docker tag |
+| `curl -fsSL https://easyp.tech/install.sh \| sh` | **v1 (latest stable)** | SHA-256 verified; installs `easyp` and `easyp-mcp` into `~/.local/bin`; supports `-b <dir> <tag>` for CI and pinned releases |
+| `brew install easyp-tech/tap/easyp` | **v1 (latest stable)** | Installs `easyp` and `easyp-mcp` |
+| `ghcr.io/easyp-tech/easyp:latest` | **v1 (latest stable)** | Pin a specific tag such as `:v1.2.0` in CI |
+| `v0.17.0` tag | **v0 (legacy)** | Explicit opt-in for unmigrated v0 repositories |
 
-Check `easyp --version` and `gh release list -R easyp-tech/easyp --limit 10` before picking a channel. Until the stable `v1.0.0` tag is published, `install.sh` (without a tag), `brew`, and `:latest` still point to v0.17.0; once `v1.0.0` is published, all three select v1 directly. A v1 binary refuses v0 configuration, and v0 cannot read v1 files.
+Check `easyp --version` and `gh release list -R easyp-tech/easyp --limit 10` before picking a channel. Stable v1 (`v1.2.0+`) is live across `install.sh`, Homebrew, Docker `:latest`, and `go install …@latest`. A v1 binary refuses v0 configuration, and v0 cannot read v1 files.
 
-List published releases and nightlies:
+List published releases:
 
 ```bash
 gh release list -R easyp-tech/easyp --limit 10      # or https://github.com/easyp-tech/easyp/releases
 ```
 
-## v1 (nightly, or `v1.0.0` once tagged)
+## v1 (stable)
 
 ### Install script (Linux, macOS & CI/CD)
 
 Downloads the release archive, verifies SHA-256 against `easyp-<ver>-checksums.txt`, and installs `easyp` and `easyp-mcp` without needing Go or `protoc`:
 
 ```bash
-# Latest stable release into ~/.local/bin (v1 once v1.0.0 is tagged):
+# Latest stable v1 release into ~/.local/bin:
 curl -fsSL https://easyp.tech/install.sh | sh
 
-# Pin a specific tag and isolated directory (CI or pre-GA nightly):
-curl -fsSL https://easyp.tech/install.sh | sh -s -- -b "$HOME/.local/share/easyp-v1/bin" v1.0.0-nightly.20261014.1
+# Pin a specific release tag and directory (for CI):
+curl -fsSL https://easyp.tech/install.sh | sh -s -- -b "$HOME/.local/bin" v1.2.0
 ```
 
 ### Release archive
@@ -36,7 +36,7 @@ curl -fsSL https://easyp.tech/install.sh | sh -s -- -b "$HOME/.local/share/easyp
 Archives are named `easyp-<version-without-v>-<os>-<arch>.tar.gz` (`.zip` on Windows) and contain `easyp` and `easyp-mcp`, plus a `checksums.txt`:
 
 ```bash
-V=1.0.0-nightly.20261014.1   # or 1.0.0 once GA
+V=1.2.0
 gh release download "v$V" -R easyp-tech/easyp -p "easyp-$V-linux-amd64.tar.gz" -p "easyp-$V-checksums.txt"
 sha256sum -c --ignore-missing "easyp-$V-checksums.txt"
 tar xzf "easyp-$V-linux-amd64.tar.gz"
@@ -49,10 +49,10 @@ Platforms: `darwin-amd64`, `darwin-arm64`, `linux-amd64`, `linux-arm64`, `linux-
 
 ```bash
 docker run --rm -v "$PWD:/workspace" -w /workspace \
-  ghcr.io/easyp-tech/easyp:v1.0.0-nightly.20261014.1 lint
+  ghcr.io/easyp-tech/easyp:v1.2.0 lint
 ```
 
-Once `v1.0.0` is published, use `ghcr.io/easyp-tech/easyp:v1.0.0` (or `:latest`). Nightlies publish only exact tags.
+Use a pinned tag such as `ghcr.io/easyp-tech/easyp:v1.2.0` in CI (or `:latest` for local use).
 
 ### From source
 
@@ -73,8 +73,8 @@ docker run --rm -v "$PWD:/workspace" -w /workspace ghcr.io/easyp-tech/easyp:v0.1
 ## Verify
 
 ```bash
-easyp --version          # v1.0.0-nightly.… or v0.x
-easyp --help             # v1 lists: get, migrate, mod tidy
+easyp --version          # v1.2.0+ or v0.x
+easyp --help             # v1 lists: build, get, lsp, migrate, mod tidy
 ```
 
 ## Shell completions
