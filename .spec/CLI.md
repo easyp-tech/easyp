@@ -416,7 +416,8 @@ Configuration selection is command-local: <code>lint</code>, <code>breaking</cod
 | <code>EASYP_GIT_TIMEOUT</code> | Per-operation timeout for Git subprocesses and cache-lock acquisition | <code>5m</code> |
 | <code>EASYP_INIT_DIR</code> | Init directory | <code>.</code> |
 | <code>EASYP_PROXY</code> | Host substituted when fetching Git dependencies. Module identities in <code>protobuf.mod</code> and <code>protobuf.lock</code> stay unchanged. | unset |
-| <code>EASYP_REMOTE_TIMEOUT</code> | Per-request timeout for remote plugin gRPC generation calls | <code>30s</code> |
+| <code>EASYP_REMOTE_TIMEOUT</code> | Per-request timeout for remote plugin gRPC calls (generation and version lookups) | <code>120s</code> (generation), <code>30s</code> (version lookup) |
+| <code>EASYP_TOKEN</code> | Bearer token sent as gRPC <code>authorization</code> metadata to remote plugin registries over TLS or loopback hosts | unset |
 | <code>EASYPPATH</code> | Module cache root | <code>$HOME/.easyp</code> |
 
 The cache path is resolved to an absolute path by [internal/api/runtime.go](../internal/api/runtime.go). Import consumers may install missing locked sources in that cache. Native dependency declarations belong in <code>protobuf.mod</code>, not the removed generation input configuration.
