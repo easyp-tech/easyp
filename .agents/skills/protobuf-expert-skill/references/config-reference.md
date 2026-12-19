@@ -38,18 +38,21 @@ replace github.com/acme/types => ../types
 
 | Directive | Rules |
 |---|---|
-| `module <identity>` | Exactly one. Includes the subdirectory for a module nested in a repository. A `/vN` suffix, when present, is the module major. |
+| `module <identity>` | Exactly one. Includes the subdirectory for a module nested in a repository. A `/vN` suffix is optional (for parallel major lines); when present, it fixes the module major. |
 | `roots <dir>` / `roots ( … )` | Import roots relative to this file; default `.`. Cannot escape the module directory. |
-| `require <module> [version]` | One per dependency, as a line or inside a `( … )` block. The version is a **separate token**: omitted (Git HEAD, pinned in the lock on first resolve), semver tag `v1.2.3`, or a full 40/64-hex commit. `module@v1.2.3` is rejected. |
+| `require <module> [version]` | One per dependency, as a line or inside a `( … )` block. The version is a **separate token**: omitted (Git HEAD, pinned in the lock on first resolve), semantic version (`v1.2.3`, short `v1` / `v1.2`, `v2.0.0+build.1`, or canonicalized from numeric tag `0.0.326` → `v0.0.326`), or a full 40/64-hex commit. `module@v1.2.3` is rejected. |
 | `replace <module> => <path>` | Local development overlay; relative to this file. Never written to the lock. `--frozen` rejects any `replace`. |
 | `// indirect` | Added by `get`/`tidy` for transitive requirements. |
 
-Major versions:
-- An unsuffixed identity accepts any semantic major, including `v2.26.0`.
-- A path ending in `/vN` must use that major. `/v0`, `/v1`, and `/v01` are invalid.
-- `+incompatible` remains a valid spelling of an unsuffixed v2+ tag. It cannot bypass a native `protobuf.mod`. `easyp get` does not add it.
+**Major versions:**
+- An unsuffixed module identity accepts any semantic major, including `v2.26.0` and non-`+incompatible` build metadata such as `v2.0.0+build.1`.
+- `/vN` (`N >= 2`) is optional for parallel major lines; when present, the version major must equal `N`. `/v0`, `/v1`, `/v01`, and `/v2.0` are invalid.
+- `+incompatible` remains a valid spelling for an unsuffixed pre-native `v2+` requirement. It cannot bypass a native `protobuf.mod`, and `easyp get` does not add it.
 
-For a nested module, semver tags are directory-prefixed (`common/v1.2.3`).
+**Git tags & commit-date ordering:**
+- Numeric unprefixed `MAJOR.MINOR.PATCH` tags (`0.0.326`, including peeled `0.0.326^{}` in legacy locks) canonicalize to `v0.0.326` in `protobuf.mod` and `protobuf.lock`. If both `v0.0.326` and `0.0.326` exist on the remote, EasyP prefers the `v`-prefixed tag when they peel to the same commit and errors if they diverge.
+- Exact non-`+incompatible` short SemVer tags (`v1`, `v1.2`) match directly alongside full `vX.Y.Z` tags. For a nested module, SemVer tags are directory-prefixed (`common/v1.2.3`).
+- Semantic versions follow Minimal Version Selection (highest minimum for the same identity). When no semantic tag is required, untagged full commits (including normalized legacy pseudo-versions) are ordered by UTC committer date, breaking same-second ties only via zero-network cached `parent`-header ancestry (`git cat-file commit`, compatible with `--depth=1`). Conflicts occur only for incomparable same-second commits or when a SemVer tag and an exact commit disagree (commits are never ordered against SemVer tags).
 
 Prefer editing through commands:
 
@@ -81,9 +84,20 @@ modules:
 | `modules[].commit` | Full commit hash. |
 | `modules[].hash` | `h1:` directory hash of the installed snapshot, verified on every cache hit. |
 | `modules[].roots` | Import roots inferred for a dependency without metadata (or given via `get --import-root`). |
-| `modules[].bsr` | Record of a BSR dependency mapped to a fixed Git compatibility snapshot. |
+| `modules[].bsr` | Record of BSR dependencies declared in a Git dependency's `buf.yaml`: either `resolution: compatibility_snapshot` (mapped to a fixed Git snapshot) or `resolution: unresolved` (unmapped BSR module, warning emitted instead of failing fetch). |
 
 A module without dependencies still needs a lock (`modules: []`) for `--frozen` runs.
+
+**BSR compatibility snapshots:** when a Git dependency's `buf.yaml` declares BSR deps, EasyP maps 6 known BSR modules to fixed Git snapshots (`resolution: compatibility_snapshot`) with a warning, and records any unknown BSR module with `resolution: unresolved` (no `git` target) instead of failing fetch. If a consumer-reachable import actually requires a file from an unresolved BSR module, import validation fails and lists the skipped BSR modules so you can add the Git module explicitly in `protobuf.mod`.
+
+| BSR module | Git module | Fixed revision |
+|---|---|---|
+| `buf.build/googleapis/googleapis` | `github.com/googleapis/googleapis` | `03a91044136a014466d4293eb1fe91f2b02075d2` |
+| `buf.build/grpc-ecosystem/grpc-gateway` | `github.com/grpc-ecosystem/grpc-gateway` | `v2.31.0+incompatible` |
+| `buf.build/mercari/grpc-federation` | `github.com/mercari/grpc-federation` | `v1.27.0` |
+| `buf.build/envoyproxy/protoc-gen-validate` | `github.com/envoyproxy/protoc-gen-validate` | `v1.3.3` |
+| `buf.build/bufbuild/protovalidate` | `github.com/bufbuild/protovalidate` | `v1.3.0` |
+| `buf.build/temporalio/nexus-annotations` | `github.com/nexus-rpc/nexus-proto-annotations` | `v0.1.0` |
 
 ## easyp.yaml — lint and breaking policy
 
@@ -194,6 +208,7 @@ Plugin rules:
 - Exactly one of `name`, `path`, `command`, `remote`.
 - `out` is required.
 - `version` must be a pinned semver and is allowed **only** with `remote`. `remote: host/p:v1` is rejected: split it into `remote` + `version`.
+- Remote plugin calls use `EASYP_REMOTE_TIMEOUT` (default `120s` for `GenerateCode`, `30s` for `Plugins` version lookup) and optional `EASYP_TOKEN` (`authorization: Bearer <token>` on both RPCs over TLS or loopback only; blocked on plaintext non-loopback `http://`; mTLS is not supported).
 - `opts` values may be scalars or lists; a list repeats the option.
 
 Generation rules:

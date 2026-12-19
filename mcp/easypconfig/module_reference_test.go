@@ -202,3 +202,38 @@ func TestModuleReferenceActualMCPRegistration(t *testing.T) {
 		assert.True(t, out.IsError)
 	}
 }
+
+func TestReferenceDescriptionsReflectCurrentDependencyRules(t *testing.T) {
+	t.Parallel()
+
+	modField, err := Describe(DescribeInput{File: v1.ModuleFile, Path: "module"})
+	require.NoError(t, err)
+	require.Len(t, modField.Fields, 1)
+	assert.Contains(t, modField.Fields[0].Description, "unsuffixed identity accepts any semantic major")
+	assert.Contains(t, modField.Fields[0].Description, "optional /vN")
+
+	reqMod, err := Describe(DescribeInput{File: v1.ModuleFile, Path: "require[].module"})
+	require.NoError(t, err)
+	require.Len(t, reqMod.Fields, 1)
+	assert.Contains(t, reqMod.Fields[0].Description, "Unsuffixed identities accept any semantic major")
+	assert.Contains(t, reqMod.Fields[0].Description, "optional /vN")
+
+	reqVer, err := Describe(DescribeInput{File: v1.ModuleFile, Path: "require[].version"})
+	require.NoError(t, err)
+	require.Len(t, reqVer.Fields, 1)
+	assert.Contains(t, reqVer.Fields[0].Description, "canonicalize to vX.Y.Z")
+	assert.Contains(t, reqVer.Fields[0].Description, "UTC committer date")
+	assert.Contains(t, reqVer.Fields[0].Description, "parent-header tie-breaker")
+
+	lockSource, err := Describe(DescribeInput{File: v1.LockFile, Path: "modules[].source"})
+	require.NoError(t, err)
+	require.Len(t, lockSource.Fields, 1)
+	assert.Contains(t, lockSource.Fields[0].Description, "unsuffixed path accepts any semantic major")
+	assert.Contains(t, lockSource.Fields[0].Description, "optional /vN")
+
+	bsrResolution, err := Describe(DescribeInput{File: v1.LockFile, Path: "modules[].bsr[].resolution"})
+	require.NoError(t, err)
+	require.Len(t, bsrResolution.Fields, 1)
+	assert.Contains(t, bsrResolution.Fields[0].Description, "unresolved")
+	assert.Equal(t, []string{"compatibility_snapshot", "exact", "unresolved"}, bsrResolution.Fields[0].AllowedValues)
+}

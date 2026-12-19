@@ -38,7 +38,7 @@ curl -fsSL https://easyp.tech/install.sh | sh
 Pin a specific release and destination directory in CI/CD:
 
 ```sh
-curl -fsSL https://easyp.tech/install.sh | sh -s -- -b /usr/local/bin v1.0.0
+curl -fsSL https://easyp.tech/install.sh | sh -s -- -b /usr/local/bin v1.2.0
 ```
 
 ### Docker
@@ -121,7 +121,8 @@ For comprehensive usage information, consult EasyP's [documentation](https://eas
 * [`easyp breaking`](https://easyp.tech/docs/cli/breaking-changes) - Breaking change detection
 * [`easyp mod`](https://easyp.tech/docs/cli/package-manager) - Package management
 * [`easyp generate`](https://easyp.tech/docs/cli/generator) - Code generation
-* `easyp build` - Compile proto modules and optionally export a deterministic `FileDescriptorSet` (`binpb`, `json`, `txtpb`, optional `gzip`, or stdout `-`) without requiring `easyp.gen.yaml`
+* [`easyp build`](https://easyp.tech/docs/cli/build) - Compile proto modules and optionally export a deterministic `FileDescriptorSet` (`binpb`, `json`, `txtpb`, optional `gzip`, or stdout `-`) without requiring `easyp.gen.yaml`
+* [`easyp lsp`](https://easyp.tech/docs/cli/lsp) - Run the Protocol Buffers language server over stdio (diagnostics, navigation, completion, formatting, and code actions)
 * `easyp validate-config` - Validate `easyp.yaml`, `easyp.gen.yaml`, `protobuf.mod`, and `protobuf.lock` (JSON or text output)
 * Global flag: `--format, -f` / env `EASYP_FORMAT` (`text` or `json`) for commands that support formatted output
 
@@ -161,7 +162,7 @@ While Protocol Buffers offer significant technical advantages over REST/JSON, ac
 
 EasyP v1 uses `protobuf.mod` for module identity, source roots, and dependencies. `easyp.gen.yaml` selects modules and plugins; `easyp.yaml` configures lint and breaking checks. Run `easyp get <module>[@version|@tag|@commit]` from the module directory to add a direct requirement and record its transitive dependencies as `// indirect`. Named Git tags are resolved to full commits before the requirement is written. The command writes pinned commits and content hashes to `protobuf.lock`; `easyp mod tidy` resolves requirements already in the manifest.
 
-Git dependencies using Buf can resolve known BSR dependencies through fixed Git snapshots, including the Googleapis dependency of grpc-gateway and grpc-federation. The lock retains the original BSR reference, commit and digest with `resolution: compatibility_snapshot`; the CLI explicitly reports that BSR revision equivalence and digest verification are not guaranteed. Frozen commands reuse the recorded mapping. Unknown BSR modules fail explicitly. See [supported mappings and resolver boundaries](.spec/config/dependency.md#bsr-compatibility-snapshots).
+Git dependencies using Buf can resolve known BSR dependencies through fixed Git snapshots, including the Googleapis dependency of grpc-gateway and grpc-federation. The lock retains the original BSR reference, commit and digest with `resolution: compatibility_snapshot`; the CLI explicitly reports that BSR revision equivalence and digest verification are not guaranteed. Frozen commands reuse the recorded bindings. Unknown BSR modules without a mapping emit a warning and are recorded with `resolution: unresolved` (and no `git` target); if any consumer-reachable import requires a file from an unresolved BSR module and no explicit Git `require` supplies it, import validation fails and lists the skipped BSR modules. See [supported mappings and resolver boundaries](.spec/config/dependency.md#bsr-compatibility-snapshots).
 
 The [`easyp_config_describe` MCP tool](mcp/easypconfig/README.md) describes the editable v1 YAML files and uses the same JSON Schemas as the CLI.
 

@@ -1,12 +1,14 @@
 # EasyP v1 CLI Commands Reference
 
-Verified against `easyp --help` on EasyP `main` (`1fc28b0`, v1.0 contract). Running a v0 binary? Its flags differ: see [v0 → v1 changes](#v0--v1-command-changes).
+Verified against `easyp --help` on EasyP `main` (`4c67c9c`, v1.2+ contract). Running a v0 binary? Its flags differ: see [v0 → v1 changes](#v0--v1-command-changes).
 
 ```text
 easyp
+├── build                       Compile proto files and optionally export a FileDescriptorSet
 ├── lint (l)                    Lint proto files with the effective easyp.yaml policy
 ├── generate (g)                Run easyp.gen.yaml generators
 ├── breaking                    Compare API compatibility against a Git ref
+├── lsp                         Run the Protocol Buffers language server (LSP 3.17) over stdio
 ├── get                         Add/promote a requirement in protobuf.mod and lock it
 ├── mod (m)
 │   ├── download                Install exactly what protobuf.lock pins
@@ -31,19 +33,53 @@ Put them before the command: `easyp --format json lint`.
 | `--format` | `-f` | `text` (`json` for `ls-files`, `validate-config`) | `EASYP_FORMAT` | `text` or `json` |
 | `--frozen` | — | `false` | — | Use the existing `protobuf.mod` + `protobuf.lock` exactly. No resolution, no file writes. **Never** inferred from `CI=true`. |
 
-Global `--cfg`/`--config` and `EASYP_CFG` were removed. Pass `--config <path>` **after** the command name (`lint`, `breaking`, `generate`, or `validate-config`).
+Global `--cfg`/`--config` and `EASYP_CFG` were removed. Pass `--config <path>` **after** the command name (`lint`, `breaking`, `generate`, `validate-config`, or `lsp`).
 
 Other environment variables:
 - `EASYPPATH`: cache root, default `$HOME/.easyp`; v1 uses `$EASYPPATH/v1/…`.
 - `EASYP_INIT_DIR`: default for `init --dir`.
 - `EASYP_GIT_TIMEOUT`: per-operation timeout for Git commands and cache-lock acquisition (default `5m`).
+- `EASYP_PROXY`: host (or `host:port`) substituted when fetching Git dependencies; module identities, lock sources, and hashes remain unchanged.
+- `EASYP_REMOTE_TIMEOUT`: per-request timeout for remote plugin gRPC calls (default `120s` for `GenerateCode`, `30s` for `Plugins` version lookup).
+- `EASYP_TOKEN`: bearer token sent as gRPC `authorization: Bearer <token>` metadata on remote plugin `Plugins` and `GenerateCode` calls over TLS or loopback hosts only; refused on plaintext non-loopback `http://` (mTLS is not supported).
+
+## build
+
+Available since `easyp v1.2.0`. Compiles a producer protobuf module (or plain directory) with the built-in `easyprotoc` compiler and optionally exports a deterministic `FileDescriptorSet` — without requiring `easyp.gen.yaml`, running generation plugins, or applying consumer `managed` rewrites.
+
+```bash
+easyp build                                                    # compile-only check (no output file)
+easyp build --frozen -o dist/api.pb                            # frozen binary FileDescriptorSet
+easyp build --exclude-source-info -o dist/api.min.pb.gz        # gzip inferred from .gz suffix
+easyp build --compression gzip -o dist/api.binpb.gz            # explicit gzip compression
+easyp build --output-format json -o - | jq '.file[].name'      # compact JSON streamed to stdout
+easyp build --output-format txtpb -o dist/api.txtpb            # multiline textproto output
+easyp build --path proto/public --package acme.public.v1 -o dist/public.pb
+easyp build --dir services/billing --exclude-imports -o dist/billing.pb
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--dir` | nearest ancestor `protobuf.mod` or cwd | Module or plain source directory to build; when explicit, does not climb to ancestor manifests |
+| `--output`, `-o` | empty (compile-only) | Output file path for serialized `FileDescriptorSet`, or `-` for stdout |
+| `--output-format` | inferred from `--output` (`binpb` default) | Format: `binpb`, `json`, or `txtpb`. Requires `--output`. |
+| `--compression` | inferred from `.gz` suffix (`none` default) | Compression: `none` or `gzip`. Requires `--output`. |
+| `--exclude-imports` | `false` | Exclude transitive dependencies and well-known types (included by default for self-contained artifacts) |
+| `--exclude-source-info` | `false` | Omit `SourceCodeInfo` (comments and source locations) |
+| `--path`, `-p` | all module sources | Limit targets to a module-relative file or directory path (repeatable; unmatched selectors fail) |
+| `--package` | all module packages | Limit targets to an exact protobuf package name (repeatable; intersected with `--path`) |
+| `--frozen` | `false` | Require `protobuf.mod` and `protobuf.lock` without `replace` directives or dependency resolution |
+
+- **Arguments:** rejects positional arguments; use `--dir`, `--path`, and `--package`.
+- **Format & compression inference:** `.json` / `.json.gz` → `json`; `.txtpb` / `.textproto` (+ `.gz`) → `txtpb`; `.pb` / `.binpb` / `.protoset` / `-` (+ `.gz`) → `binpb`.
+- **Guarantees:** target files are sorted, `binpb` / `json` / `gzip` outputs are byte-deterministic, file writes are atomic, and `json`/`txtpb` preserve custom option extensions even with `--exclude-imports`.
+- **Exit codes:** `0` on success; `2` on compile errors, missing imports, import collisions, unmatched filters, or `--frozen` violations.
 
 ## lint
 
 ```bash
-easyp lint                          # nearest easyp.yaml, its whole subtree (when roots is .)
-easyp lint --root proto             # when protobuf.mod sets `roots proto` and files import each other
-easyp lint --config strict.easyp.yaml --root proto
+easyp lint                          # nearest easyp.yaml, its whole subtree
+easyp lint --config strict.easyp.yaml
 easyp lint --path proto             # only files under proto/
 easyp --format json lint > issues.jsonl
 ```
@@ -55,7 +91,7 @@ easyp --format json lint > issues.jsonl
 | `--root`, `-r` | policy directory | Override the operation root |
 | `--frozen` | `false` | See global flag |
 
-- **Policy discovery & `roots`:** `lint` uses the nearest ancestor `easyp.yaml` and defaults `--root` to that policy's directory. When `protobuf.mod` declares a subdirectory root (e.g. `roots proto`) and local files import each other relative to that root (`import "acme/common/v1/money.proto"`), pass `--root proto` so `lint` compiles each file under its canonical import path instead of colliding `proto/acme/...` with `acme/...`. Descendant `easyp.yaml` files govern their own subtrees, so a nested **v0** file fails the whole run.
+- **Policy discovery & `roots`:** `lint` uses the nearest ancestor `easyp.yaml`, defaults `--root` to that policy's directory, and resolves cross-file imports under subdirectory `roots` declared in `protobuf.mod` automatically. Descendant `easyp.yaml` files govern their own subtrees, so a nested **v0** file fails the whole run.
 - **Output:** text is `path:line:col:source message (RULE)`. JSON is one object per line (JSONL), not an array.
 - **Exit codes:**
   - `0`: clean;
@@ -114,11 +150,31 @@ easyp --format json breaking --against HEAD~1
   - `130`: interrupted (`SIGINT`/`SIGTERM`).
 - **CI:** needs full history (`fetch-depth: 0`).
 
+## lsp
+
+Available since `easyp v1.1.0`. Starts a built-in Protocol Buffers Language Server (LSP 3.17) over `stdio` powered directly by `easyprotoc` and the EasyP v1 linter (no external `protoc` or `clang-format` required).
+
+```bash
+easyp lsp --stdio
+easyp lsp --stdio --config strict.easyp.yaml
+easyp --debug lsp --stdio
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--stdio` | `true` | Communicate over standard input/output using JSON-RPC 2.0 framing (only transport supported) |
+| `--config` | policy discovery | Select an explicit `easyp.yaml` policy file instead of workspace discovery |
+
+- **Capabilities:** live compile and lint diagnostics on unsaved buffers, go-to-definition, hover docs, document and workspace symbols, context-aware completion (imports, types, options, next field/enum tag numbers), find references, safe workspace rename, semantic tokens, lossless 2-space `.proto` formatting, and quick-fix code actions (`IMPORT_USED`, naming rule renames, `// easyp:disable <RULE>`).
+- **Workspace & cache:** reads `protobuf.mod` (`roots`, local `replace`), cached `~/.easyp/v1` modules, `easyp_vendor/`, `easyp.yaml` (including `extends`), and embedded well-known types (materialized read-only under `~/.easyp/v1/wkt/`). Also works zero-config in plain `.proto` directories.
+- **No network mutation:** `easyp lsp` never writes `protobuf.lock` or fetches remote dependencies; run `easyp mod download` first if remote dependencies are not yet cached.
+
 ## get
 
 ```bash
 easyp get github.com/googleapis/googleapis                     # HEAD, pinned to a commit in the lock
-easyp get github.com/acme/contracts@v1.2.3                     # semver tag
+easyp get github.com/acme/contracts@v1.2.3                     # semver tag (also accepts short v1 / v1.2)
+easyp get github.com/acme/contracts@0.0.326                    # numeric tag → canonicalized to v0.0.326
 easyp get github.com/acme/contracts@3f9c…(full commit)
 easyp get github.com/googleapis/googleapis@common-protos-1_3_1 # named tag → full commit in protobuf.mod
 easyp get --import-root proto gitlab.com/acme/svc              # dependency's import root hint (repeatable)
@@ -129,14 +185,15 @@ easyp get --import-root proto gitlab.com/acme/svc              # dependency's im
   - resolves the transitive graph;
   - checks every import of the module;
   - writes `protobuf.mod` + `protobuf.lock`.
-- **Versions:**
+- **Versions & tags:**
   - branch names are not accepted;
-  - an unsuffixed module accepts any semantic major (`v2.26.0` stays `v2.26.0`); a path that already ends in `/vN` must use that major. `+incompatible` remains valid for an unsuffixed v2+ requirement and cannot bypass a native `protobuf.mod`.
+  - numeric unprefixed `MAJOR.MINOR.PATCH` tags (such as `0.0.326`) are accepted and canonicalized to `v0.0.326` in `protobuf.mod`/`protobuf.lock` (prefers `v`-prefixed when both point to the same commit; errors on divergence), and exact non-`+incompatible` short SemVer tags (`v1`, `v1.2`) match directly;
+  - an unsuffixed module accepts any semantic major (`v2.26.0`, `v2.0.0+build.1`); a path ending in `/vN` is optional for parallel major lines and must match major `N` when present (`/v0`, `/v1`, `/v01`, `/v2.0` are invalid). `+incompatible` remains valid for an unsuffixed pre-native `v2+` requirement (cannot bypass a native `protobuf.mod`), and `easyp get` no longer adds it.
 - **Pitfall:** adding several dependencies one at a time fails while the others are still missing (`cannot resolve imports`). Put them all in `protobuf.mod` and run `easyp mod tidy`.
 
 ## mod
 
-All subcommands use the nearest ancestor `protobuf.mod` and accept `--frozen`.
+All subcommands use the nearest ancestor `protobuf.mod` and accept `--frozen`. Remote tag resolution (`mod tidy`, `mod update`, `mod download`) accepts numeric unprefixed `MAJOR.MINOR.PATCH` tags (canonicalized to `vX.Y.Z`) and exact non-`+incompatible` short SemVer tags (`v1`, `v1.2`). When no semantic tag is required for a module, untagged full commits (including normalized legacy pseudo-versions) are ordered by UTC committer date with a zero-network cached `parent`-header tie-breaker (`git cat-file commit`, safe with `--depth=1`).
 
 | Command | Behavior |
 |---|---|
@@ -245,12 +302,12 @@ easyp completion zsh  > "${fpath[1]}/_easyp"
 
 | v0 | v1 |
 |---|---|
-| `easyp --cfg path lint` / `EASYP_CFG` | removed; pass `--config <file>` after `lint`, `breaking`, `generate`, or `validate-config` |
+| `easyp --cfg path lint` / `EASYP_CFG` | removed; pass `--config <file>` after `lint`, `breaking`, `generate`, `validate-config`, or `lsp` |
 | `easyp generate -p proto -r .` | `easyp generate` / `--config FILE` / `--project DIR` / `--all` |
 | `EASYP_ROOT_GENERATE_PATH` | removed |
 | `easyp mod download` reads `deps` from `easyp.yaml` | reads `protobuf.mod` + `protobuf.lock` |
 | `easyp mod update` | same name, writes `protobuf.mod` + `protobuf.lock` |
-| — | `easyp get`, `easyp mod tidy`, `easyp migrate`, `--frozen` |
+| — | `easyp build`, `easyp lsp`, `easyp get`, `easyp mod tidy`, `easyp migrate`, `--frozen` |
 | `easyp init` interactive rule-group wizard, buf import | writes 3 files with defaults; rejects `buf.yaml` |
 | `easyp schema-gen --out-versioned/--out-latest` | `easyp schema-gen --out-dir` |
 | `easyp validate-config` checks one `easyp.yaml` | recursive over all v1 files and `*.easyp(.gen)?.yaml` profiles |
