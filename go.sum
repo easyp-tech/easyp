@@ -34,8 +34,8 @@ github.com/easyp-tech/protoc-gen-easydoc v0.4.0 h1:JJREL3C/+EKf9lzypTAGo6QeUWDtD
 github.com/easyp-tech/protoc-gen-easydoc v0.4.0/go.mod h1:/NhDdfMihhuPWYUy74Hf0VaUtzOfEStv6UHHpPogQBg=
 github.com/easyp-tech/protoc-gen-mcp v0.5.0 h1:1zCrjUwtRAXm2uuN7MCn2qF9yunixgAF9ZtHpay4XiI=
 github.com/easyp-tech/protoc-gen-mcp v0.5.0/go.mod h1:VcNiEFyqn+6lMGfOZonDIK5S3CVOf7FLMImeNDS9OAM=
-github.com/easyp-tech/service/api v1.0.0 h1:bPtnWt30hFZX51afkDbbEPf8wgOBxjkEZ8QYFUw+CW4=
-github.com/easyp-tech/service/api v1.0.0/go.mod h1:LV24zow7tLZ2ZJaQbrx5q9gQd54jWGg9h1Fs4jbESoo=
+github.com/easyp-tech/service/api v1.3.3 h1:WVWgDzwPJPtLS4gVnrHRoUuhTKScs+PpkTP89Xqwlu4=
+github.com/easyp-tech/service/api v1.3.3/go.mod h1:Pj+21KriY4sbW5kTzPHebtMhAym+RbReJOS0xohR38E=
 github.com/emirpasic/gods v1.18.1 h1:FXtiHYKDGKCW2KzwZKx0iC0PQmdlorYgdFG9jPXJ1Bc=
 github.com/emirpasic/gods v1.18.1/go.mod h1:8tpGGwCnJ5H4r6BWwaV6OrWmMoPhUl5jm/FMNAnJvWQ=
 github.com/gliderlabs/ssh v0.3.8 h1:a4YXD1V7xMF9g5nTkdfnja3Sxy1PVDCj1Zg4Wb8vY6c=
