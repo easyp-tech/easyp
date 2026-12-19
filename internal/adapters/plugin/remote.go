@@ -3,6 +3,7 @@ package plugin
 import (
 	"context"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -14,6 +15,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/pluginpb"
 
@@ -23,14 +25,21 @@ import (
 )
 
 const (
-	defaultRemoteTimeout    = 30 * time.Second
-	envRemoteTimeout        = "EASYP_REMOTE_TIMEOUT"
-	defaultRemoteMaxMsgSize = 256 << 20 // 256 MiB covers large descriptor sets and generated outputs
+	defaultRemoteTimeout        = 120 * time.Second
+	defaultRemoteVersionTimeout = 30 * time.Second
+	envRemoteTimeout            = "EASYP_REMOTE_TIMEOUT"
+	envRemoteToken              = "EASYP_TOKEN"
+	authorizationMetadataKey    = "authorization"
+	bearerTokenPrefix           = "Bearer "
+	defaultRemoteMaxMsgSize     = 256 << 20 // 256 MiB covers large descriptor sets and generated outputs
 )
+
+var errInsecureRemoteToken = errors.New("refusing to send " + envRemoteToken + " over insecure non-loopback connection")
 
 // RemotePluginExecutor executes plugins remotely via gRPC
 type RemotePluginExecutor struct {
-	logger logger.Logger
+	logger   logger.Logger
+	certPool *x509.CertPool
 }
 
 func (e *RemotePluginExecutor) GetName() string {
@@ -68,16 +77,14 @@ func (e *RemotePluginExecutor) Execute(ctx context.Context, plugin Info, request
 	defer cancel()
 
 	useTLS := useRemoteTLS(plugin.Source, host)
-	var transportCreds credentials.TransportCredentials
-	if useTLS {
-		pool, err := x509.SystemCertPool()
-		if err != nil {
-			return nil, fmt.Errorf("failed to get system cert pool: %w", err)
-		}
+	ctxWithAuth, err := withRemoteAuth(ctxWithTimeout, host, useTLS)
+	if err != nil {
+		return nil, err
+	}
 
-		transportCreds = credentials.NewClientTLSFromCert(pool, "")
-	} else {
-		transportCreds = insecure.NewCredentials()
+	transportCreds, err := remoteTransportCredentials(useTLS, e.certPool)
+	if err != nil {
+		return nil, err
 	}
 
 	conn, err := grpc.NewClient(
@@ -116,7 +123,7 @@ func (e *RemotePluginExecutor) Execute(ctx context.Context, plugin Info, request
 		PluginName:           pluginInfo,
 	}
 
-	resp, err := client.GenerateCode(ctxWithTimeout, grpcRequest)
+	resp, err := client.GenerateCode(ctxWithAuth, grpcRequest)
 	if err != nil {
 		return nil, fmt.Errorf("gRPC call failed for plugin %s: %w", plugin.Source, err)
 	}
@@ -143,9 +150,17 @@ func dialTarget(host string, useTLS bool) string {
 }
 
 func remoteTimeout() (time.Duration, error) {
+	return remoteTimeoutWithDefault(defaultRemoteTimeout)
+}
+
+func remoteVersionTimeout() (time.Duration, error) {
+	return remoteTimeoutWithDefault(defaultRemoteVersionTimeout)
+}
+
+func remoteTimeoutWithDefault(defaultTimeout time.Duration) (time.Duration, error) {
 	value := strings.TrimSpace(os.Getenv(envRemoteTimeout))
 	if value == "" {
-		return defaultRemoteTimeout, nil
+		return defaultTimeout, nil
 	}
 	duration, err := time.ParseDuration(value)
 	if err != nil {
@@ -155,6 +170,31 @@ func remoteTimeout() (time.Duration, error) {
 		return 0, fmt.Errorf("%s must be a positive duration, got %q", envRemoteTimeout, value)
 	}
 	return duration, nil
+}
+
+func withRemoteAuth(ctx context.Context, host string, useTLS bool) (context.Context, error) {
+	token := strings.TrimSpace(os.Getenv(envRemoteToken))
+	if token == "" {
+		return ctx, nil
+	}
+	if !useTLS && !isLoopbackHost(host) {
+		return nil, fmt.Errorf("%w to %q (use https:// or omit scheme for TLS)", errInsecureRemoteToken, host)
+	}
+	return metadata.AppendToOutgoingContext(ctx, authorizationMetadataKey, bearerTokenPrefix+token), nil
+}
+
+func remoteTransportCredentials(useTLS bool, certPool *x509.CertPool) (credentials.TransportCredentials, error) {
+	if !useTLS {
+		return insecure.NewCredentials(), nil
+	}
+	if certPool == nil {
+		var err error
+		certPool, err = x509.SystemCertPool()
+		if err != nil {
+			return nil, fmt.Errorf("failed to get system cert pool: %w", err)
+		}
+	}
+	return credentials.NewClientTLSFromCert(certPool, ""), nil
 }
 
 func hasScheme(value, scheme string) bool {

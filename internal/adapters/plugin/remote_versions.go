@@ -9,15 +9,15 @@ import (
 
 	"golang.org/x/mod/semver"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/credentials/insecure"
 
 	plugingeneratorv1 "github.com/easyp-tech/service/api/easyp/generator/v1"
 )
 
 // RemoteVersionResolver queries an EasyP remote plugin registry for the latest
 // published semantic version of a plugin.
-type RemoteVersionResolver struct{}
+type RemoteVersionResolver struct {
+	certPool *x509.CertPool
+}
 
 // NewRemoteVersionResolver returns a RemoteVersionResolver backed by gRPC.
 func NewRemoteVersionResolver() *RemoteVersionResolver {
@@ -33,7 +33,7 @@ func (r *RemoteVersionResolver) ResolveLatestVersion(ctx context.Context, remote
 		return "", err
 	}
 
-	timeout, err := remoteTimeout()
+	timeout, err := remoteVersionTimeout()
 	if err != nil {
 		return "", err
 	}
@@ -42,15 +42,14 @@ func (r *RemoteVersionResolver) ResolveLatestVersion(ctx context.Context, remote
 	defer cancel()
 
 	useTLS := useRemoteTLS(remote, host)
-	var transportCreds credentials.TransportCredentials
-	if useTLS {
-		pool, err := x509.SystemCertPool()
-		if err != nil {
-			return "", fmt.Errorf("failed to get system cert pool: %w", err)
-		}
-		transportCreds = credentials.NewClientTLSFromCert(pool, "")
-	} else {
-		transportCreds = insecure.NewCredentials()
+	ctxWithAuth, err := withRemoteAuth(ctxWithTimeout, host, useTLS)
+	if err != nil {
+		return "", err
+	}
+
+	transportCreds, err := remoteTransportCredentials(useTLS, r.certPool)
+	if err != nil {
+		return "", err
 	}
 
 	conn, err := grpc.NewClient(
@@ -75,7 +74,7 @@ func (r *RemoteVersionResolver) ResolveLatestVersion(ctx context.Context, remote
 		if pageToken != "" {
 			req.PageToken = &pageToken
 		}
-		resp, err := client.Plugins(ctxWithTimeout, req)
+		resp, err := client.Plugins(ctxWithAuth, req)
 		if err != nil {
 			return "", fmt.Errorf("query plugin versions for %s/%s on %s: %w", group, name, host, err)
 		}
