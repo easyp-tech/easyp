@@ -24,7 +24,7 @@ func TestStaticResolver(t *testing.T) {
 		{name: "gateway", module: "buf.build/grpc-ecosystem/grpc-gateway", git: v1.Requirement{Module: "github.com/grpc-ecosystem/grpc-gateway", Version: "v2.31.0+incompatible"}},
 		{name: "federation", module: "buf.build/mercari/grpc-federation", git: v1.Requirement{Module: "github.com/mercari/grpc-federation", Version: "v1.27.0"}},
 		{name: "PGV", module: "buf.build/envoyproxy/protoc-gen-validate", git: v1.Requirement{Module: "github.com/envoyproxy/protoc-gen-validate", Version: "v1.3.3"}},
-		{name: "protovalidate", module: "buf.build/bufbuild/protovalidate", git: v1.Requirement{Module: "github.com/bufbuild/protovalidate", Version: "v1.2.2"}},
+		{name: "protovalidate", module: "buf.build/bufbuild/protovalidate", git: v1.Requirement{Module: "github.com/bufbuild/protovalidate", Version: "v1.3.0"}},
 		{name: "nexus-annotations", module: "buf.build/temporalio/nexus-annotations", git: v1.Requirement{Module: "github.com/nexus-rpc/nexus-proto-annotations", Version: "v0.1.0"}},
 		{name: "unknown module", module: "buf.build/acme/missing", wantErr: true},
 	}
