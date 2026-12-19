@@ -32,7 +32,7 @@ func resolveV1LockWithRoots(ctx context.Context, root string, module v1.Module, 
 	if err := repository.Install(ctx, lock); err != nil {
 		return v1.Lock{}, fmt.Errorf("module %s: %w", module.Name, err)
 	}
-	dependencyRoots, err := CachedSources(lock, repository)
+	dependencyRoots, err := cachedSources(ctx, lock, nil, repository)
 	if err != nil {
 		return v1.Lock{}, fmt.Errorf("module %s: %w", module.Name, err)
 	}
@@ -108,7 +108,7 @@ func Download(ctx context.Context, root string, repository Cache) error {
 	if err != nil {
 		return fmt.Errorf("read protobuf.lock; run easyp mod tidy: %w", err)
 	}
-	if err := ValidateRequirements(RemoteRequirements(module), lock); err != nil {
+	if err := validateLockedRequirements(ctx, RemoteRequirements(module), lock, repository); err != nil {
 		return err
 	}
 	if err := repository.Install(ctx, lock); err != nil {
@@ -121,6 +121,6 @@ func Download(ctx context.Context, root string, repository Cache) error {
 			return fmt.Errorf("RepairPolicySources: %w", err)
 		}
 	}
-	_, err = CachedSources(lock, repository)
+	_, err = cachedSources(ctx, lock, nil, repository)
 	return err
 }

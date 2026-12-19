@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,6 +20,15 @@ const (
 	versionlessCommitBNew = "cccccccccccccccccccccccccccccccccccccccc"
 	versionlessHash       = "h1:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
 )
+
+func versionlessCommitTime(commit string) time.Time {
+	switch commit {
+	case versionlessCommitANew, versionlessCommitBNew:
+		return time.Unix(2, 0).UTC()
+	default:
+		return time.Unix(1, 0).UTC()
+	}
+}
 
 func TestTransitiveVersionlessRequirementRemainsUpdatable(t *testing.T) {
 	t.Parallel()
@@ -190,12 +200,12 @@ func (r *movingHeadRepository) Fetch(_ context.Context, source, version string) 
 		if version == "" {
 			version = versionlessCommitA
 		}
-		return Fetched{Module: r.aModule, Lock: v1.LockedModule{Source: source, Version: version, Commit: version, Hash: versionlessHash}}, nil
+		return Fetched{Module: r.aModule, Lock: v1.LockedModule{Source: source, Version: version, Commit: version, Hash: versionlessHash}, CommitTime: versionlessCommitTime(version)}, nil
 	case "example.com/B":
 		if version == "" {
 			version = r.bHead
 		}
-		return Fetched{Module: r.bModule, Lock: v1.LockedModule{Source: source, Version: version, Commit: version, Hash: versionlessHash}}, nil
+		return Fetched{Module: r.bModule, Lock: v1.LockedModule{Source: source, Version: version, Commit: version, Hash: versionlessHash}, CommitTime: versionlessCommitTime(version)}, nil
 	default:
 		return Fetched{}, os.ErrNotExist
 	}

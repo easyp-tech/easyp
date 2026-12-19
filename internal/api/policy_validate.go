@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/urfave/cli/v2"
 
@@ -21,6 +22,12 @@ import (
 
 type policyReadCache struct{ *gitmodules.Cache }
 
+// CommitTime stays strictly read-only during config validation: it inspects
+// locally cached object stores without network fetches or snapshot writes.
+func (c policyReadCache) CommitTime(ctx context.Context, source, commit string) (time.Time, error) {
+	return c.CachedCommitTime(ctx, source, commit)
+}
+
 // Expose only cached verification during discovery, without the repository's
 // version resolver promoted through policyReadCache's embedded Git cache.
 type policyDiscoveryCache struct{ modules.Cache }
@@ -30,6 +37,20 @@ func (c policyDiscoveryCache) PolicyFiles(entry v1.LockedModule, prefix string) 
 		return provider.PolicyFiles(entry, prefix)
 	}
 	return nil
+}
+
+func (c policyDiscoveryCache) CommitTime(ctx context.Context, source, commit string) (time.Time, error) {
+	if clock, ok := c.Cache.(modules.CommitClock); ok {
+		return clock.CommitTime(ctx, source, commit)
+	}
+	return time.Time{}, fmt.Errorf("commit clock is unavailable for %s@%s", source, commit)
+}
+
+func (c policyDiscoveryCache) IsCommitAncestor(ctx context.Context, source, ancestor, descendant string) (bool, error) {
+	if ancestry, ok := c.Cache.(modules.CommitAncestry); ok {
+		return ancestry.IsCommitAncestor(ctx, source, ancestor, descendant)
+	}
+	return false, nil
 }
 
 func (c policyReadCache) Install(ctx context.Context, lock v1.Lock) error {

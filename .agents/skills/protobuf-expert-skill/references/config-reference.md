@@ -29,7 +29,7 @@ roots (
 require (
 	github.com/acme/contracts/common
 	github.com/googleapis/googleapis 03a91044136a014466d4293eb1fe91f2b02075d2
-	github.com/grpc-ecosystem/grpc-gateway v2.31.0+incompatible // indirect
+	github.com/grpc-ecosystem/grpc-gateway v2.31.0 // indirect
 	github.com/acme/types v1.2.3
 )
 
@@ -38,15 +38,16 @@ replace github.com/acme/types => ../types
 
 | Directive | Rules |
 |---|---|
-| `module <identity>` | Exactly one. Includes the subdirectory for a module nested in a repository. v2+ modules end with `/vN`. |
+| `module <identity>` | Exactly one. Includes the subdirectory for a module nested in a repository. A `/vN` suffix, when present, is the module major. |
 | `roots <dir>` / `roots ( … )` | Import roots relative to this file; default `.`. Cannot escape the module directory. |
 | `require <module> [version]` | One per dependency, as a line or inside a `( … )` block. The version is a **separate token**: omitted (Git HEAD, pinned in the lock on first resolve), semver tag `v1.2.3`, or a full 40/64-hex commit. `module@v1.2.3` is rejected. |
 | `replace <module> => <path>` | Local development overlay; relative to this file. Never written to the lock. `--frozen` rejects any `replace`. |
 | `// indirect` | Added by `get`/`tidy` for transitive requirements. |
 
-Major versions follow Go rules:
-- v0/v1 are unsuffixed; v2+ requires `/vN` in the identity.
-- `+incompatible` marks a v2+ tag of a repository that has no native `protobuf.mod`. `easyp get` adds it automatically.
+Major versions:
+- An unsuffixed identity accepts any semantic major, including `v2.26.0`.
+- A path ending in `/vN` must use that major. `/v0`, `/v1`, and `/v01` are invalid.
+- `+incompatible` remains a valid spelling of an unsuffixed v2+ tag. It cannot bypass a native `protobuf.mod`. `easyp get` does not add it.
 
 For a nested module, semver tags are directory-prefixed (`common/v1.2.3`).
 

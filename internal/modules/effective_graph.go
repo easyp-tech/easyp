@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	v1 "github.com/easyp-tech/easyp/internal/config/v1"
 )
@@ -137,7 +138,14 @@ func (s *effectiveRemoteSource) Fetch(ctx context.Context, name, version string)
 		if err != nil {
 			return Fetched{}, fmt.Errorf("installed: %w", err)
 		}
-		return Fetched{Module: entry.Module, Lock: pin}, nil
+		var commitTime time.Time
+		if clock := commitClock(s.cache); clock != nil && v1.IsCommitRef(pin.Commit) && (version == "" || v1.IsCommitRef(version) || v1.IsCommitRef(pin.Version)) {
+			commitTime, err = clock.CommitTime(ctx, name, pin.Commit)
+			if err != nil {
+				return Fetched{}, fmt.Errorf("CommitTime: %w", err)
+			}
+		}
+		return Fetched{Module: entry.Module, Lock: pin, CommitTime: commitTime}, nil
 	}
 	if s.historical && version == "" {
 		return Fetched{}, fmt.Errorf("historical local replacement dependency %s has no locked commit or explicit version; cannot substitute current HEAD for the baseline", name)
@@ -151,6 +159,14 @@ func (s *effectiveRemoteSource) Fetch(ctx context.Context, name, version string)
 		return Fetched{}, fmt.Errorf("Fetch: %w", err)
 	}
 	return fetched, nil
+}
+
+func (s *effectiveRemoteSource) IsCommitAncestor(ctx context.Context, source, ancestor, descendant string) (bool, error) {
+	ancestry := commitAncestry(s.cache)
+	if ancestry == nil {
+		return false, nil
+	}
+	return ancestry.IsCommitAncestor(ctx, source, ancestor, descendant)
 }
 
 func (s *effectiveRemoteSource) installed(ctx context.Context, entry v1.LockedModule) (EffectiveModule, error) {

@@ -40,9 +40,21 @@ func TestMajorFetchedIdentity(t *testing.T) {
 func TestMajorRequirementsBeforeFetch(t *testing.T) {
 	t.Parallel()
 	source := &majorSource{}
-	_, err := Resolve(t.Context(), v1.Module{Requires: []v1.Requirement{{Module: "example.com/repo", Version: "v2.0.0"}}}, source, nil)
+	_, err := Resolve(t.Context(), v1.Module{Requires: []v1.Requirement{{Module: "example.com/repo/v2", Version: "v3.0.0"}}}, source, nil)
 	require.Error(t, err)
 	require.Zero(t, source.calls)
-	err = ValidateRequirements([]v1.Requirement{{Module: "example.com/repo", Version: "v2.0.0"}}, v1.Lock{Version: "v1", Modules: []v1.LockedModule{{Source: "example.com/repo", Version: "v2.1.0"}}})
+	err = ValidateRequirements([]v1.Requirement{{Module: "example.com/repo/v2", Version: "v3.0.0"}}, v1.Lock{Version: "v1", Modules: []v1.LockedModule{{Source: "example.com/repo/v2", Version: "v3.1.0"}}})
 	require.Error(t, err)
+
+	commit := strings.Repeat("a", 40)
+	source = &majorSource{result: Fetched{
+		Module: v1.Module{Name: "example.com/repo"},
+		Lock:   v1.LockedModule{Source: "example.com/repo", Version: "v2.0.0", Commit: commit, Hash: "h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
+	}}
+	lock, err := Resolve(t.Context(), v1.Module{Requires: []v1.Requirement{{Module: "example.com/repo", Version: "v2.0.0"}}}, source, nil)
+	require.NoError(t, err)
+	require.Positive(t, source.calls)
+	require.Equal(t, "v2.0.0", lock.Modules[0].Version)
+	err = ValidateRequirements([]v1.Requirement{{Module: "example.com/repo", Version: "v2.0.0"}}, v1.Lock{Version: "v1", Modules: []v1.LockedModule{{Source: "example.com/repo", Version: "v2.1.0", Commit: commit, Hash: "h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}}})
+	require.NoError(t, err)
 }

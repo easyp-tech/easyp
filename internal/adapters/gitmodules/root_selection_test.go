@@ -167,6 +167,23 @@ func TestFetchWithRootsRespectsAuthoritativeMetadata(t *testing.T) {
 	}
 }
 
+func TestFetchWithRootsAcceptsOmittedLegacyRoot(t *testing.T) {
+	t.Parallel()
+	repository := t.TempDir()
+	files := map[string]string{
+		"easyp.yaml":                     "generate:\n  inputs:\n    - directory:\n        path: ./api/ptaf_auth_mgr/v1\n",
+		"api/ptaf_auth_mgr/v1/svc.proto": "syntax = \"proto3\";\n",
+	}
+	commitRootSelectionRepository(t, repository, files, nil)
+	fetcher := requireRootFetchingCache(t, &Cache{root: t.TempDir()})
+	roots := []string{"api/ptaf_auth_mgr/v1"}
+	fetched, err := fetcher.FetchWithRoots(t.Context(), repository, "", roots)
+	require.NoError(t, err)
+	assert.False(t, fetched.Module.RootsFromMetadata)
+	assert.Equal(t, roots, fetched.Module.Roots)
+	assert.Equal(t, roots, fetched.Lock.Roots)
+}
+
 func TestFetchWithRootsDoesNotHideMalformedMetadata(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ name, file, content string }{

@@ -138,7 +138,7 @@ func Build(ctx context.Context, options Options) (*Plan, error) {
 	if options.Dir == "" {
 		options.Dir = "."
 	}
-	p, cfg, err := captureMigrationProject(options)
+	p, cfg, err := captureMigrationProject(ctx, options)
 	if err != nil {
 		return nil, fmt.Errorf("captureMigrationProject: %w", err)
 	}
@@ -237,7 +237,7 @@ func resolveLegacyRemotePlugins(ctx context.Context, unpinned []unpinnedRemotePl
 	return resolved, nil
 }
 
-func captureMigrationProject(options Options) (*Plan, legacyConfig, error) {
+func captureMigrationProject(ctx context.Context, options Options) (*Plan, legacyConfig, error) {
 	tx, err := newTransaction(options.Dir)
 	if err != nil {
 		return nil, legacyConfig{}, fmt.Errorf("newTransaction: %w", err)
@@ -261,7 +261,7 @@ func captureMigrationProject(options Options) (*Plan, legacyConfig, error) {
 		return nil, legacyConfig{}, fmt.Errorf("document: %w", err)
 	}
 	if nativePolicy(node) {
-		if err := p.checkNative(options.Module); err != nil {
+		if err := p.checkNative(ctx, options); err != nil {
 			return nil, legacyConfig{}, fmt.Errorf("checkNative: %w", err)
 		}
 		p.alreadyV1 = true
@@ -367,7 +367,8 @@ func nativePolicy(node *yaml.Node) bool {
 	return false
 }
 
-func (p *Plan) checkNative(identity string) error {
+func (p *Plan) checkNative(ctx context.Context, options Options) error {
+	identity := options.Module
 	if err := validatePolicy(p.tx.expected[v1.PolicyFile].data); err != nil {
 		return fmt.Errorf("validatePolicy: %w", err)
 	}
@@ -394,7 +395,11 @@ func (p *Plan) checkNative(identity string) error {
 		if err != nil {
 			return fmt.Errorf("validateNativeLock: %w", err)
 		}
-		if err := modules.ValidateRequirements(modules.RemoteRequirements(module), parsed); err != nil {
+		var clock modules.CommitClock
+		if options.ResolveLock {
+			clock, _ = options.Repository.(modules.CommitClock)
+		}
+		if err := modules.ValidateRequirementsWithClock(ctx, modules.RemoteRequirements(module), parsed, clock); err != nil {
 			return fmt.Errorf("ValidateRequirements: %w", err)
 		}
 	} else if len(modules.RemoteRequirements(module)) > 0 {

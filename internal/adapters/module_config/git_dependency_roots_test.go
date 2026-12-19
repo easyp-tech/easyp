@@ -14,6 +14,7 @@ func TestGitDependencyRootsProvenance(t *testing.T) {
 	for _, tt := range []struct {
 		name          string
 		files         map[string]string
+		roots         []string
 		authoritative bool
 	}{
 		{name: "no metadata"},
@@ -25,6 +26,11 @@ func TestGitDependencyRootsProvenance(t *testing.T) {
 		{name: "Buf default", files: map[string]string{"buf.yaml": "version: v1\n"}, authoritative: true},
 		{name: "Buf workspace default", files: map[string]string{"buf.work.yaml": "version: v1\ndirectories: [.]\n"}, authoritative: true},
 		{name: "legacy directory default", files: map[string]string{"easyp.yaml": "generate:\n  inputs:\n    - directory: api\n"}, authoritative: true},
+		{name: "legacy path without root", files: map[string]string{"easyp.yaml": "generate:\n  inputs:\n    - directory:\n        path: ./api/ptaf_auth_mgr/v1\n"}, roots: []string{"."}},
+		{name: "legacy explicit default root", files: map[string]string{"easyp.yaml": "generate:\n  inputs:\n    - directory:\n        path: .\n        root: .\n"}, roots: []string{"."}, authoritative: true},
+		{name: "legacy scalar directory alias", files: map[string]string{"easyp.yaml": "x-dir: &dir api\ngenerate:\n  inputs:\n    - directory: *dir\n"}, roots: []string{"."}, authoritative: true},
+		{name: "legacy mapping directory alias with root", files: map[string]string{"easyp.yaml": "x-dir: &dir\n  path: proto/service\n  root: proto\ngenerate:\n  inputs:\n    - directory: *dir\n"}, roots: []string{"proto"}, authoritative: true},
+		{name: "legacy mapping directory alias without root", files: map[string]string{"easyp.yaml": "x-dir: &dir\n  path: proto/service\ngenerate:\n  inputs:\n    - directory: *dir\n"}, roots: []string{"."}, authoritative: false},
 		{name: "nested native default", files: map[string]string{"api/protobuf.mod": "module example.test/dependency\n"}, authoritative: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -38,6 +44,9 @@ func TestGitDependencyRootsProvenance(t *testing.T) {
 			module, err := ReadGitDependency(directory, "example.test/dependency")
 			require.NoError(t, err)
 			assert.Equal(t, tt.authoritative, module.RootsFromMetadata)
+			if tt.roots != nil {
+				assert.Equal(t, tt.roots, module.Roots)
+			}
 		})
 	}
 }

@@ -40,7 +40,7 @@ func ensureFrozenSources(ctx context.Context, root string, repository Cache) (So
 		}
 		return nil, fmt.Errorf("ReadLock: %w", err)
 	}
-	err = validateFrozenRequirements(module.Requires, lock)
+	err = validateFrozenRequirements(ctx, module.Requires, lock, repository)
 	if err != nil {
 		return nil, fmt.Errorf("validateFrozenRequirements: %w", err)
 	}
@@ -85,7 +85,7 @@ func frozenCachedSources(ctx context.Context, module v1.Module, lock v1.Lock, re
 		if err != nil {
 			return nil, fmt.Errorf("Cached: %w", err)
 		}
-		err = validateFrozenRequirements(dependency.Requires, lock)
+		err = validateFrozenRequirements(ctx, dependency.Requires, lock, repository)
 		if err != nil {
 			return nil, fmt.Errorf("dependency %s: validateFrozenRequirements: %w", dependency.Name, err)
 		}
@@ -106,14 +106,17 @@ func frozenCachedSources(ctx context.Context, module v1.Module, lock v1.Lock, re
 	return roots, nil
 }
 
-func validateFrozenRequirements(requirements []v1.Requirement, lock v1.Lock) error {
+func validateFrozenRequirements(ctx context.Context, requirements []v1.Requirement, lock v1.Lock, repository Cache) error {
 	for _, requirement := range requirements {
-		version := requirement.Version
-		if version != "" && !v1.IsCommitRef(version) && !semver.IsValid(version) {
+		version, commit, err := classifyRequirementVersion(requirement.Version)
+		if err != nil {
+			return fmt.Errorf("CommitPin: %w", err)
+		}
+		if version != "" && commit == "" && !semver.IsValid(version) {
 			return fmt.Errorf("require %s: expected semantic version or full Git commit, got %q", requirement.Module, version)
 		}
 	}
-	err := ValidateRequirements(requirements, lock)
+	err := validateLockedRequirements(ctx, requirements, lock, repository)
 	if err != nil {
 		return fmt.Errorf("ValidateRequirements: %w", err)
 	}

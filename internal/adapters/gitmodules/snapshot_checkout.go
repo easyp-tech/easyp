@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/easyp-tech/easyp/internal/adapters/gitcommand"
 	moduleconfig "github.com/easyp-tech/easyp/internal/adapters/module_config"
@@ -106,7 +108,7 @@ func (c *Cache) fetchSnapshot(ctx context.Context, source, version string, roots
 			return modules.Fetched{}, fmt.Errorf("retainFetchedSource: %w", err)
 		}
 	}
-	return modules.Fetched{Module: module, Lock: entry, Inspection: checkout.inspection}, nil
+	return modules.Fetched{Module: module, Lock: entry, Inspection: checkout.inspection, CommitTime: checkout.commitTime}, nil
 }
 
 // checkoutV1ModuleWithRoots retains Git objects and an index for historical
@@ -125,11 +127,13 @@ func checkoutV1ModuleWithRoots(ctx context.Context, source, version, cacheRoot s
 		return v1ModuleCheckout{}, fmt.Errorf("MkdirAll: %w", err)
 	}
 	var candidates []v1GitModuleCandidate
+	tagName := ""
 	if version != "" && !v1.IsCommitRef(version) {
-		candidate, err := findV1GitModuleTag(ctx, source, version, proxy)
+		candidate, name, err := findV1GitModuleTag(ctx, source, version, proxy)
 		if err != nil {
 			return v1ModuleCheckout{}, fmt.Errorf("findV1GitModuleTag: %w", err)
 		}
+		tagName = name
 		candidates = []v1GitModuleCandidate{candidate}
 	} else {
 		candidates, err = v1GitModuleCandidates(source, proxy)
@@ -147,7 +151,7 @@ func checkoutV1ModuleWithRoots(ctx context.Context, source, version, cacheRoot s
 			return v1ModuleCheckout{}, fmt.Errorf("MkdirTemp: %w", err)
 		}
 		candidateContext := gitcommand.WithAttributes(ctx, slog.String("repository", candidate.remote), slog.String("module_directory", candidate.subdir))
-		checkout, cloned, candidateErr := checkoutSnapshotCandidate(candidateContext, dir, source, version, candidate, roots, inspect)
+		checkout, cloned, candidateErr := checkoutSnapshotCandidate(candidateContext, dir, source, version, tagName, candidate, roots, inspect)
 		if candidateErr == nil {
 			return checkout, nil
 		}
@@ -174,7 +178,11 @@ func checkoutV1ModuleWithRoots(ctx context.Context, source, version, cacheRoot s
 	return v1ModuleCheckout{}, fmt.Errorf("could not fetch Git module %s@%s: %w", source, version, firstErr)
 }
 
-func checkoutSnapshotCandidate(ctx context.Context, dir, source, version string, candidate v1GitModuleCandidate, roots []string, inspect bool) (v1ModuleCheckout, bool, error) {
+func checkoutSnapshotCandidate(ctx context.Context, dir, source, version, tagName string, candidate v1GitModuleCandidate, roots []string, inspect bool) (v1ModuleCheckout, bool, error) {
+	ref := tagName
+	if ref == "" {
+		ref = strings.TrimSuffix(version, "+incompatible")
+	}
 	if v1.IsCommitRef(version) {
 		cloned, err := checkoutCachedCommit(ctx, dir, v1.LockedModule{Source: source, Commit: version}, candidate)
 		if err != nil {
@@ -183,7 +191,7 @@ func checkoutSnapshotCandidate(ctx context.Context, dir, source, version string,
 	} else {
 		args := []string{"clone", "--quiet", "--depth=1", "--no-checkout"}
 		if version != "" {
-			args = append(args, "--branch", candidate.tag(strings.TrimSuffix(version, "+incompatible")))
+			args = append(args, "--branch", candidate.tag(ref))
 		}
 		args = append(args, "--", candidate.remote, dir)
 		if _, err := gitV1(ctx, "", args...); err != nil {
@@ -192,13 +200,17 @@ func checkoutSnapshotCandidate(ctx context.Context, dir, source, version string,
 	}
 	revision := "HEAD"
 	if version != "" && !v1.IsCommitRef(version) {
-		revision = "refs/tags/" + candidate.tag(strings.TrimSuffix(version, "+incompatible")) + "^{commit}"
+		revision = "refs/tags/" + candidate.tag(ref) + "^{commit}"
 	}
 	commit, err := gitV1(ctx, dir, "rev-parse", "--verify", revision)
 	if err != nil {
 		return v1ModuleCheckout{}, true, fmt.Errorf("gitV1: %w", err)
 	}
 	commit = strings.TrimSpace(commit)
+	commitTime, err := readCommitterTime(ctx, dir, commit)
+	if err != nil {
+		return v1ModuleCheckout{}, true, fmt.Errorf("readCommitterTime: %w", err)
+	}
 	if _, err := gitV1(ctx, dir, "read-tree", commit); err != nil {
 		return v1ModuleCheckout{}, true, fmt.Errorf("gitV1: %w", err)
 	}
@@ -206,7 +218,19 @@ func checkoutSnapshotCandidate(ctx context.Context, dir, source, version string,
 	if err != nil {
 		return v1ModuleCheckout{}, true, fmt.Errorf("prepareV1Snapshot: %w", err)
 	}
-	return v1ModuleCheckout{dir: dir, module: module, commit: commit, snapshot: stage, inspection: inspection}, true, nil
+	return v1ModuleCheckout{dir: dir, module: module, commit: commit, commitTime: commitTime, snapshot: stage, inspection: inspection}, true, nil
+}
+
+func readCommitterTime(ctx context.Context, dir, commit string) (time.Time, error) {
+	raw, err := gitV1(ctx, dir, "log", "-1", "--format=%ct", commit)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("gitV1: %w", err)
+	}
+	seconds, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("ParseInt: %w", err)
+	}
+	return time.Unix(seconds, 0).UTC(), nil
 }
 
 func fetchPinnedV1Module(ctx context.Context, entry v1.LockedModule, cacheRoot, installed, proxy string) (files []string, err error) {

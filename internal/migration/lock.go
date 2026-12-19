@@ -39,10 +39,15 @@ func parseLegacyLock(raw []byte) (map[string]legacyPin, error) {
 		}
 		legacyVersion := fields[1]
 		// v0 could persist the peeled-ref line from an annotated Git tag.
-		// Only full SemVer tags qualify; pseudo-shaped names must retain their
-		// tag semantics rather than entering legacy pseudo-to-commit conversion.
-		if tag, peeled := strings.CutSuffix(legacyVersion, "^{}"); peeled && semver.IsValid(tag) && fullSemver.MatchString(tag) && !legacyPseudo.MatchString(tag) {
-			legacyVersion = tag
+		// Full SemVer tags and numeric major.minor.patch tags qualify.
+		// Pseudo-shaped names must retain their tag semantics rather than
+		// entering legacy pseudo-to-commit conversion.
+		if tag, peeled := strings.CutSuffix(legacyVersion, "^{}"); peeled && !legacyPseudo.MatchString(tag) {
+			if canonical, ok := v1.NormalizeTagVersion(tag); ok {
+				legacyVersion = canonical
+			} else if semver.IsValid(tag) && fullSemver.MatchString(tag) {
+				legacyVersion = tag
+			}
 		}
 		version, err := migrationVersion(legacyVersion)
 		if err != nil {
@@ -96,6 +101,7 @@ func migrateSelectionLock(ctx context.Context, module v1.Module, pins map[string
 		repository = scoped.WithMigrationPins(historical)
 	}
 	source := migrationSource{repository: repository, metadata: make(map[migrationRevision]v1.Module), fetched: make(map[migrationRevision]modules.Fetched), selections: selections}
+	clock, _ := repository.(modules.CommitClock)
 	for _, selection := range selections {
 		if selection.needsProof() {
 			if _, ok := repository.(RootsRepository); !ok {
@@ -108,7 +114,7 @@ func migrateSelectionLock(ctx context.Context, module v1.Module, pins map[string
 		if err != nil {
 			return v1.Lock{}, nil, fmt.Errorf("Resolve: %w", err)
 		}
-		if err := validateRuntimeLock(module, lock, source.metadata); err != nil {
+		if err := validateRuntimeLock(ctx, module, lock, source.metadata, clock); err != nil {
 			return v1.Lock{}, nil, fmt.Errorf("validateRuntimeLock: %w", err)
 		}
 		return lock, source.selectedFetched(lock), nil
@@ -129,7 +135,7 @@ func migrateSelectionLock(ctx context.Context, module v1.Module, pins map[string
 		pin := pins[name]
 		fetched, err := source.fetchMigration(ctx, name, pin.version, pin.hash)
 		if err != nil {
-			return v1.Lock{}, nil, fmt.Errorf("fetchMigration: %w", err)
+			return v1.Lock{}, nil, fmt.Errorf("fetchMigration: dependency %s@%s: %w", name, pin.version, err)
 		}
 		if err := checkFetched(name, pin.version, fetched); err != nil {
 			return v1.Lock{}, nil, fmt.Errorf("checkFetched: %w", err)
@@ -148,7 +154,7 @@ func migrateSelectionLock(ctx context.Context, module v1.Module, pins map[string
 		if !ok {
 			return v1.Lock{}, nil, fmt.Errorf("legacy easyp.lock is missing required dependency %s; recover its historical pin before migration (HEAD will not be selected)", requirement.Module)
 		}
-		version, err := checkPinRequirement(ctx, requirement, pin.Lock, source)
+		version, err := checkPinRequirement(ctx, requirement, pin.Lock, source, clock)
 		if err != nil {
 			return v1.Lock{}, nil, fmt.Errorf("checkPinRequirement: %w", err)
 		}
@@ -165,7 +171,7 @@ func migrateSelectionLock(ctx context.Context, module v1.Module, pins map[string
 			lock.Modules[i].Version = version
 		}
 	}
-	if err := validateRuntimeLock(module, lock, source.metadata); err != nil {
+	if err := validateRuntimeLock(ctx, module, lock, source.metadata, clock); err != nil {
 		return v1.Lock{}, nil, fmt.Errorf("validateRuntimeLock: %w", err)
 	}
 	return lock, source.selectedFetched(lock), nil
@@ -250,7 +256,7 @@ func (s migrationSource) Fetch(ctx context.Context, source, version string) (mod
 	}
 	fetched, err := s.fetchMigration(ctx, source, version, "")
 	if err != nil {
-		return modules.Fetched{}, fmt.Errorf("fetchMigration: %w", err)
+		return modules.Fetched{}, fmt.Errorf("fetchMigration: dependency %s@%s: %w", source, version, err)
 	}
 	if err := checkFetched(source, version, fetched); err != nil {
 		return modules.Fetched{}, fmt.Errorf("checkFetched: %w", err)
@@ -259,11 +265,19 @@ func (s migrationSource) Fetch(ctx context.Context, source, version string) (mod
 	return fetched, nil
 }
 
-func validateRuntimeLock(module v1.Module, lock v1.Lock, metadata map[migrationRevision]v1.Module) error {
+func (s migrationSource) IsCommitAncestor(ctx context.Context, source, ancestor, descendant string) (bool, error) {
+	ancestry, ok := s.repository.(modules.CommitAncestry)
+	if !ok {
+		return false, nil
+	}
+	return ancestry.IsCommitAncestor(ctx, source, ancestor, descendant)
+}
+
+func validateRuntimeLock(ctx context.Context, module v1.Module, lock v1.Lock, metadata map[migrationRevision]v1.Module, clock modules.CommitClock) error {
 	if err := lock.Validate(); err != nil {
 		return fmt.Errorf("Validate: %w", err)
 	}
-	if err := validateRuntimeRequirements(module, lock); err != nil {
+	if err := validateRuntimeRequirements(ctx, module, lock, clock); err != nil {
 		return fmt.Errorf("validateRuntimeRequirements: %w", err)
 	}
 	for _, entry := range lock.Modules {
@@ -271,15 +285,15 @@ func validateRuntimeLock(module v1.Module, lock v1.Lock, metadata map[migrationR
 		if !ok {
 			return fmt.Errorf("selected dependency %s at %s has no verified metadata", entry.Source, entry.Commit)
 		}
-		if err := validateRuntimeRequirements(dependency, lock); err != nil {
+		if err := validateRuntimeRequirements(ctx, dependency, lock, clock); err != nil {
 			return fmt.Errorf("validateRuntimeRequirements: %w", err)
 		}
 	}
 	return nil
 }
 
-func validateRuntimeRequirements(module v1.Module, lock v1.Lock) error {
-	err := modules.ValidateRequirements(module.Requires, lock)
+func validateRuntimeRequirements(ctx context.Context, module v1.Module, lock v1.Lock, clock modules.CommitClock) error {
+	err := modules.ValidateRequirementsWithClock(ctx, module.Requires, lock, clock)
 	if err == nil {
 		return nil
 	}
@@ -321,7 +335,7 @@ func checkFetched(source, version string, fetched modules.Fetched) error {
 	return nil
 }
 
-func checkPinRequirement(ctx context.Context, req v1.Requirement, pin v1.LockedModule, source migrationSource) (string, error) {
+func checkPinRequirement(ctx context.Context, req v1.Requirement, pin v1.LockedModule, source migrationSource, clock modules.CommitClock) (string, error) {
 	version, err := migrationVersion(req.Version)
 	if err != nil {
 		return "", fmt.Errorf("migrationVersion: %w", err)
@@ -330,10 +344,19 @@ func checkPinRequirement(ctx context.Context, req v1.Requirement, pin v1.LockedM
 		return "", nil
 	}
 	if v1.IsCommitRef(version) {
-		if !strings.EqualFold(version, pin.Commit) {
-			return "", fmt.Errorf("incompatible requirement %s@%s: historical commit is %s", req.Module, version, pin.Commit)
+		if strings.EqualFold(version, pin.Commit) {
+			return "", nil
 		}
-		return "", nil
+		// Match runtime commit-date validation for untagged commit pins (including
+		// normalized legacy pseudo-versions) when a CommitClock is available.
+		if clock != nil && v1.IsCommitRef(pin.Version) {
+			err := modules.ValidateRequirementsWithClock(ctx, []v1.Requirement{{Module: req.Module, Version: version}}, v1.Lock{Version: "v1", Modules: []v1.LockedModule{pin}}, clock)
+			if err == nil {
+				return "", nil
+			}
+			return "", fmt.Errorf("incompatible requirement %s@%s: historical commit is %s: %w", req.Module, version, pin.Commit, err)
+		}
+		return "", fmt.Errorf("incompatible requirement %s@%s: historical commit is %s", req.Module, version, pin.Commit)
 	}
 	if semver.IsValid(pin.Version) {
 		if semver.Compare(pin.Version, version) < 0 {

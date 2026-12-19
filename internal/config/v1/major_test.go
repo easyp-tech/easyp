@@ -22,7 +22,11 @@ func TestMajorManifest(t *testing.T) {
 		{"v_word", "example.com/repo/v2beta", "v1.0.0", true},
 		{"versionless", "example.com/repo/v2", "", true},
 		{"sha", "example.com/repo/v2", strings.Repeat("a", 40), true},
-		{"missing_suffix", "example.com/repo", "v2.0.0", false},
+		{"missing_suffix", "example.com/repo", "v2.0.0", true},
+		{"unsuffixed_v2_build", "example.com/repo", "v2.0.0+build.1", true},
+		{"unsuffixed_v3", "example.com/repo", "v3.1.0", true},
+		{"unsuffixed_v3_build", "example.com/repo", "v3.1.0+meta.2", true},
+		{"incompatible_v2", "example.com/repo", "v2.0.0+incompatible", true},
 		{"wrong_major", "example.com/repo/v2", "v3.0.0", false},
 		{"v0_suffix", "example.com/repo/v0", "", false},
 		{"v1_suffix", "example.com/repo/v1", "", false},
@@ -50,8 +54,15 @@ func TestMajorManifest(t *testing.T) {
 
 func TestMajorLock(t *testing.T) {
 	t.Parallel()
+	t.Run("unsuffixed_v2", func(t *testing.T) {
+		t.Parallel()
+		require.NoError(t, (Lock{Version: "v1", Modules: []LockedModule{{Source: "example.com/repo", Version: "v2.0.0", Commit: strings.Repeat("a", 40), Hash: "h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}}}).Validate())
+	})
+	t.Run("unsuffixed_v2_build", func(t *testing.T) {
+		t.Parallel()
+		require.NoError(t, (Lock{Version: "v1", Modules: []LockedModule{{Source: "example.com/repo", Version: "v2.0.0+build.1", Commit: strings.Repeat("a", 40), Hash: "h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}}}).Validate())
+	})
 	for _, tt := range []struct{ name, source, version string }{
-		{"missing_suffix", "example.com/repo", "v2.0.0"},
 		{"wrong_major", "example.com/repo/v2", "v1.0.0"},
 		{"invalid_suffix", "example.com/repo/v01", strings.Repeat("a", 40)},
 		{"incompatible_suffixed", "example.com/repo/v2", "v2.0.0+incompatible"},

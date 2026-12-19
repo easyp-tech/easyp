@@ -156,7 +156,8 @@ func migrationBufRoots(root *yaml.Node) ([]string, error) {
 }
 
 func migrationEasyPRoots(root *yaml.Node) ([]string, error) {
-	fields, err := migrationMapping(root, "deps", "generate", "lint", "breaking")
+	// version and name are unused legacy metadata and do not select roots.
+	fields, err := migrationMapping(root, "version", "name", "deps", "generate", "lint", "breaking")
 	if err != nil {
 		return nil, fmt.Errorf("migrationMapping: %w", err)
 	}

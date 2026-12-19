@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"golang.org/x/mod/semver"
 
@@ -17,6 +18,9 @@ type Fetched struct {
 	Module     v1.Module
 	Lock       v1.LockedModule
 	Inspection *RootInspection
+	// CommitTime is the UTC committer date of Lock.Commit.
+	// A zero time means this revision was not dated.
+	CommitTime time.Time
 }
 
 // Source supplies revision metadata without exposing checkout or cache layout.
@@ -25,9 +29,17 @@ type Source interface {
 }
 
 type versionRequirements struct {
-	minimum string
-	commit  string
-	weak    bool
+	minimum    string
+	commits    []string
+	adoptedPin string
+	weak       bool
+}
+
+func (r *versionRequirements) addCommit(commit string) {
+	if slices.Contains(r.commits, commit) {
+		return
+	}
+	r.commits = append(r.commits, commit)
 }
 
 type revisionLoader struct {
@@ -96,7 +108,9 @@ func (l *revisionLoader) head(ctx context.Context, source string) (Fetched, erro
 // Resolve uses the highest semantic minimum. A versionless requirement adds no
 // constraint when a tag or explicit commit exists. Exact commits may coexist
 // with semantic requirements only when the selected tag resolves to that commit.
-// Provisional HEAD edges are rebuilt if stronger requirements supersede them.
+// Untagged commits, including legacy pseudo-versions, are ordered by committer
+// date when the module has no semantic tag. Provisional HEAD edges are rebuilt
+// if stronger requirements supersede them.
 func Resolve(ctx context.Context, root v1.Module, source Source, pins map[string]v1.LockedModule) (v1.Lock, error) {
 	loader := revisionLoader{source: source, fetched: make(map[string]Fetched), pins: pins}
 	pass, err := loader.resolve(ctx, root)
@@ -165,11 +179,12 @@ func (l *revisionLoader) resolvePass(ctx context.Context, root v1.Module, hints 
 	pass := resolutionPass{lock: v1.Lock{Version: "v1", Modules: []v1.LockedModule{}}, provisional: make(map[string]string), selected: make(map[string]string)}
 	requirements := make(map[string]*versionRequirements)
 	visited := make(map[string]bool)
+	checkedPins := make(map[string]bool)
 	localVisited := make(map[string]bool)
 	queue := slices.Clone(root.Requires)
 	for {
 		for len(queue) > 0 {
-			if err := l.prepareFetches(ctx, queue, requirements, visited); err != nil {
+			if err := l.prepareFetches(ctx, queue, visited); err != nil {
 				pass.deferError(err)
 				return pass
 			}
@@ -206,8 +221,12 @@ func (l *revisionLoader) resolvePass(ctx context.Context, root v1.Module, hints 
 						continue
 					}
 				}
-				version := requirement.Version
-				if version != "" && !v1.IsCommitRef(version) && !semver.IsValid(version) {
+				version, commit, err := classifyRequirementVersion(requirement.Version)
+				if err != nil {
+					pass.deferError(fmt.Errorf("CommitPin: %w", err))
+					continue
+				}
+				if version != "" && commit == "" && !semver.IsValid(version) {
 					pass.deferError(fmt.Errorf("require %s: expected semantic version or full Git commit, got %q", requirement.Module, version))
 					continue
 				}
@@ -220,13 +239,9 @@ func (l *revisionLoader) resolvePass(ctx context.Context, root v1.Module, hints 
 				case version == "":
 					r.weak = true
 					continue
-				case v1.IsCommitRef(version):
-					version = strings.ToLower(version)
-					if r.commit != "" && r.commit != version {
-						pass.deferError(fmt.Errorf("module %s has conflicting requirements %s and %s", requirement.Module, r.commit, version))
-						continue
-					}
-					r.commit = version
+				case commit != "":
+					version = commit
+					r.addCommit(commit)
 				default:
 					if r.minimum == "" || semver.Compare(version, r.minimum) > 0 || (semver.Compare(version, r.minimum) == 0 && version > r.minimum) {
 						r.minimum = version
@@ -245,9 +260,12 @@ func (l *revisionLoader) resolvePass(ctx context.Context, root v1.Module, hints 
 				queue = append(queue, result.Module.Requires...)
 			}
 		}
+		if l.adoptUntaggedPins(ctx, &pass, requirements, hints, visited, checkedPins, &queue) {
+			continue
+		}
 		pending := make([]string, 0)
 		for name, r := range requirements {
-			if r.weak && r.minimum == "" && r.commit == "" {
+			if r.weak && r.minimum == "" && len(r.commits) == 0 {
 				if _, ok := pass.provisional[name]; !ok {
 					pending = append(pending, name)
 				}
@@ -292,9 +310,24 @@ func (l *revisionLoader) resolvePass(ctx context.Context, root v1.Module, hints 
 		case r.minimum != "":
 			pass.selected[name] = r.minimum
 			result, err = l.fetch(ctx, name, r.minimum)
-		case r.commit != "":
-			pass.selected[name] = r.commit
-			result, err = l.fetch(ctx, name, r.commit)
+		case len(r.commits) > 0:
+			commits := r.commits
+			if r.adoptedPin != "" {
+				pinResult, pinErr := l.fetch(ctx, name, r.adoptedPin)
+				if pinErr != nil {
+					err = pinErr
+					break
+				}
+				supersedes, supErr := l.pinSupersedesCommits(ctx, name, pinResult, r.commits)
+				if supErr != nil {
+					err = supErr
+					break
+				}
+				if supersedes {
+					commits = append(slices.Clone(r.commits), r.adoptedPin)
+				}
+			}
+			result, err = l.selectNewestCommit(ctx, name, commits)
 		default:
 			pass.selected[name] = l.pins[name].Commit
 			result, err = l.head(ctx, name)
@@ -304,10 +337,218 @@ func (l *revisionLoader) resolvePass(ctx context.Context, root v1.Module, hints 
 			continue
 		}
 		pass.selected[name] = result.Lock.Version
-		if r.commit != "" && !strings.EqualFold(result.Lock.Commit, r.commit) {
-			pass.deferError(fmt.Errorf("module %s has conflicting requirements: tag %s resolves to %s, explicit commit is %s", name, r.minimum, result.Lock.Commit, r.commit))
+		if r.minimum != "" {
+			for _, commit := range r.commits {
+				if !strings.EqualFold(result.Lock.Commit, commit) {
+					pass.deferError(fmt.Errorf("module %s has conflicting requirements: tag %s resolves to %s, explicit commit is %s", name, r.minimum, result.Lock.Commit, commit))
+					break
+				}
+			}
 		}
 		pass.lock.Modules = append(pass.lock.Modules, result.Lock)
 	}
 	return pass
+}
+
+// classifyRequirementVersion turns a legacy pseudo-version into its commit
+// before semantic-version checks. A tag stays unchanged and has an empty commit.
+func classifyRequirementVersion(version string) (string, string, error) {
+	commit, err := v1.CommitPin(version)
+	if err != nil {
+		return "", "", err
+	}
+	if commit != "" {
+		return commit, commit, nil
+	}
+	return version, "", nil
+}
+
+// adoptUntaggedPins fetches a preserved lock commit only for weak (versionless)
+// requirements alongside explicit untagged commits, adopting it provisionally
+// only when it is strictly newer than every explicit commit and not already
+// superseded by a previous pass hint. Keeping adoptedPin separate from explicit
+// commits ensures a later tag or newer commit supersedes the weak pin cleanly
+// without spurious tag/commit conflicts or resurrected transitive dependencies.
+func (l *revisionLoader) adoptUntaggedPins(ctx context.Context, pass *resolutionPass, requirements map[string]*versionRequirements, hints map[string]string, visited map[string]bool, checkedPins map[string]bool, queue *[]v1.Requirement) bool {
+	names := make([]string, 0, len(requirements))
+	for name, requirement := range requirements {
+		if requirement.weak && requirement.minimum == "" && len(requirement.commits) > 0 && requirement.adoptedPin == "" && l.pins[name].Commit != "" {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	adopted := false
+	for _, name := range names {
+		pin, err := v1.CommitPin(l.pins[name].Commit)
+		if err != nil {
+			pass.deferError(fmt.Errorf("CommitPin: %w", err))
+			continue
+		}
+		if pin == "" || slices.Contains(requirements[name].commits, pin) {
+			continue
+		}
+		if hint := hints[name]; hint != "" && !strings.EqualFold(hint, pin) {
+			continue
+		}
+		key := name + "@" + pin
+		if checkedPins[key] {
+			continue
+		}
+		checkedPins[key] = true
+		result, err := l.fetch(ctx, name, pin)
+		if err != nil {
+			pass.deferError(err)
+			continue
+		}
+		supersedes, err := l.pinSupersedesCommits(ctx, name, result, requirements[name].commits)
+		if err != nil {
+			pass.deferError(err)
+			continue
+		}
+		if !supersedes {
+			continue
+		}
+		requirements[name].adoptedPin = pin
+		if strings.EqualFold(pass.provisional[name], result.Lock.Commit) {
+			continue
+		}
+		pass.provisional[name] = result.Lock.Commit
+		if visited[key] {
+			continue
+		}
+		visited[key] = true
+		*queue = append(*queue, result.Module.Requires...)
+		adopted = true
+	}
+	return adopted
+}
+
+func (l *revisionLoader) pinSupersedesCommits(ctx context.Context, source string, pin Fetched, commits []string) (bool, error) {
+	if pin.CommitTime.IsZero() {
+		return false, nil
+	}
+	for _, commit := range commits {
+		existing, err := l.fetch(ctx, source, commit)
+		if err != nil {
+			return false, err
+		}
+		if existing.CommitTime.IsZero() {
+			return false, nil
+		}
+		if pin.CommitTime.After(existing.CommitTime) {
+			continue
+		}
+		if pin.CommitTime.Before(existing.CommitTime) {
+			return false, nil
+		}
+		isAncestor, err := l.isCommitAncestor(ctx, source, existing.Lock.Commit, pin.Lock.Commit)
+		if err != nil {
+			return false, fmt.Errorf("IsCommitAncestor: %w", err)
+		}
+		if !isAncestor {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+func (l *revisionLoader) isCommitAncestor(ctx context.Context, source, ancestor, descendant string) (bool, error) {
+	ancestry := commitAncestry(l.source)
+	if ancestry == nil {
+		return false, nil
+	}
+	return ancestry.IsCommitAncestor(ctx, source, ancestor, descendant)
+}
+
+func (l *revisionLoader) selectNewestCommit(ctx context.Context, source string, commits []string) (Fetched, error) {
+	if len(commits) == 1 {
+		result, err := l.fetch(ctx, source, commits[0])
+		if err != nil {
+			return Fetched{}, err
+		}
+		result.Lock.Version = result.Lock.Commit
+		return result, nil
+	}
+	results := make([]Fetched, 0, len(commits))
+	var maxTime time.Time
+	for _, commit := range commits {
+		result, err := l.fetch(ctx, source, commit)
+		if err != nil {
+			return Fetched{}, err
+		}
+		if result.CommitTime.IsZero() {
+			return Fetched{}, fmt.Errorf("module %s commit %s has no committer date", source, commit)
+		}
+		results = append(results, result)
+		if maxTime.IsZero() || result.CommitTime.After(maxTime) {
+			maxTime = result.CommitTime
+		}
+	}
+	var top []Fetched
+	for _, result := range results {
+		if !result.CommitTime.Equal(maxTime) {
+			continue
+		}
+		duplicate := false
+		for _, existing := range top {
+			if strings.EqualFold(existing.Lock.Commit, result.Lock.Commit) {
+				duplicate = true
+				break
+			}
+		}
+		if !duplicate {
+			top = append(top, result)
+		}
+	}
+	if len(top) == 1 {
+		selected := top[0]
+		selected.Lock.Version = selected.Lock.Commit
+		return selected, nil
+	}
+	// Multiple distinct commits share the newest Unix second. Break the tie only
+	// when one commit is provably a descendant of every other tied commit via
+	// locally cached parent headers (zero network fetches).
+	winnerIdx := -1
+	incomparableA, incomparableB := top[0].Lock.Commit, top[1].Lock.Commit
+	foundIncomparable := false
+	for i, candidate := range top {
+		beatsAll := true
+		for j, other := range top {
+			if i == j {
+				continue
+			}
+			isAncestor, err := l.isCommitAncestor(ctx, source, other.Lock.Commit, candidate.Lock.Commit)
+			if err != nil {
+				return Fetched{}, fmt.Errorf("IsCommitAncestor: %w", err)
+			}
+			if !isAncestor {
+				beatsAll = false
+				if !foundIncomparable {
+					reverse, revErr := l.isCommitAncestor(ctx, source, candidate.Lock.Commit, other.Lock.Commit)
+					if revErr != nil {
+						return Fetched{}, fmt.Errorf("IsCommitAncestor: %w", revErr)
+					}
+					if !reverse {
+						incomparableA, incomparableB = candidate.Lock.Commit, other.Lock.Commit
+						foundIncomparable = true
+					}
+				}
+				break
+			}
+		}
+		if beatsAll {
+			if winnerIdx >= 0 {
+				// Guard against malformed cyclic graphs by requiring a unique winner.
+				winnerIdx = -1
+				break
+			}
+			winnerIdx = i
+		}
+	}
+	if winnerIdx >= 0 {
+		selected := top[winnerIdx]
+		selected.Lock.Version = selected.Lock.Commit
+		return selected, nil
+	}
+	return Fetched{}, fmt.Errorf("module %s commits %s and %s share committer date %s", source, incomparableA, incomparableB, maxTime.UTC().Format(time.RFC3339))
 }

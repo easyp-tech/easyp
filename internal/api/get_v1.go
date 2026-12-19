@@ -102,13 +102,11 @@ func parseV1GetRequirement(spec string) (v1.Requirement, error) {
 	if err := gitmodules.ValidateSource(source); err != nil {
 		return v1.Requirement{}, fmt.Errorf("get %q: %w", spec, err)
 	}
-	major, err := v1.ModulePathMajor(source)
-	if err != nil {
+	if _, err := v1.ModulePathMajor(source); err != nil {
 		return v1.Requirement{}, fmt.Errorf("ModulePathMajor: %w", err)
 	}
-	if major == "" && semver.IsValid(version) && semver.Major(version) != "v0" && semver.Major(version) != "v1" && semver.Build(version) == "" {
-		// Fetch still verifies that this revision has no native protobuf.mod.
-		version += "+incompatible"
+	if canonical, ok := v1.NormalizeTagVersion(version); ok {
+		version = canonical
 	}
 	return v1.Requirement{Module: source, Version: version}, nil
 }

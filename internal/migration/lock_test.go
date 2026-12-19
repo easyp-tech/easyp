@@ -4,14 +4,17 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
+	"github.com/easyp-tech/easyp/internal/adapters/gitmodules"
 	v1 "github.com/easyp-tech/easyp/internal/config/v1"
 	"github.com/easyp-tech/easyp/internal/modules"
 )
@@ -222,6 +225,224 @@ func TestMigrateLockChecksEveryRequiredTagBeforeLabeling(t *testing.T) {
 	assert.Empty(t, lock.Modules)
 }
 
+type clockedMockRepository struct {
+	*mockRepository
+	times map[string]time.Time
+}
+
+func (r *clockedMockRepository) CommitTime(_ context.Context, source, commit string) (time.Time, error) {
+	return r.times[source+"@"+commit], nil
+}
+
+func TestMigrateLockNewerCommitPinSatisfiesOlderRequirement(t *testing.T) {
+	t.Parallel()
+	const dependency = "example.com/acme/dep"
+	const transitive = "example.com/acme/transitive"
+	const olderCommit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	olderPseudo := "v0.0.0-20260829113941-" + olderCommit
+	newerPseudo := "v0.0.0-20261207015101-" + testCommit
+	for _, tt := range []struct {
+		name, recorded, requirement, wantErr string
+	}{
+		{name: "newer_pin_satisfies_normalized_commit", recorded: newerPseudo, requirement: olderCommit},
+		{name: "newer_pin_satisfies_pseudo", recorded: newerPseudo, requirement: olderPseudo},
+		{name: "older_pin_rejects_newer_commit", recorded: olderPseudo, requirement: testCommit, wantErr: "incompatible requirement"},
+		{name: "older_pin_rejects_newer_pseudo", recorded: olderPseudo, requirement: newerPseudo, wantErr: "incompatible requirement"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pins, err := parseLegacyLock([]byte(dependency + " " + testCommit + " " + testHash + "\n" + transitive + " " + tt.recorded + " " + testHash + "\n"))
+			require.NoError(t, err)
+			transitiveVersion := pins[transitive].version
+			module := v1.Module{Name: "example.com/acme/local", Requires: []v1.Requirement{{Module: dependency}}}
+			depFetched := migrationFetched(dependency, testCommit, testCommit, v1.Requirement{Module: transitive, Version: tt.requirement})
+			repo := &clockedMockRepository{
+				mockRepository: &mockRepository{
+					fetched: map[string]modules.Fetched{
+						dependency + "@" + testCommit:        depFetched,
+						transitive + "@" + transitiveVersion: migrationFetched(transitive, transitiveVersion, transitiveVersion),
+					},
+					wantOldHashes: map[string]string{
+						dependency + "@" + testCommit:        testHash,
+						transitive + "@" + transitiveVersion: testHash,
+					},
+				},
+				times: map[string]time.Time{
+					transitive + "@" + olderCommit: time.Unix(1, 0).UTC(),
+					transitive + "@" + testCommit:  time.Unix(2, 0).UTC(),
+				},
+			}
+			lock, err := migrateLock(t.Context(), module, pins, true, repo)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				assert.Empty(t, lock.Modules)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, lock.Modules, 2)
+			require.NoError(t, modules.ValidateRequirementsWithClock(t.Context(), module.Requires, lock, repo))
+			require.NoError(t, modules.ValidateRequirementsWithClock(t.Context(), depFetched.Module.Requires, lock, repo))
+			for _, entry := range lock.Modules {
+				if entry.Source == transitive {
+					assert.Equal(t, testCommit, entry.Commit)
+					assert.Equal(t, testCommit, entry.Version)
+				}
+			}
+		})
+	}
+}
+
+func TestMigrateLockRejectsLowerHistoricalTagPin(t *testing.T) {
+	t.Parallel()
+	const dependency = "example.com/acme/dep"
+	const transitive = "example.com/acme/transitive"
+	pins, err := parseLegacyLock([]byte(dependency + " " + testCommit + " " + testHash + "\n" + transitive + " v0.0.45 " + testHash + "\n"))
+	require.NoError(t, err)
+	module := v1.Module{Name: "example.com/acme/local", Requires: []v1.Requirement{{Module: dependency}}}
+	repo := &mockRepository{
+		fetched: map[string]modules.Fetched{
+			dependency + "@" + testCommit: migrationFetched(dependency, testCommit, testCommit, v1.Requirement{Module: transitive, Version: "v0.0.56"}),
+			transitive + "@v0.0.45":       migrationFetched(transitive, "v0.0.45", testCommit),
+		},
+		wantOldHashes: map[string]string{
+			dependency + "@" + testCommit: testHash,
+			transitive + "@v0.0.45":       testHash,
+		},
+	}
+	lock, err := migrateLock(t.Context(), module, pins, true, repo)
+	require.ErrorContains(t, err, "incompatible requirement")
+	assert.Empty(t, lock.Modules)
+}
+
+func migrationGitCommitAt(t *testing.T, directory string, unixSeconds int64, msg string) string {
+	t.Helper()
+	stamp := fmt.Sprintf("%d +0000", unixSeconds)
+	cmd := exec.CommandContext(t.Context(), "git", "-c", "user.name=EasyP Test", "-c", "user.email=test@example.test", "commit", "-qm", msg)
+	cmd.Dir = directory
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+stamp, "GIT_COMMITTER_DATE="+stamp)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	return strings.TrimSpace(gitSelectionCommand(t, directory, "rev-parse", "HEAD"))
+}
+
+func TestMigrateLockEndToEndHistoricalPseudoPassesFrozen(t *testing.T) {
+	t.Parallel()
+	// Build real Git repositories exercising parseLegacyV1Requirement + Build + Apply + EnsureFrozenSources.
+	shared := filepath.Join(t.TempDir(), "shared")
+	sharedFilesV1 := map[string]string{"shared.proto": "syntax = \"proto3\";\npackage shared;\nmessage Shared {}\n"}
+	for name, body := range sharedFilesV1 {
+		writeFixture(t, shared, name, body)
+	}
+	gitSelectionCommand(t, shared, "init", "-q")
+	gitSelectionCommand(t, shared, "add", ".")
+	olderShared := migrationGitCommitAt(t, shared, 1700000100, "older")
+
+	sharedFilesV2 := map[string]string{"shared.proto": "syntax = \"proto3\";\npackage shared;\nmessage Shared { string id = 1; }\n"}
+	for name, body := range sharedFilesV2 {
+		writeFixture(t, shared, name, body)
+	}
+	gitSelectionCommand(t, shared, "add", ".")
+	newerShared := migrationGitCommitAt(t, shared, 1700000200, "newer")
+
+	// dep uses legacy easyp.yaml with a v0 pseudo-version referencing olderShared.
+	dep := filepath.Join(t.TempDir(), "dep")
+	depFiles := map[string]string{
+		"easyp.yaml": "deps:\n  - " + shared + "@v0.0.0-20231114221500-" + olderShared + "\n",
+		"dep.proto":  "syntax = \"proto3\";\npackage dep;\nimport \"shared.proto\";\nmessage Dep { shared.Shared s = 1; }\n",
+	}
+	for name, body := range depFiles {
+		writeFixture(t, dep, name, body)
+	}
+	gitSelectionCommand(t, dep, "init", "-q")
+	gitSelectionCommand(t, dep, "add", ".")
+	depCommit := migrationGitCommitAt(t, dep, 1700000150, "dep")
+
+	project := t.TempDir()
+	writeFixture(t, project, "easyp.yaml", "deps:\n  - "+dep+"\n  - "+shared+"\n")
+	writeFixture(t, project, "easyp.lock",
+		dep+" v0.0.0-20231114221550-"+depCommit+" "+gitSelectionHash(t, depFiles)+"\n"+
+			shared+" v0.0.0-20231114221640-"+newerShared+" "+gitSelectionHash(t, sharedFilesV2)+"\n",
+	)
+
+	cache := gitmodules.New(t.TempDir())
+	plan, err := Build(t.Context(), Options{
+		Dir:         project,
+		Module:      "example.com/acme/app",
+		ResolveLock: true,
+		Repository:  cache,
+	})
+	require.NoError(t, err)
+	require.NoError(t, plan.Apply())
+
+	// Validate emitted protobuf.mod + protobuf.lock with real runtime EnsureFrozenSources on a fresh cache.
+	freshCache := gitmodules.New(t.TempDir())
+	roots, err := modules.EnsureFrozenSources(t.Context(), project, freshCache)
+	require.NoError(t, err)
+	assert.NotEmpty(t, roots)
+
+	_, migratedMod, err := modules.ReadManifest(project)
+	require.NoError(t, err)
+	migratedLock, err := modules.ReadLock(filepath.Join(project, v1.LockFile))
+	require.NoError(t, err)
+	require.NoError(t, modules.ValidateRequirementsWithClock(t.Context(), migratedMod.Requires, migratedLock, freshCache))
+}
+
+func TestMigrateLockInitialResolutionTwoCommitsOfSharedDep(t *testing.T) {
+	t.Parallel()
+	// Exercises migrate --resolve-lock without easyp.lock where two deps pin
+	// different commits of a shared dependency (verifying fetchMigration CommitTime).
+	shared := filepath.Join(t.TempDir(), "shared")
+	writeFixture(t, shared, "shared.proto", "syntax = \"proto3\";\npackage shared;\nmessage Shared {}\n")
+	gitSelectionCommand(t, shared, "init", "-q")
+	gitSelectionCommand(t, shared, "add", ".")
+	olderShared := migrationGitCommitAt(t, shared, 1700000100, "older")
+
+	writeFixture(t, shared, "shared.proto", "syntax = \"proto3\";\npackage shared;\nmessage Shared { string id = 1; }\n")
+	gitSelectionCommand(t, shared, "add", ".")
+	newerShared := migrationGitCommitAt(t, shared, 1700000200, "newer")
+
+	depA := filepath.Join(t.TempDir(), "dep-a")
+	writeFixture(t, depA, "easyp.yaml", "deps:\n  - "+shared+"@"+olderShared+"\n")
+	writeFixture(t, depA, "a.proto", "syntax = \"proto3\";\npackage a;\nimport \"shared.proto\";\nmessage A { shared.Shared s = 1; }\n")
+	gitSelectionCommand(t, depA, "init", "-q")
+	gitSelectionCommand(t, depA, "add", ".")
+	migrationGitCommitAt(t, depA, 1700000150, "dep-a")
+
+	depB := filepath.Join(t.TempDir(), "dep-b")
+	writeFixture(t, depB, "easyp.yaml", "deps:\n  - "+shared+"@"+newerShared+"\n")
+	writeFixture(t, depB, "b.proto", "syntax = \"proto3\";\npackage b;\nimport \"shared.proto\";\nmessage B { shared.Shared s = 1; }\n")
+	gitSelectionCommand(t, depB, "init", "-q")
+	gitSelectionCommand(t, depB, "add", ".")
+	migrationGitCommitAt(t, depB, 1700000250, "dep-b")
+
+	project := t.TempDir()
+	writeFixture(t, project, "easyp.yaml", "deps:\n  - "+depA+"\n  - "+depB+"\n")
+
+	cache := gitmodules.New(t.TempDir())
+	plan, err := Build(t.Context(), Options{
+		Dir:         project,
+		Module:      "example.com/acme/app",
+		ResolveLock: true,
+		Repository:  cache,
+	})
+	require.NoError(t, err)
+	require.NoError(t, plan.Apply())
+
+	lock, err := modules.ReadLock(filepath.Join(project, v1.LockFile))
+	require.NoError(t, err)
+	var sharedCommit string
+	for _, entry := range lock.Modules {
+		if entry.Source == shared {
+			sharedCommit = entry.Commit
+		}
+	}
+	assert.Equal(t, newerShared, sharedCommit)
+
+	roots, err := modules.EnsureFrozenSources(t.Context(), project, gitmodules.New(t.TempDir()))
+	require.NoError(t, err)
+	assert.NotEmpty(t, roots)
+}
+
 func TestMigrateLockValidatesOnlyFinalSelectedMetadata(t *testing.T) {
 	t.Parallel()
 	const dependency = "example.com/acme/a"
@@ -267,6 +488,7 @@ func TestLockMigration(t *testing.T) {
 		{name: "sha", version: testCommit, resolved: testCommit},
 		{name: "pseudo", version: "v0.0.0-20260101123456-" + testCommit, resolved: testCommit},
 		{name: "tag", version: "v1.2.3", resolved: "v1.2.3"},
+		{name: "numeric_tag", version: "0.0.326", resolved: "v0.0.326"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -301,6 +523,54 @@ func TestLockMigration(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, second.Apply())
 			assert.Equal(t, calls, repo.calls, "repeat migration must not refresh")
+		})
+	}
+}
+
+func TestMigrationDependencyNumericTagFetchesCanonicalVersion(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	const dependency = "example.com/acme/dep"
+	writeFixture(t, root, "easyp.yaml", "deps: ["+dependency+"@0.0.326]\n")
+	writeFixture(t, root, "easyp.lock", dependency+" 0.0.326 "+testHash+"\n")
+	repo := &mockRepository{wantOldHash: testHash, fetched: map[string]modules.Fetched{
+		dependency + "@v0.0.326": migrationFetched(dependency, "v0.0.326", testCommit),
+	}}
+
+	plan, err := Build(t.Context(), Options{Dir: root, Module: "example.com/acme/api", ResolveLock: true, Repository: repo})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{dependency + "@v0.0.326"}, repo.calls)
+	assert.Contains(t, string(outputContent(t, plan, "protobuf.mod")), "require "+dependency+" v0.0.326\n")
+	var lock v1.Lock
+	require.NoError(t, yaml.Unmarshal(outputContent(t, plan, "protobuf.lock"), &lock))
+	require.Len(t, lock.Modules, 1)
+	assert.Equal(t, "v0.0.326", lock.Modules[0].Version)
+	assert.Equal(t, testCommit, lock.Modules[0].Commit)
+}
+
+func TestMigrateLockFetchErrorNamesDependency(t *testing.T) {
+	t.Parallel()
+	const dependency = "example.com/acme/dep"
+	const version = "v1.2.3"
+	for _, tt := range []struct {
+		name    string
+		hadLock bool
+	}{
+		{name: "historical_pin", hadLock: true},
+		{name: "initial_resolution", hadLock: false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			module := v1.Module{Name: "example.com/acme/local", Requires: []v1.Requirement{{Module: dependency, Version: version}}}
+			var pins map[string]legacyPin
+			if tt.hadLock {
+				pins = map[string]legacyPin{dependency: {source: dependency, version: version, hash: testHash}}
+			}
+			repo := &mockRepository{err: fmt.Errorf("unsupported legacy config field %q", "version")}
+			_, err := migrateLock(t.Context(), module, pins, tt.hadLock, repo)
+			require.ErrorContains(t, err, "dependency "+dependency+"@"+version)
+			require.ErrorContains(t, err, `unsupported legacy config field "version"`)
 		})
 	}
 }
@@ -341,7 +611,11 @@ func TestUnsafeLockMigration(t *testing.T) {
 				repo.err = fmt.Errorf("legacy hash mismatch")
 			}
 			_, err := Build(context.Background(), Options{Dir: root, Module: "example.com/acme/api", ResolveLock: true, Repository: repo})
-			require.ErrorContains(t, err, tt.errorText)
+			if tt.errorText == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tt.errorText)
+			}
 			_, err = os.Stat(filepath.Join(root, "easyp.yaml.v0.bak"))
 			assert.ErrorIs(t, err, os.ErrNotExist)
 		})

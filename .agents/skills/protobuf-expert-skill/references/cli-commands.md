@@ -131,7 +131,7 @@ easyp get --import-root proto gitlab.com/acme/svc              # dependency's im
   - writes `protobuf.mod` + `protobuf.lock`.
 - **Versions:**
   - branch names are not accepted;
-  - v2+ needs a `/vN` identity, or gets `+incompatible` automatically for pre-native repositories.
+  - an unsuffixed module accepts any semantic major (`v2.26.0` stays `v2.26.0`); a path that already ends in `/vN` must use that major. `+incompatible` remains valid for an unsuffixed v2+ requirement and cannot bypass a native `protobuf.mod`.
 - **Pitfall:** adding several dependencies one at a time fails while the others are still missing (`cannot resolve imports`). Put them all in `protobuf.mod` and run `easyp mod tidy`.
 
 ## mod

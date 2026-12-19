@@ -95,7 +95,7 @@ func TestMajorWarmCacheRequiresNativeIdentity(t *testing.T) {
 	}
 }
 
-func TestMajorMigrationRejectsUnsuffixedNativeRelease(t *testing.T) {
+func TestMajorMigrationNativeRelease(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(repo, v1.ModuleFile), []byte("module "+repo+"\n"), 0o600))
@@ -103,15 +103,11 @@ func TestMajorMigrationRejectsUnsuffixedNativeRelease(t *testing.T) {
 	runTestGit(t, repo, "add", ".")
 	runTestGit(t, repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "native")
 	runTestGit(t, repo, "tag", "v2.0.0")
-	for _, tt := range []struct{ name, version, diagnostic string }{
-		{"unmarked", "v2.0.0", "update protobuf.mod explicitly"},
-		{"native_incompatible", "v2.0.0+incompatible", "native protobuf.mod"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := New(t.TempDir()).FetchMigration(t.Context(), repo, tt.version, "")
-			require.ErrorContains(t, err, tt.diagnostic)
-		})
-	}
+	fetched, err := New(t.TempDir()).FetchMigration(t.Context(), repo, "v2.0.0", "")
+	require.NoError(t, err)
+	require.Equal(t, "v2.0.0", fetched.Lock.Version)
+	_, err = New(t.TempDir()).FetchMigration(t.Context(), repo, "v2.0.0+incompatible", "")
+	require.ErrorContains(t, err, "native protobuf.mod")
 }
 
 func TestMajorLegacyRequirementsAtNativeBoundary(t *testing.T) {
@@ -130,8 +126,15 @@ func TestMajorLegacyRequirementsAtNativeBoundary(t *testing.T) {
 	fetched, err := cache.Fetch(t.Context(), legacy, "v1.0.0")
 	require.NoError(t, err)
 	require.Equal(t, []v1.Requirement{{Module: native, Version: "v2.0.0"}}, fetched.Module.Requires)
-	_, err = modules.Resolve(t.Context(), v1.Module{Requires: []v1.Requirement{{Module: legacy, Version: "v1.0.0"}}}, cache, nil)
-	require.ErrorContains(t, err, "update protobuf.mod explicitly")
+	lock, err := modules.Resolve(t.Context(), v1.Module{Requires: []v1.Requirement{{Module: legacy, Version: "v1.0.0"}}}, cache, nil)
+	require.NoError(t, err)
+	var nativeVersion string
+	for _, module := range lock.Modules {
+		if module.Source == native {
+			nativeVersion = module.Version
+		}
+	}
+	require.Equal(t, "v2.0.0", nativeVersion)
 }
 
 func TestMajorLegacyMarkerIsNotAGitTag(t *testing.T) {
@@ -146,7 +149,7 @@ func TestMajorLegacyMarkerIsNotAGitTag(t *testing.T) {
 	cache := New(t.TempDir())
 	versions, err := cache.Versions(t.Context(), repo)
 	require.NoError(t, err)
-	require.Equal(t, []string{"v2.0.0+incompatible"}, versions)
+	require.Equal(t, []string{"v2.0.0"}, versions)
 	fetched, err := cache.FetchMigration(t.Context(), repo, "v2.0.0+incompatible", "")
 	require.NoError(t, err)
 	require.Equal(t, "v2.0.0+incompatible", fetched.Lock.Version)

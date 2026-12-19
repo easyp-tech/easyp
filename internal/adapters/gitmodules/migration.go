@@ -34,7 +34,8 @@ type migrationRequest struct {
 }
 
 // migrationRequestForRoots receives roots that have passed ValidateModuleRoots.
-// Empty selection roots retain producer authority or intrinsic root inference.
+// Nil roots prove the whole namespace. A non-nil empty list keeps producer
+// metadata or the historical default root. Explicit roots are a checked hint.
 func migrationRequestForRoots(source, version, legacyHash string, checkedRoots []string) migrationRequest {
 	request := migrationRequest{
 		source: source, version: version, legacyHash: legacyHash,
@@ -140,7 +141,10 @@ func (c *Cache) fetchMigration(ctx context.Context, source, version, legacyHash 
 		if err != nil {
 			return modules.Fetched{}, fmt.Errorf("proveMigrationLegacyLayout: %w", err)
 		}
-		if request.proof == migrationRetainedRootsProof {
+		// An omitted legacy git root arrives as a non-nil empty list and keeps the
+		// historical namespace. Intrinsic inference is only for the nil-roots
+		// retained path used by filtered dependency imports.
+		if request.proof == migrationRetainedRootsProof && request.roots == nil {
 			inferred, err := modules.ResolveIntrinsicImportRoots(ctx, checkout.module, checkout.inspection)
 			if err != nil {
 				return modules.Fetched{}, fmt.Errorf("ResolveIntrinsicImportRoots: %w", err)
@@ -191,5 +195,5 @@ func (c *Cache) fetchMigration(ctx context.Context, source, version, legacyHash 
 	}
 	return modules.Fetched{Module: module, Lock: v1.LockedModule{
 		Source: request.source, Version: request.version, Commit: checkout.commit, Hash: hash, Roots: lockedV1ModuleRoots(module, request.roots), BSR: bindings,
-	}, Inspection: checkout.inspection}, nil
+	}, Inspection: checkout.inspection, CommitTime: checkout.commitTime}, nil
 }

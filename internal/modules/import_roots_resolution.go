@@ -42,6 +42,14 @@ func newImportRootSource(backend Source, existing v1.Lock, hints map[string][]st
 	return source
 }
 
+func (source *importRootSource) IsCommitAncestor(ctx context.Context, module, ancestor, descendant string) (bool, error) {
+	ancestry := commitAncestry(source.Source)
+	if ancestry == nil {
+		return false, nil
+	}
+	return ancestry.IsCommitAncestor(ctx, module, ancestor, descendant)
+}
+
 func (source *importRootSource) Fetch(ctx context.Context, name, version string) (Fetched, error) {
 	var fetched Fetched
 	var err error

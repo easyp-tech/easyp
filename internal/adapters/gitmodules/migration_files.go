@@ -27,18 +27,20 @@ func migrationTrackedFiles(ctx context.Context, checkout string) (migrationFiles
 	}
 	tracked := migrationFiles{}
 	for _, entry := range entries {
-		tracked.trackedFiles = append(tracked.trackedFiles, entry.Path)
 		switch entry.Mode {
-		case gitindex.RegularFile, gitindex.ExecutableFile:
-			tracked.regularFiles = append(tracked.regularFiles, entry.Path)
+		case gitindex.Gitlink:
+			// Submodule contents stay outside this repository. git archive and
+			// native snapshots omit them, so they are not part of the proof.
 			continue
+		case gitindex.RegularFile, gitindex.ExecutableFile:
+			tracked.trackedFiles = append(tracked.trackedFiles, entry.Path)
+			tracked.regularFiles = append(tracked.regularFiles, entry.Path)
 		case gitindex.Symlink:
+			tracked.trackedFiles = append(tracked.trackedFiles, entry.Path)
 			tracked.symlinks = append(tracked.symlinks, entry.Path)
 			// A regular-only subset cannot prove an old whole installed tree.
 			tracked.hasSymlinks = true
 		default:
-			// Native snapshots omit submodules, but migration cannot prove
-			// their legacy contracts from this repository's regular files.
 			return migrationFiles{}, fmt.Errorf("unsupported non-regular Git mode in %q", entry.Raw)
 		}
 	}

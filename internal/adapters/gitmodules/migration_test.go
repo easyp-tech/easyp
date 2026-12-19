@@ -63,6 +63,7 @@ func TestFetchMigration(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 				assert.Equal(t, commit, fetched.Lock.Commit)
+				assert.False(t, fetched.CommitTime.IsZero(), "FetchMigration must propagate committer date")
 				assert.Equal(t, repository, fetched.Lock.Source)
 				assert.Equal(t, repository, fetched.Module.Name)
 				assert.Equal(t, []string{"proto"}, fetched.Module.Roots)
@@ -196,37 +197,60 @@ func TestReadMigrationLegacyRootsRejectsAmbiguity(t *testing.T) {
 	}
 }
 
-func TestFetchMigrationRejectsGitlinksAndUnprovedAliasPins(t *testing.T) {
+func TestFetchMigrationRejectsUnprovedAliasPins(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name      string
-		submodule bool
-		wantError string
-	}{
-		{name: "unproved file alias pin", wantError: "legacy hash mismatch"},
-		{name: "submodule", submodule: true, wantError: "unsupported non-regular Git mode"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			repository, commit := migrationTestRepository(t, map[string]string{"file.proto": "message"})
-			if tt.submodule {
-				runTestGit(t, repository, "update-index", "--add", "--cacheinfo", "160000,"+commit+",unsafe")
-			} else {
-				require.NoError(t, os.Symlink("file.proto", filepath.Join(repository, "unsafe.proto")))
-				runTestGit(t, repository, "add", "unsafe.proto")
-			}
-			runTestGit(t, repository, "-c", "user.name=EasyP Test", "-c", "user.email=test@example.com", "commit", "-qm", "unsafe")
-			runTestGit(t, repository, "tag", "v1.0.0")
-			cacheDir := t.TempDir()
-			_, err := (&Cache{root: cacheDir}).FetchMigration(t.Context(), repository, "v1.0.0", "h1:untrusted")
-			require.ErrorContains(t, err, tt.wantError)
-			entries, err := os.ReadDir(cacheDir)
-			require.NoError(t, err)
-			assert.Empty(t, entries)
-		})
-	}
+	repository, _ := migrationTestRepository(t, map[string]string{"file.proto": "message"})
+	require.NoError(t, os.Symlink("file.proto", filepath.Join(repository, "unsafe.proto")))
+	runTestGit(t, repository, "add", "unsafe.proto")
+	runTestGit(t, repository, "-c", "user.name=EasyP Test", "-c", "user.email=test@example.com", "commit", "-qm", "unsafe")
+	runTestGit(t, repository, "tag", "v1.0.0")
+	cacheDir := t.TempDir()
+	_, err := (&Cache{root: cacheDir}).FetchMigration(t.Context(), repository, "v1.0.0", "h1:untrusted")
+	require.ErrorContains(t, err, "legacy hash mismatch")
+	entries, err := os.ReadDir(cacheDir)
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+}
+
+func TestFetchMigrationSkipsGitlinkSubmodule(t *testing.T) {
+	t.Parallel()
+
+	files := map[string]string{"file.proto": "message"}
+	repository, commit := migrationTestRepository(t, files)
+	runTestGit(t, repository, "update-index", "--add", "--cacheinfo", "160000,"+commit+",submodule")
+	runTestGit(t, repository, "-c", "user.name=EasyP Test", "-c", "user.email=test@example.com", "commit", "-qm", "add submodule")
+	tip := strings.TrimSpace(runTestGit(t, repository, "rev-parse", "HEAD"))
+	runTestGit(t, repository, "tag", "v1.0.0")
+
+	expectedHash := migrationTestHash(t, files)
+	cacheDir := t.TempDir()
+	fetched, err := (&Cache{root: cacheDir}).FetchMigration(t.Context(), repository, "v1.0.0", expectedHash)
+	require.NoError(t, err)
+	assert.Equal(t, tip, fetched.Lock.Commit)
+	assert.Equal(t, expectedHash, fetched.Lock.Hash)
+	assert.False(t, fetched.CommitTime.IsZero())
+
+	// A mismatched legacy hash is still rejected cleanly.
+	mismatchCache := t.TempDir()
+	_, err = (&Cache{root: mismatchCache}).FetchMigration(t.Context(), repository, "v1.0.0", "h1:untrusted")
+	require.ErrorContains(t, err, "legacy hash mismatch")
+	entries, err := os.ReadDir(mismatchCache)
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+}
+
+func TestMigrationTrackedFilesOmitsGitlinks(t *testing.T) {
+	t.Parallel()
+
+	repository, commit := migrationTestRepository(t, map[string]string{"file.proto": "message"})
+	runTestGit(t, repository, "update-index", "--add", "--cacheinfo", "160000,"+commit+",submodule")
+	tracked, err := migrationTrackedFiles(t.Context(), repository)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"file.proto"}, tracked.regularFiles)
+	assert.Equal(t, []string{"file.proto"}, tracked.trackedFiles)
+	assert.Empty(t, tracked.symlinks)
+	assert.False(t, tracked.hasSymlinks)
 }
 
 func TestMigrationTrackedFilesRecordsMaterializedProtoSymlinkAsPointer(t *testing.T) {

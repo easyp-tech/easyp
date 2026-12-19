@@ -28,7 +28,7 @@ func TestLockSchemaSemanticCoordinates(t *testing.T) {
 	}{
 		{name: "duplicate source", raw: valid + entry, path: "modules[1].source", message: "duplicate locked module", line: 7},
 		{name: "commit pin mismatch", raw: strings.Replace(valid, "version: v1.0.0", "version: "+other, 1), path: "modules[0].commit", message: "differs from commit", line: 5},
-		{name: "major version mismatch", raw: strings.Replace(valid, "version: v1.0.0", "version: v2.0.0", 1), path: "modules[0].version", message: "module example.test/module@v2.0.0", line: 4},
+		{name: "major version mismatch", raw: strings.Replace(strings.Replace(valid, "example.test/module", "example.test/module/v2", 1), "version: v1.0.0", "version: v3.0.0", 1), path: "modules[0].version", message: "module example.test/module/v2@v3.0.0", line: 4},
 		{name: "invalid SemVer", raw: strings.Replace(valid, "version: v1.0.0", "version: v01.0.0", 1), path: "modules[0].version", message: "invalid locked version", line: 4},
 		{name: "invalid BSR origin", raw: valid + strings.Replace(bsr, "config: buf.yaml", "config: ../buf.yaml", 1), path: "modules[0].bsr[0].dependency.config", message: "invalid BSR config path", line: 8},
 		{name: "conflicting BSR commits", raw: valid + strings.Replace(bsr, "config: buf.yaml", "config: buf.yaml, reference: "+strings.Repeat("a", 32)+", commit: "+strings.Repeat("b", 32), 1), path: "modules[0].bsr[0].dependency.commit", message: "conflicting BSR commit", line: 8},

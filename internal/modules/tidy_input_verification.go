@@ -51,7 +51,7 @@ func (view *tidySourceView) cachedSources(ctx context.Context, lock v1.Lock, rep
 	}
 	var roots SourceRoots
 	for _, dependency := range cached {
-		err := ValidateRequirements(dependency.module.Requires, lock)
+		err := validateLockedRequirements(ctx, dependency.module.Requires, lock, repository)
 		if err != nil {
 			return nil, fmt.Errorf("ValidateRequirements: %w", err)
 		}

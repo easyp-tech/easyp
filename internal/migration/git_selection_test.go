@@ -80,6 +80,45 @@ func TestMigrationGitSelectionPreservesPinnedNamesAndSources(t *testing.T) {
 	}
 }
 
+func TestMigrationOmittedGitRootKeepsHistoricalNamespace(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{
+		"proto/auth.proto":                        "syntax = \"proto3\"; package auth.v1; message Auth {}\n",
+		"proto/correlator.proto":                  "syntax = \"proto3\"; package correlator.v1; message Event {}\n",
+		"proto/incident.proto":                    "syntax = \"proto3\"; package incident.v1; import \"correlator.proto\"; message Incident {}\n",
+		"settings_storage/settings_storage.proto": "syntax = \"proto3\"; package settings.v1; message Settings {}\n",
+	}
+	repository, commit := gitSelectionRepository(t, files)
+	project := t.TempDir()
+	pinned := repository + "@v0.4.0"
+	legacy := "generate:\n  inputs:\n    - {git_repo: {url: '" + pinned + "', sub_directory: proto/auth.proto}}\n    - {git_repo: {url: '" + pinned + "', sub_directory: settings_storage/settings_storage.proto}}\n"
+	writeFixture(t, project, v1.PolicyFile, legacy)
+	writeFixture(t, project, "easyp.lock", repository+" "+commit+" "+gitSelectionHash(t, files)+"\n")
+	cache := gitmodules.New(t.TempDir())
+	plan, err := Build(t.Context(), Options{Dir: project, Module: "example.test/consumer", ResolveLock: true, Repository: cache})
+	require.NoError(t, err)
+	gen, err := v1.ParseGenerate(bytes.NewReader(outputContent(t, plan, v1.GenerateFile)))
+	require.NoError(t, err)
+	assert.Equal(t, []v1.GenerateModule{{Module: repository, Paths: []string{"proto/auth.proto", "settings_storage/settings_storage.proto"}}}, gen.Inputs.Modules)
+	var lock v1.Lock
+	require.NoError(t, yaml.Unmarshal(outputContent(t, plan, v1.LockFile), &lock))
+	require.Len(t, lock.Modules, 1)
+	assert.Empty(t, lock.Modules[0].Roots)
+	require.NoError(t, cache.Install(t.Context(), lock))
+	directory, module, err := cache.Cached(lock.Modules[0])
+	require.NoError(t, err)
+	paths := []string{"proto/auth.proto", "settings_storage/settings_storage.proto"}
+	names, contents := gitSelectionTargets(t, directory, module, paths)
+	want := map[string]string{
+		"proto/auth.proto":                        "proto/auth.proto",
+		"settings_storage/settings_storage.proto": "settings_storage/settings_storage.proto",
+	}
+	assert.Equal(t, want, names)
+	for name, physical := range want {
+		assert.Equal(t, files[physical], contents[name])
+	}
+}
+
 func TestMigrationGitSelectorsKeepLocalAndRemoteScopeIndependent(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{"api/service/a.proto": "syntax = \"proto3\"; package service.v1; message A {}\n", "api/other/b.proto": "syntax = \"proto3\"; package other.v1; message B {}\n"}

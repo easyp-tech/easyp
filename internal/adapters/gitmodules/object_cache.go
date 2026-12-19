@@ -27,31 +27,63 @@ func checkoutCachedCommit(ctx context.Context, checkout string, entry v1.LockedM
 		return false, fmt.Errorf("lockObjectRepository: %w", err)
 	}
 	defer unlock()
+	commit := strings.ToLower(entry.Commit)
+	cloned, err := ensureObjectRepositoryCommit(ctx, repository, candidate.remote, commit)
+	if err != nil {
+		return cloned, err
+	}
+	if _, err := gitV1(ctx, repository, "update-ref", "refs/heads/easyp-cache", commit); err != nil {
+		return true, err
+	}
+	if _, err := gitV1(ctx, repository, "symbolic-ref", "HEAD", "refs/heads/easyp-cache"); err != nil {
+		return true, err
+	}
+	if _, err := gitV1(ctx, "", "clone", "--quiet", "--shared", "--no-checkout", "--", repository, checkout); err != nil {
+		return true, fmt.Errorf("clone cached objects: %w", err)
+	}
+	if _, err := gitV1(ctx, checkout, "read-tree", commit); err != nil {
+		return true, err
+	}
+	return true, nil
+}
+
+// ensureObjectRepositoryCommit ensures commit exists in the bare object store
+// at repository without checking out files, writing module snapshots, or
+// invoking BSR resolution. Callers must hold lockObjectRepository for repository.
+func ensureObjectRepositoryCommit(ctx context.Context, repository, remote, commit string) (bool, error) {
+	created := false
 	if _, err := os.Stat(filepath.Join(repository, "HEAD")); os.IsNotExist(err) {
 		args := []string{"init", "--quiet", "--bare"}
-		if len(entry.Commit) == 64 {
+		if len(commit) == 64 {
 			args = append(args, "--object-format=sha256")
 		}
 		args = append(args, repository)
 		if _, err := gitV1(ctx, "", args...); err != nil {
 			return false, err
 		}
+		created = true
 		if _, err := gitV1(ctx, repository, "config", "gc.auto", "0"); err != nil {
+			_ = os.RemoveAll(repository)
 			return false, err
 		}
 	} else if err != nil {
 		return false, fmt.Errorf("Stat: %w", err)
 	}
-	commit := strings.ToLower(entry.Commit)
 	if _, err := gitV1(ctx, repository, "cat-file", "-e", commit+"^{commit}"); err != nil {
 		if gitcommand.Interrupted(err) {
+			if created {
+				_ = os.RemoveAll(repository)
+			}
 			return false, fmt.Errorf("gitV1: %w", err)
 		}
 		// Depth-one fetch works even for a historical commit when the server permits
 		// requesting its object ID. Do not silently replace an unavailable pin by HEAD.
-		_, fetchErr := gitV1(ctx, repository, "-c", "fetch.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--depth=1", "--", candidate.remote, commit)
+		_, fetchErr := gitV1(ctx, repository, "-c", "fetch.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--depth=1", "--", remote, commit)
 		if fetchErr != nil {
 			if gitcommand.Interrupted(fetchErr) || unavailableObjectRepository(fetchErr) {
+				if created {
+					_ = os.RemoveAll(repository)
+				}
 				return false, fmt.Errorf("gitV1: %w", fetchErr)
 			}
 			// Some servers only expose advertised refs. Fetch reachable history as a
@@ -61,8 +93,11 @@ func checkoutCachedCommit(ctx context.Context, checkout string, entry v1.LockedM
 			if _, err := os.Stat(filepath.Join(repository, "shallow")); err == nil {
 				args = append(args, "--unshallow")
 			}
-			args = append(args, "--", candidate.remote, "+refs/heads/*:refs/remotes/easyp/*", "+refs/tags/*:refs/tags/*")
+			args = append(args, "--", remote, "+refs/heads/*:refs/remotes/easyp/*", "+refs/tags/*:refs/tags/*")
 			if _, err := gitV1(ctx, repository, args...); err != nil {
+				if created {
+					_ = os.RemoveAll(repository)
+				}
 				return false, fmt.Errorf("fetch pinned commit (shallow: %s; fallback: %w)", fetchErr.Error(), err)
 			}
 		}
@@ -75,18 +110,6 @@ func checkoutCachedCommit(ctx context.Context, checkout string, entry v1.LockedM
 		return true, fmt.Errorf("resolved commit does not match %s", commit)
 	}
 	if _, err := gitV1(ctx, repository, "update-ref", "refs/easyp/"+commit, commit); err != nil {
-		return true, err
-	}
-	if _, err := gitV1(ctx, repository, "update-ref", "refs/heads/easyp-cache", commit); err != nil {
-		return true, err
-	}
-	if _, err := gitV1(ctx, repository, "symbolic-ref", "HEAD", "refs/heads/easyp-cache"); err != nil {
-		return true, err
-	}
-	if _, err := gitV1(ctx, "", "clone", "--quiet", "--shared", "--no-checkout", "--", repository, checkout); err != nil {
-		return true, fmt.Errorf("clone cached objects: %w", err)
-	}
-	if _, err := gitV1(ctx, checkout, "read-tree", commit); err != nil {
 		return true, err
 	}
 	return true, nil
