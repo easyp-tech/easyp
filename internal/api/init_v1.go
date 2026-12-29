@@ -60,6 +60,7 @@ func initializeV1WithOptions(ctx context.Context, root string, opts initV1Option
 	if len(strings.Fields(identity)) != 1 || strings.ContainsAny(identity, "\r\n") {
 		return fmt.Errorf("expected one module identity, without whitespace or newlines")
 	}
+	identity = v1.TrimModuleIdentityTrailingSlash(identity)
 	manifest := formatInitialManifest(identity, opts.roots)
 	if _, err := v1.ParseModule(bytes.NewReader(manifest)); err != nil {
 		return fmt.Errorf("ParseModule: %w", err)

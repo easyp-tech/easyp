@@ -277,3 +277,32 @@ func TestInitializeV1RejectsInvalidRoot(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, entries)
 }
+
+func TestInitializeV1TrimsTrailingSlashFromModuleIdentity(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	var out bytes.Buffer
+	err := initializeV1WithOptions(t.Context(), root, initV1Options{
+		identity: "gitlab.company.ru/async-schema-registry/",
+		writer:   &out,
+	}, &initPrompter{})
+	require.NoError(t, err)
+
+	modBytes, err := os.ReadFile(filepath.Join(root, v1.ModuleFile))
+	require.NoError(t, err)
+	assert.Equal(t, "module gitlab.company.ru/async-schema-registry\n", string(modBytes))
+	assert.Contains(t, out.String(), "Initialized EasyP v1 module gitlab.company.ru/async-schema-registry\n")
+
+	for _, badIdentity := range []string{"/", "https://"} {
+		badRoot := t.TempDir()
+		badErr := initializeV1WithOptions(t.Context(), badRoot, initV1Options{
+			identity: badIdentity,
+			writer:   &bytes.Buffer{},
+		}, &initPrompter{})
+		require.ErrorContains(t, badErr, "must not end with '/'")
+		entries, readErr := os.ReadDir(badRoot)
+		require.NoError(t, readErr)
+		assert.Empty(t, entries)
+	}
+}
