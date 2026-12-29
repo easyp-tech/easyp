@@ -90,6 +90,12 @@ func TestParseV1GetRequirement(t *testing.T) {
 		{name: "SSH authority and tag", input: "ssh://git@example.com/acme/repo@schemas/stable", module: "ssh://git@example.com/acme/repo", version: "schemas/stable"},
 		{name: "legacy major query", input: "github.com/acme/repo@v2.26.1", module: "github.com/acme/repo", version: "v2.26.1"},
 		{name: "native major query", input: "github.com/acme/repo/v2@v2.26.1", module: "github.com/acme/repo/v2", version: "v2.26.1"},
+		{name: "trailing slash trimmed", input: "github.com/googleapis/googleapis/", module: "github.com/googleapis/googleapis"},
+		{name: "trailing slash with named tag", input: "github.com/googleapis/googleapis/@common-protos-1_3_1", module: "github.com/googleapis/googleapis", version: "common-protos-1_3_1"},
+		{name: "trailing slash on major suffix", input: "github.com/acme/repo/v2/@v2.26.1", module: "github.com/acme/repo/v2", version: "v2.26.1"},
+		{name: "trailing slash on HTTPS URL", input: "https://github.com/acme/repo.git/foo/", module: "https://github.com/acme/repo.git/foo"},
+		{name: "bare slash rejected", input: "/", wantErr: "invalid module identity"},
+		{name: "bare scheme rejected", input: "https://", wantErr: "invalid module identity"},
 		{name: "empty version", input: "github.com/acme/repo@", wantErr: "expected a version"},
 		{name: "invalid module", input: "github.com/acme/../repo", wantErr: "invalid Git module identity"},
 	}
@@ -187,10 +193,116 @@ func TestGetResolutionFailureLeavesManifestAndLockUnchanged(t *testing.T) {
 	t.Setenv("EASYPPATH", filepath.Join(t.TempDir(), "cache"))
 	t.Chdir(root)
 	app := &cli.App{Commands: []*cli.Command{(Get{}).Command()}, Metadata: map[string]any{}}
-	require.ErrorContains(t, app.Run([]string{"easyp", "get", dependency}), "cannot resolve imports")
+	err := app.Run([]string{"easyp", "get", dependency})
+	require.ErrorContains(t, err, "cannot resolve imports")
+	require.ErrorContains(t, err, "easyp mod tidy")
 	current, err := os.ReadFile(filepath.Join(root, "protobuf.mod"))
 	require.NoError(t, err)
 	require.Equal(t, manifest, current)
 	_, err = os.Stat(filepath.Join(root, "protobuf.lock"))
 	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestGetMultipleModulesAtomicallyResolvesMultiDependencyProject(t *testing.T) {
+	depA := filepath.Join(t.TempDir(), "dep-a")
+	require.NoError(t, os.MkdirAll(filepath.Join(depA, "google", "type"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(depA, "google", "type", "date.proto"), []byte("syntax = \"proto3\";\npackage google.type;\nmessage Date { int32 year = 1; }\n"), 0o644))
+	runTestGit(t, depA, "init", "-q")
+	runTestGit(t, depA, "add", ".")
+	runTestGit(t, depA, "-c", "user.name=EasyP Test", "-c", "user.email=test@example.com", "commit", "-qm", "initial")
+
+	depB := filepath.Join(t.TempDir(), "dep-b")
+	require.NoError(t, os.MkdirAll(filepath.Join(depB, "validate"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(depB, "protobuf.mod"), []byte("module "+depB+"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(depB, "validate", "validate.proto"), []byte("syntax = \"proto3\";\npackage validate;\nmessage Rules { bool required = 1; }\n"), 0o644))
+	runTestGit(t, depB, "init", "-q")
+	runTestGit(t, depB, "add", ".")
+	runTestGit(t, depB, "-c", "user.name=EasyP Test", "-c", "user.email=test@example.com", "commit", "-qm", "initial")
+	runTestGit(t, depB, "tag", "release-2026-12")
+	depBCommit := strings.TrimSpace(runTestGit(t, depB, "rev-parse", "HEAD"))
+
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "proto", "route", "v1"), 0o755))
+	initialManifest := []byte("module example.com/app\nroots proto\n")
+	require.NoError(t, os.WriteFile(filepath.Join(root, "protobuf.mod"), initialManifest, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "proto", "route", "v1", "order.proto"), []byte(
+		"syntax = \"proto3\";\npackage route.v1;\nimport \"google/type/date.proto\";\nimport \"validate/validate.proto\";\nmessage Order { google.type.Date date = 1; validate.Rules rules = 2; }\n",
+	), 0o644))
+
+	t.Setenv("EASYPPATH", filepath.Join(t.TempDir(), "cache"))
+	t.Chdir(root)
+	app := &cli.App{Commands: []*cli.Command{(Get{}).Command()}, Metadata: map[string]any{}}
+
+	// Getting only one dependency fails import resolution and rolls back cleanly.
+	singleErr := app.Run([]string{"easyp", "get", depA + "/"})
+	require.ErrorContains(t, singleErr, "cannot resolve imports")
+	require.ErrorContains(t, singleErr, "easyp get <mod1> <mod2>")
+	unchanged, err := os.ReadFile(filepath.Join(root, "protobuf.mod"))
+	require.NoError(t, err)
+	require.Equal(t, initialManifest, unchanged)
+	_, err = os.Stat(filepath.Join(root, "protobuf.lock"))
+	require.ErrorIs(t, err, os.ErrNotExist)
+
+	// Getting both dependencies together (with trailing slash and named tag) resolves atomically.
+	require.NoError(t, app.Run([]string{"easyp", "get", depA + "/", depB + "@release-2026-12"}))
+
+	updated, err := os.ReadFile(filepath.Join(root, "protobuf.mod"))
+	require.NoError(t, err)
+	require.Contains(t, string(updated), depA+"\n")
+	require.NotContains(t, string(updated), depA+"/")
+	require.Contains(t, string(updated), depB+" "+depBCommit+"\n")
+
+	lock, err := modules.ReadLock(filepath.Join(root, "protobuf.lock"))
+	require.NoError(t, err)
+	require.Len(t, lock.Modules, 2)
+}
+
+func TestGetMultiArgumentValidationGuards(t *testing.T) {
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{
+			name:    "no_arguments",
+			args:    []string{"easyp", "get"},
+			wantErr: "get expects at least one module",
+		},
+		{
+			name:    "duplicate_module_arguments",
+			args:    []string{"easyp", "get", "github.com/acme/repo/", "github.com/acme/repo@v1.0.0"},
+			wantErr: `duplicate module "github.com/acme/repo" in get arguments`,
+		},
+		{
+			name:    "import_root_with_multiple_modules",
+			args:    []string{"easyp", "get", "--import-root", "proto", "github.com/acme/a", "github.com/acme/b"},
+			wantErr: "--import-root requires a single module argument",
+		},
+		{
+			name:    "second_argument_invalid_aborts_before_fetch",
+			args:    []string{"easyp", "get", "example.invalid/unreachable/repo", "github.com/acme/../bad"},
+			wantErr: "invalid Git module identity",
+		},
+	}
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			manifest := []byte("module example.com/app\n")
+			require.NoError(t, os.WriteFile(filepath.Join(root, "protobuf.mod"), manifest, 0o644))
+			cache := filepath.Join(root, "cache-must-not-be-created")
+			t.Setenv("EASYPPATH", cache)
+			t.Chdir(root)
+			app := &cli.App{Commands: []*cli.Command{(Get{}).Command()}, Metadata: map[string]any{}}
+
+			err := app.Run(tt.args)
+			require.ErrorContains(t, err, tt.wantErr)
+
+			current, readErr := os.ReadFile(filepath.Join(root, "protobuf.mod"))
+			require.NoError(t, readErr)
+			require.Equal(t, manifest, current)
+			require.NoFileExists(t, filepath.Join(root, "protobuf.lock"))
+			require.NoDirExists(t, cache)
+		})
+	}
 }

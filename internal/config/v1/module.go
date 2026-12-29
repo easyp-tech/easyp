@@ -211,6 +211,17 @@ func ParseModule(r io.Reader) (Module, error) {
 	return result, nil
 }
 
+// TrimModuleIdentityTrailingSlash removes trailing '/' characters copied from
+// repository URLs while preserving bare "/" and bare URL scheme prefixes so
+// identity validation still rejects malformed inputs.
+func TrimModuleIdentityTrailingSlash(identity string) string {
+	trimmed := identity
+	for len(trimmed) > 1 && strings.HasSuffix(trimmed, "/") && !strings.HasSuffix(trimmed, "://") {
+		trimmed = strings.TrimSuffix(trimmed, "/")
+	}
+	return trimmed
+}
+
 func validateManifestModuleIdentity(identity, directive string) error {
 	authorityEnd := -1
 	if scheme := strings.Index(identity, "://"); scheme >= 0 {
@@ -234,6 +245,13 @@ func validateManifestModuleIdentity(identity, directive string) error {
 		default:
 			return fmt.Errorf("%s module identity %q must not embed version %q", directive, identity, suffix)
 		}
+	}
+	if strings.HasSuffix(identity, "/") {
+		suggestion := TrimModuleIdentityTrailingSlash(identity)
+		if suggestion != identity && !strings.HasSuffix(suggestion, "://") {
+			return fmt.Errorf("%s module identity %q must not end with '/'; use %s", directive, identity, suggestion)
+		}
+		return fmt.Errorf("%s module identity %q must not end with '/'", directive, identity)
 	}
 	return nil
 }

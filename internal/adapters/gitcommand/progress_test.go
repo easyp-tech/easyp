@@ -43,6 +43,62 @@ func TestGitCommandDiagnosticsPreserveStdout(t *testing.T) {
 	assert.Contains(t, string(output.bytes()), `"timeout":`)
 }
 
+func TestNestedProgressSuppressesParentHeartbeatUntilChildFinishes(t *testing.T) {
+	t.Parallel()
+
+	var output synchronizedBuffer
+	log := logger.New(slog.New(slog.NewJSONHandler(&output, &slog.HandlerOptions{Level: slog.LevelInfo})))
+	parentCtx := WithLogger(t.Context(), log.With(slog.String("source", "github.com/googleapis/googleapis")))
+	childCtx := WithAttributes(parentCtx, slog.String("command", "clone"))
+
+	parentState := parentCtx.Value(loggerKey{}).(progressContext)
+	childState := childCtx.Value(loggerKey{}).(progressContext)
+
+	finishParent := startProgressWithTracker(parentCtx, parentState.log, parentState.tracker, "resolve module", 5*time.Millisecond)
+	finishChild := startProgressWithTracker(childCtx, childState.log, childState.tracker, "git", 5*time.Millisecond)
+
+	require.Eventually(t, func() bool {
+		return bytes.Count(output.bytes(), []byte(`"msg":"Dependency operation still running"`)) >= 2
+	}, time.Second, time.Millisecond)
+
+	finishChild(nil)
+	duringChild := string(output.bytes())
+	assert.Contains(t, duringChild, `"phase":"git"`)
+	assert.Contains(t, duringChild, `"command":"clone"`)
+	assert.NotContains(t, duringChild, `"phase":"resolve module"`, "outer phase must not emit duplicate heartbeats while child phase is active")
+
+	beforeParentResume := len(duringChild)
+	require.Eventually(t, func() bool {
+		latest := string(output.bytes())
+		return len(latest) > beforeParentResume && bytes.Contains([]byte(latest[beforeParentResume:]), []byte(`"phase":"resolve module"`))
+	}, time.Second, time.Millisecond)
+
+	finishParent(nil)
+}
+
+func TestIndependentLoggerScopesEmitConcurrentHeartbeats(t *testing.T) {
+	t.Parallel()
+
+	var output synchronizedBuffer
+	baseLog := logger.New(slog.New(slog.NewJSONHandler(&output, &slog.HandlerOptions{Level: slog.LevelInfo})))
+	ctxA := WithLogger(t.Context(), baseLog.With(slog.String("source", "example.com/a")))
+	ctxB := WithLogger(t.Context(), baseLog.With(slog.String("source", "example.com/b")))
+
+	stateA := ctxA.Value(loggerKey{}).(progressContext)
+	stateB := ctxB.Value(loggerKey{}).(progressContext)
+
+	finishA := startProgressWithTracker(ctxA, stateA.log, stateA.tracker, "resolve module", 5*time.Millisecond)
+	finishB := startProgressWithTracker(ctxB, stateB.log, stateB.tracker, "resolve module", 5*time.Millisecond)
+
+	require.Eventually(t, func() bool {
+		raw := output.bytes()
+		return bytes.Contains(raw, []byte(`"source":"example.com/a"`)) && bytes.Contains(raw, []byte(`"source":"example.com/b"`))
+	}, time.Second, time.Millisecond)
+
+	finishB(nil)
+	finishA(nil)
+}
+
 type synchronizedBuffer struct {
 	mu     sync.Mutex
 	buffer bytes.Buffer

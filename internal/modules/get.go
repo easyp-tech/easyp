@@ -18,30 +18,50 @@ func Get(ctx context.Context, root string, requirement v1.Requirement, repositor
 	return GetWithRoots(ctx, root, requirement, repository, nil)
 }
 
+// GetMany adds or promotes one or more direct requirements atomically in a
+// single resolution pass. In published mode it also records resolved
+// transitives; local overlay mode preserves the shared lock.
+func GetMany(ctx context.Context, root string, requirements []v1.Requirement, repository Repository) error {
+	return getRequirementsWithRoots(ctx, root, requirements, repository, nil)
+}
+
 // GetWithRoots verifies explicit import roots for the requested dependency before
 // recording it. Roots are dependency-relative and replace an earlier fallback.
 func GetWithRoots(ctx context.Context, root string, requirement v1.Requirement, repository Repository, roots []string) error {
-	roots, err := canonicalImportRootHints(roots)
+	canonicalRoots, err := canonicalImportRootHints(roots)
 	if err != nil {
 		return fmt.Errorf("canonicalImportRootHints: %w", err)
+	}
+	return getRequirementsWithRoots(ctx, root, []v1.Requirement{requirement}, repository, map[string][]string{requirement.Module: canonicalRoots})
+}
+
+func getRequirementsWithRoots(ctx context.Context, root string, requirements []v1.Requirement, repository Repository, hints map[string][]string) error {
+	if len(requirements) == 0 {
+		return errors.New("at least one module requirement is required")
 	}
 	original, module, err := ReadManifest(root)
 	if err != nil {
 		return fmt.Errorf("ReadManifest: %w", err)
 	}
-	if module.Name == requirement.Module {
-		return fmt.Errorf("module %s cannot require itself", module.Name)
+	for _, requirement := range requirements {
+		if module.Name == requirement.Module {
+			return fmt.Errorf("module %s cannot require itself", module.Name)
+		}
 	}
-	updated, err := addDirectV1Requirement(original, requirement)
-	if err != nil {
-		return fmt.Errorf("addDirectV1Requirement: %w", err)
+	updated := original
+	for _, requirement := range requirements {
+		var addErr error
+		updated, addErr = addDirectV1Requirement(updated, requirement)
+		if addErr != nil {
+			return fmt.Errorf("addDirectV1Requirement: %w", addErr)
+		}
 	}
 	updatedModule, err := v1.ParseModule(bytes.NewReader(updated))
 	if err != nil {
 		return fmt.Errorf("ParseModule: %w", err)
 	}
 	if len(updatedModule.Replaces) > 0 {
-		if err := validateLocalOverlayWithRoots(ctx, root, updatedModule, repository, false, map[string][]string{requirement.Module: roots}); err != nil {
+		if err := validateLocalOverlayWithRoots(ctx, root, updatedModule, repository, false, hints); err != nil {
 			return err
 		}
 		if bytes.Equal(original, updated) {
@@ -54,9 +74,11 @@ func GetWithRoots(ctx context.Context, root string, requirement v1.Requirement, 
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("ReadLock: %w", err)
 	}
-	hints := map[string][]string{requirement.Module: roots}
 	lock, err := resolveV1LockWithRoots(ctx, root, updatedModule, existing, repository, true, hints)
 	if err != nil {
+		if strings.Contains(err.Error(), "cannot resolve imports") {
+			return fmt.Errorf("resolveV1LockWithPins: %w (pass all required modules together with 'easyp get <mod1> <mod2> ...' or declare them in protobuf.mod and run 'easyp mod tidy')", err)
+		}
 		return fmt.Errorf("resolveV1LockWithPins: %w", err)
 	}
 	versions, err := manifestRequirementVersions(lock, repository)
