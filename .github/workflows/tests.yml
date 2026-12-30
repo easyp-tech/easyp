@@ -6,10 +6,56 @@ on:
       - 'main'
       - 'v1.0'
   pull_request:
-    branches:
-      - '*'
 
 jobs:
+
+  regression:
+    name: easyp-test v1
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    steps:
+      - name: Check out EasyP
+        uses: actions/checkout@v4
+        with:
+          path: pr
+          persist-credentials: false
+
+      - name: Check out base for comparison
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Check out regression suite
+        uses: actions/checkout@v4
+        with:
+          repository: easyp-tech/easyp-test
+          ref: 6cc88097413ebf0403460018d3e7be13acc6b16f
+          ssh-key: ${{ secrets.EASYP_TEST_DEPLOY_KEY }}
+          path: easyp-test
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: pr/go.mod
+          cache: false
+
+      - uses: arduino/setup-task@v1
+        with:
+          version: 3.x
+          repo-token: ${{ github.token }}
+
+      - name: Install Go generators
+        run: |
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1
+
+      - name: Compare full v1 suite against the base commit
+        run: python3 pr/scripts/check-v1-regression.py base pr easyp-test
 
   test:
     runs-on: ubuntu-latest
@@ -27,6 +73,9 @@ jobs:
         with:
           version: 3.x
           repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify offline import resolution without private fixtures
+        run: sh scripts/check-get-offline.sh
 
       - name: Prepare test.
         run: task init
