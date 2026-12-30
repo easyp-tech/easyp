@@ -47,8 +47,24 @@ jobs:
           go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
           go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1
 
+      - name: Build EasyP for regression tests
+        working-directory: pr
+        run: go build -o "$RUNNER_TEMP/" ./cmd/easyp ./cmd/easyp-mcp
+
       - name: Run the full v1 regression suite
-        run: python3 pr/scripts/check-v1-regression.py pr easyp-test
+        working-directory: easyp-test
+        shell: bash
+        env:
+          EASYP_SOURCE: ${{ github.workspace }}/pr
+          EASYP_BIN: ${{ runner.temp }}/easyp
+          EASYP_MCP_BIN: ${{ runner.temp }}/easyp-mcp
+        run: |
+          set -o pipefail
+          # Only publish counts from the private suite.
+          go test -json -tags=v1 -count=1 -parallel=4 -timeout=20m ./tests/e2e/v1 2>"$RUNNER_TEMP/easyp-test.stderr" |
+            jq -r 'select(.Test) | .Action' |
+            awk '/^pass$/ {passed++} /^fail$/ {failed++} /^skip$/ {skipped++}
+                 END {printf "Passed %d, failed %d, skipped %d\n", passed, failed, skipped; exit !passed}'
 
   test:
     runs-on: ubuntu-latest
