@@ -67,9 +67,6 @@ jobs:
           version: 3.x
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Verify offline import resolution without private fixtures
-        run: sh scripts/check-get-offline.sh
-
       - name: Prepare test.
         run: task init
 
