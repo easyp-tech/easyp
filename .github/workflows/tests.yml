@@ -23,18 +23,11 @@ jobs:
           path: pr
           persist-credentials: false
 
-      - name: Check out base for comparison
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: base
-          persist-credentials: false
-
       - name: Check out regression suite
         uses: actions/checkout@v4
         with:
           repository: easyp-tech/easyp-test
-          ref: 6cc88097413ebf0403460018d3e7be13acc6b16f
+          ref: 50fa8f941bf18314a73512527dae680ee77b1552
           ssh-key: ${{ secrets.EASYP_TEST_DEPLOY_KEY }}
           path: easyp-test
           persist-credentials: false
@@ -54,8 +47,8 @@ jobs:
           go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
           go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1
 
-      - name: Compare full v1 suite against the base commit
-        run: python3 pr/scripts/check-v1-regression.py base pr easyp-test
+      - name: Run the full v1 regression suite
+        run: python3 pr/scripts/check-v1-regression.py pr easyp-test
 
   test:
     runs-on: ubuntu-latest
