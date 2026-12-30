@@ -14,7 +14,7 @@ import (
 // Semantic version selection continues to use Versions and Fetch.
 func (c *Cache) ResolveTag(ctx context.Context, source, tag string) (resolved string, err error) {
 	ctx = c.operationContext(ctx, source, tag)
-	finish := gitcommand.Start(ctx, "resolve tag")
+	ctx, finish := gitcommand.Start(ctx, "resolve tag")
 	defer func() { finish(err) }()
 	if _, err := gitV1(ctx, "", "check-ref-format", "refs/tags/"+tag); err != nil {
 		return "", fmt.Errorf("gitV1: %w", err)

@@ -23,6 +23,7 @@ func TestEarlierCallerDeadlineWins(t *testing.T) {
 	_, err := Run(ctx, "", nil, "-c", "alias.easyp-wait=!exec sleep 1", "easyp-wait")
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.ErrorIs(t, ctx.Err(), context.DeadlineExceeded)
+	assert.NotContains(t, err.Error(), "EASYP_GIT_TIMEOUT")
 }
 
 func TestCancelledCallerDoesNotRunGit(t *testing.T) {

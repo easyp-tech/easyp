@@ -113,8 +113,10 @@ dependency diagnostics identify source/revision, repository candidate, command,
 snapshot materialization, source inspection, legacy archive proof and cache lock
 phases. Start/finish records include status and elapsed time; inventories include
 file counts and selected roots/filters. Slow phases report elapsed progress every
-15 seconds at info level, including without <code>--debug</code>. These logs do
-not change source selection or dependency identity. Indexed tree and blob
+15 seconds at info level, including without <code>--debug</code>. While a nested
+phase runs, its parent pauses periodic reporting. For example, a slow clone
+reports the Git command once per interval. These messages do not indicate
+retries or change source selection or dependency identity. Indexed tree and blob
 metadata are reused within one immutable Git filesystem. Verified installed
 snapshot inventories are reused within one command. Mutable local source
 resolution remains uncached between calls. A walk resolves its local boundary
@@ -214,7 +216,9 @@ import/source constraints inside that same declared module. External consumer or
 `get --import-root` hints are validated before acquisition and recorded after
 pinned verification. Normal resolution uses a bounded provisional proto index
 before strict selected-alias validation, then installs the final exact-commit
-snapshot. Only marked provisional inspections can defer content-hash checks;
+snapshot. Both serial and parallel inspections retain the Git objects locally
+so finalizing the selected roots can reuse the commit without another network fetch.
+Only marked provisional inspections can defer content-hash checks;
 immutable commit/tag checks remain immediate and the final hash is checked before
 installation/writes. Cache identity includes the canonical root selection so
 warm verification in one namespace cannot authorize another. A module with no intrinsic evidence retains default `.` or uses an explicit checked hint.

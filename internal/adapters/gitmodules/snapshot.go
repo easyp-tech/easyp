@@ -28,7 +28,7 @@ import (
 // Metadata is materialized before passing it to the existing metadata readers.
 // The caller owns and removes the returned directory.
 func prepareV1Snapshot(ctx context.Context, checkout, commit, source, subdir string, roots []string, inspect bool) (directory string, module v1.Module, inspection *modules.RootInspection, err error) {
-	finish := gitcommand.Start(ctx, "snapshot", slog.String("commit", commit))
+	ctx, finish := gitcommand.Start(ctx, "snapshot", slog.String("commit", commit))
 	defer func() { finish(err) }()
 	tree, err := sourceV1SnapshotTree(ctx, checkout, commit)
 	if err != nil {
