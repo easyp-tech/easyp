@@ -51,13 +51,14 @@ func Interrupted(err error) bool {
 // Run returns stdout without mixing diagnostics into binary Git object data.
 // Descendants and inherited pipes cannot keep a canceled command waiting forever.
 func Run(ctx context.Context, directory string, stdin io.Reader, args ...string) (data []byte, err error) {
+	caller := ctx
 	ctx, cancel, err := Operation(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("Operation: %w", err)
 	}
 	defer cancel()
 	deadline, _ := ctx.Deadline()
-	finish := Start(ctx, "git", slog.String("command", commandName(args)), slog.String("directory", directory), slog.Duration("timeout", time.Until(deadline)))
+	ctx, finish := Start(ctx, "git", slog.String("command", commandName(args)), slog.String("directory", directory), slog.Duration("timeout", time.Until(deadline)))
 	defer func() { finish(err) }()
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = directory
@@ -79,7 +80,10 @@ func Run(ctx context.Context, directory string, stdin io.Reader, args ...string)
 			}
 		}
 		if contextErr := ctx.Err(); contextErr != nil {
-			return nil, fmt.Errorf("Run: git %s stopped (per-operation limit: EASYP_GIT_TIMEOUT): %w", commandName(args), contextErr)
+			if errors.Is(contextErr, context.DeadlineExceeded) && caller.Err() == nil {
+				return nil, fmt.Errorf("Run: git %s timed out; check connectivity or increase EASYP_GIT_TIMEOUT (e.g. 10m): %w", commandName(args), contextErr)
+			}
+			return nil, fmt.Errorf("Run: git %s stopped: %w", commandName(args), contextErr)
 		}
 		if errors.Is(err, exec.ErrWaitDelay) {
 			return nil, fmt.Errorf("Run: Git descendants kept output pipes open: %w", context.DeadlineExceeded)

@@ -19,7 +19,7 @@ import (
 )
 
 func inspectV1Snapshot(ctx context.Context, view *sourceview.View, directory string, module v1.Module, commit string) (result *modules.RootInspection, resultErr error) {
-	finish := gitcommand.Start(ctx, "source inspection", slog.String("commit", commit))
+	ctx, finish := gitcommand.Start(ctx, "source inspection", slog.String("commit", commit))
 	defer func() {
 		if result != nil {
 			gitcommand.Debug(ctx, "Source inspection result", slog.Int("proto_files", len(result.Files)), slog.Int("path_problems", len(result.Problems)))

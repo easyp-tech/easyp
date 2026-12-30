@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/easyp-tech/easyp/internal/logger"
 )
 
 type loggerKey struct{}
+type progressKey struct{}
 
 // Debug adds phase details to the current dependency's diagnostics.
 func Debug(ctx context.Context, message string, attrs ...slog.Attr) {
@@ -33,16 +35,23 @@ func WithAttributes(ctx context.Context, attrs ...slog.Attr) context.Context {
 }
 
 // Start reports a phase's start, periodic progress and final elapsed time.
-// Call the returned function exactly once with the operation's result.
-func Start(ctx context.Context, phase string, attrs ...slog.Attr) func(error) {
+// Pass the returned context to nested phases so only active leaves report
+// progress. Call the returned function exactly once with the operation's result.
+func Start(ctx context.Context, phase string, attrs ...slog.Attr) (context.Context, func(error)) {
 	log, ok := ctx.Value(loggerKey{}).(logger.Logger)
 	if !ok {
-		return func(error) {}
+		return ctx, func(error) {}
 	}
 	return startProgress(ctx, log.With(attrs...), phase, 15*time.Second)
 }
 
-func startProgress(ctx context.Context, log logger.Logger, phase string, interval time.Duration) func(error) {
+func startProgress(ctx context.Context, log logger.Logger, phase string, interval time.Duration) (context.Context, func(error)) {
+	parent, _ := ctx.Value(progressKey{}).(*atomic.Int64)
+	if parent != nil {
+		parent.Add(1)
+	}
+	var children atomic.Int64
+	ctx = context.WithValue(ctx, progressKey{}, &children)
 	started := time.Now()
 	log = log.With(slog.String("phase", phase))
 	log.Debug(ctx, "Dependency operation started")
@@ -55,6 +64,9 @@ func startProgress(ctx context.Context, log logger.Logger, phase string, interva
 		for {
 			select {
 			case <-ticker.C:
+				if children.Load() != 0 {
+					continue
+				}
 				log.Info(ctx, "Dependency operation still running", slog.Duration("elapsed", time.Since(started)))
 			case <-ctx.Done():
 				return
@@ -63,9 +75,12 @@ func startProgress(ctx context.Context, log logger.Logger, phase string, interva
 			}
 		}
 	}()
-	return func(err error) {
+	return ctx, func(err error) {
 		close(stop)
 		<-stopped
+		if parent != nil {
+			parent.Add(-1)
+		}
 		status := "complete"
 		switch {
 		case errors.Is(err, context.DeadlineExceeded):

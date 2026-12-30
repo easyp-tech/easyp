@@ -21,6 +21,7 @@ func TestGitOperationTimeoutPreservesCauseWithLiveCaller(t *testing.T) {
 	_, err := gitV1(t.Context(), "", "-c", "alias.easyp-wait=!exec sleep 3", "easyp-wait")
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.NoError(t, t.Context().Err())
+	assert.ErrorContains(t, err, "increase EASYP_GIT_TIMEOUT")
 	assert.Less(t, time.Since(started), 1500*time.Millisecond)
 }
 
@@ -74,6 +75,7 @@ func TestPinnedFetchTimeoutDoesNotFetchFullHistory(t *testing.T) {
 		v1GitModuleCandidate{remote: "ssh://example.test/team/repo"})
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.NoError(t, t.Context().Err())
+	assert.ErrorContains(t, err, "increase EASYP_GIT_TIMEOUT")
 	data, err := os.ReadFile(attempts)
 	require.NoError(t, err)
 	assert.Equal(t, "attempt\n", string(data))
@@ -116,6 +118,7 @@ func TestGitTimeoutStopsModuleCandidateSearch(t *testing.T) {
 			err := tt.call(t.Context(), New(filepath.Join(directory, "cache")), "ssh://example.test/team/repo/nested")
 			require.ErrorIs(t, err, context.DeadlineExceeded)
 			assert.NoError(t, t.Context().Err())
+			assert.ErrorContains(t, err, "increase EASYP_GIT_TIMEOUT")
 			data, err := os.ReadFile(attempts)
 			require.NoError(t, err)
 			assert.Equal(t, "attempt\n", string(data))

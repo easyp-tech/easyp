@@ -55,7 +55,7 @@ func (c *Cache) fetchWithRootSelection(ctx context.Context, source, version stri
 
 func (c *Cache) fetchSnapshot(ctx context.Context, source, version string, roots []string, inspect, deferBSR bool) (fetched modules.Fetched, err error) {
 	ctx = c.operationContext(ctx, source, version)
-	finish := gitcommand.Start(ctx, "resolve module")
+	ctx, finish := gitcommand.Start(ctx, "resolve module")
 	defer func() { finish(err) }()
 	checkout, err := checkoutV1ModuleWithRoots(ctx, source, version, c.root, roots, inspect, c.proxy)
 	if err != nil {
@@ -101,7 +101,7 @@ func (c *Cache) fetchSnapshot(ctx context.Context, source, version string, roots
 		if err := c.retainFetchedSnapshot(ctx, checkout, entry, files); err != nil {
 			return modules.Fetched{}, fmt.Errorf("retainFetchedSnapshot: %w", err)
 		}
-	} else if deferBSR {
+	} else {
 		// Root inference consumes this same exact revision later. Retain its
 		// immutable objects even though no complete snapshot can be installed.
 		if err := retainFetchedSource(ctx, c.root, checkout.dir, entry); err != nil {

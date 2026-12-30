@@ -99,7 +99,7 @@ func (c *Cache) Cached(entry v1.LockedModule) (string, v1.Module, error) {
 // Versions lists semantic versions available for a module, including nested modules.
 func (c *Cache) Versions(ctx context.Context, source string) (versions []string, err error) {
 	ctx = c.operationContext(ctx, source, "")
-	finish := gitcommand.Start(ctx, "list module versions")
+	ctx, finish := gitcommand.Start(ctx, "list module versions")
 	defer func() { finish(err) }()
 	return listV1ModuleTags(ctx, source, c.proxy)
 }

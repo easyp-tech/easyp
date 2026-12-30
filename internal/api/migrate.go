@@ -52,7 +52,7 @@ func (Migrate) Action(ctx *cli.Context) error {
 	options := migration.Options{Dir: ctx.String("dir"), Module: ctx.String("module"), ResolveLock: ctx.Bool("resolve-lock")}
 	if interactive {
 		wizard := migrationWizard{
-			prompt:         newMigrationPrompt(reader, writer),
+			prompt:         newMigrationPrompt(migrationInput(ctx.Context, reader), writer),
 			writer:         writer,
 			repository:     func() (migration.Repository, error) { return migrationRepository(ctx) },
 			pluginResolver: func() migration.PluginResolver { return plugin.NewRemoteVersionResolver() },

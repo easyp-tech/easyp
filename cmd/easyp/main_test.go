@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -139,6 +140,18 @@ func TestHandleCLIError(t *testing.T) {
 			assert.Contains(t, stderr.String(), tt.wantStderr)
 		})
 	}
+}
+
+func TestWrappedGitExitKeepsCommandDiagnostic(t *testing.T) {
+	t.Parallel()
+	err := exec.CommandContext(t.Context(), "git", "rev-parse", "--verify", "invalid..ref").Run()
+	var failure *exec.ExitError
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, 128, failure.ExitCode())
+	var stderr bytes.Buffer
+	code := handleCLIError(t.Context(), fmt.Errorf("cannot fetch pinned dependency: %w", err), &stderr)
+	assert.Equal(t, api.ExitCodeError, code)
+	assert.Contains(t, stderr.String(), "cannot fetch pinned dependency")
 }
 
 // TestRunCLIExitCodes exercises the centralized Unix exit-code contract

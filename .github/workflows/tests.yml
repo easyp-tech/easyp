@@ -6,10 +6,65 @@ on:
       - 'main'
       - 'v1.0'
   pull_request:
-    branches:
-      - '*'
 
 jobs:
+
+  regression:
+    name: easyp-test v1
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    steps:
+      - name: Check out EasyP
+        uses: actions/checkout@v4
+        with:
+          path: pr
+          persist-credentials: false
+
+      - name: Check out regression suite
+        uses: actions/checkout@v4
+        with:
+          repository: easyp-tech/easyp-test
+          ref: 50fa8f941bf18314a73512527dae680ee77b1552
+          ssh-key: ${{ secrets.EASYP_TEST_DEPLOY_KEY }}
+          path: easyp-test
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: pr/go.mod
+          cache: false
+
+      - uses: arduino/setup-task@v1
+        with:
+          version: 3.x
+          repo-token: ${{ github.token }}
+
+      - name: Install Go generators
+        run: |
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1
+
+      - name: Build EasyP for regression tests
+        working-directory: pr
+        run: go build -o "$RUNNER_TEMP/" ./cmd/easyp ./cmd/easyp-mcp
+
+      - name: Run the full v1 regression suite
+        working-directory: easyp-test
+        shell: bash
+        env:
+          EASYP_SOURCE: ${{ github.workspace }}/pr
+          EASYP_BIN: ${{ runner.temp }}/easyp
+          EASYP_MCP_BIN: ${{ runner.temp }}/easyp-mcp
+        run: |
+          set -o pipefail
+          # Only publish counts from the private suite.
+          go test -json -tags=v1 -count=1 -parallel=4 -timeout=20m ./tests/e2e/v1 2>"$RUNNER_TEMP/easyp-test.stderr" |
+            jq -r 'select(.Test) | .Action' |
+            awk '/^pass$/ {passed++} /^fail$/ {failed++} /^skip$/ {skipped++}
+                 END {printf "Passed %d, failed %d, skipped %d\n", passed, failed, skipped; exit !passed}'
 
   test:
     runs-on: ubuntu-latest

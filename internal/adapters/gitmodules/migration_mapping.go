@@ -24,7 +24,7 @@ type migrationLegacyLayout struct {
 }
 
 func proveMigrationLegacyLayout(ctx context.Context, checkout v1ModuleCheckout, tracked migrationFiles, request migrationRequest) (result migrationLegacyLayout, resultErr error) {
-	finish := gitcommand.Start(ctx, "legacy archive proof", slog.Int("tracked_files", len(tracked.trackedFiles)), slog.Bool("verify_legacy_hash", request.legacyHash != ""))
+	ctx, finish := gitcommand.Start(ctx, "legacy archive proof", slog.Int("tracked_files", len(tracked.trackedFiles)), slog.Bool("verify_legacy_hash", request.legacyHash != ""))
 	defer func() {
 		if resultErr == nil {
 			gitcommand.Debug(ctx, "Legacy archive mapping", slog.Int("mapped_files", len(result.files)))

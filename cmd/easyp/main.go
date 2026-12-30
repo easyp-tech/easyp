@@ -86,8 +86,9 @@ func handleCLIError(ctx context.Context, err error, stderr io.Writer) int {
 		}
 		return exitErr.ExitCode()
 	}
-	var cliExit cli.ExitCoder
-	if errors.As(err, &cliExit) {
+	// Only the command can request a custom exit code. A wrapped Git
+	// *exec.ExitError also satisfies cli.ExitCoder and would hide the diagnostic.
+	if cliExit, ok := err.(cli.ExitCoder); ok { //nolint:errorlint // Intentionally inspect only the top-level error.
 		if cliExit.Error() != "" {
 			_, _ = fmt.Fprintln(stderr, cliExit.Error())
 		}

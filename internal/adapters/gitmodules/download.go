@@ -55,7 +55,7 @@ func (c *Cache) install(ctx context.Context, lock v1.Lock, acquire bool) error {
 
 func (c *Cache) installEntry(ctx context.Context, entry v1.LockedModule, acquire bool) (err error) {
 	ctx = c.operationContext(ctx, entry.Source, entry.Commit)
-	finish := gitcommand.Start(ctx, "install module")
+	ctx, finish := gitcommand.Start(ctx, "install module")
 	defer func() { finish(err) }()
 	installed := v1ModuleCachePath(c.root, entry)
 	snapshot := c.snapshotState(installed)

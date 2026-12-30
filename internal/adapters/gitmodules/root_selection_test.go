@@ -232,6 +232,8 @@ func TestFetchForRootResolutionRetainsPinnedInspection(t *testing.T) {
 	for _, entry := range entries {
 		assert.False(t, strings.HasPrefix(entry.Name(), "git-") || strings.HasPrefix(entry.Name(), "snapshot-"))
 	}
+	// Root inference must finish even if the remote disappears after inspection.
+	require.NoError(t, os.Rename(repository, repository+"-offline"))
 	final, err := fetcher.FetchWithRoots(t.Context(), repository, fetched.Lock.Commit, []string{"api"})
 	require.NoError(t, err)
 	require.NoError(t, (v1.Lock{Version: "v1", Modules: []v1.LockedModule{final.Lock}}).Validate())

@@ -137,7 +137,7 @@ func lockObjectRepository(ctx context.Context, path string) (unlock func(), err 
 	}
 	defer cancel()
 	deadline, _ := ctx.Deadline()
-	finish := gitcommand.Start(ctx, "cache lock", slog.String("path", path), slog.Duration("timeout", time.Until(deadline)))
+	ctx, finish := gitcommand.Start(ctx, "cache lock", slog.String("path", path), slog.Duration("timeout", time.Until(deadline)))
 	defer func() { finish(err) }()
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
